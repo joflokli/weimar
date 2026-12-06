@@ -1072,10 +1072,10 @@ function detectExtraLandmark(tags, outer) {
     return { name: name || 'Kasseturm', style: 'kasseturm', height: 10.8, roof: 'cone', roofColor: '#a34c35', wall: '#e2d2a8', trim: '#9e5c4a', feature: 'kasseturm' };
   }
 
-  // mon ami (Goetheplatz 11: strictly the N-S elongated building beside Kasseturm, excludes E-W neighbor!)
+  // mon ami (ONLY the main N-S building > 30 m long, excludes the smaller flank building!)
   if (name.toLowerCase().includes('mon ami') || name.toLowerCase().includes('monami') ||
       (street === 'Goetheplatz' && hnr === '11') ||
-      (Math.hypot(bb.cx - (-255), bb.cy - 245) < 36 && bb.dy > bb.dx * 1.1 && bb.dy > 20)) {
+      (Math.hypot(bb.cx - (-255), bb.cy - 245) < 36 && bb.dy > bb.dx * 1.1 && bb.dy > 30 && areaAbs > 500)) {
     return { name: name || 'mon ami (Jugend- und Kulturzentrum)', style: 'monami', height: 12.6, roof: 'hipped', roofColor: '#4a5057', wall: '#dcded9', trim: '#a65442', feature: 'monami' };
   }
   return null;
@@ -4344,7 +4344,8 @@ function buildMonAmi(group, b, spec, fh) {
   const midX = (minX + maxX) / 2, midZ = (minZ + maxZ) / 2;
   const spanX = maxX - minX;
 
-  // Central 5-bay classical Risalit + Balcony + Red-Terracotta Corinthian Capitals & Pediment on EAST (Goetheplatz) face!
+  // Central 5-bay classical Risalit + Balcony + Red-Terracotta Corinthian Capitals & Pediment
+  // placed on the WEST face (minZ, rotated PI) facing Goetheplatz!
   const risTex = pxCanvasTex(128, 96, (ctx) => {
     ctx.fillStyle = '#e0e2dd'; ctx.fillRect(0, 0, 128, 96);
     ctx.fillStyle = '#d2d5cf'; ctx.fillRect(0, 60, 128, 36);
@@ -4362,22 +4363,27 @@ function buildMonAmi(group, b, spec, fh) {
       drawPixelWindow(ctx, wx, 65, 11, 22, { panesY: 3, frame: '#e5e7e2' });
     }
   });
+
   const risW = Math.min(16, spanX * 0.42);
-  const risZ = maxZ + 0.35; // East face facing Goetheplatz
+  const frontGroup = new THREE.Group();
+  frontGroup.position.set(midX, 0, minZ - 0.35);
+  frontGroup.rotation.y = Math.PI; // faces WEST toward Goetheplatz!
+  wrap.add(frontGroup);
+
   const risMesh = new THREE.Mesh(
     new THREE.BoxGeometry(risW, h + 1.2, 1.0),
     [wallMat, wallMat, M.slate, wallMat, new THREE.MeshLambertMaterial({ map: risTex }), wallMat]
   );
-  risMesh.position.set(midX, (h + 1.2) / 2, risZ - 0.3);
+  risMesh.position.set(0, (h + 1.2) / 2, -0.3);
   risMesh.castShadow = true;
-  wrap.add(risMesh);
+  frontGroup.add(risMesh);
 
   const balc = new THREE.Mesh(new THREE.BoxGeometry(risW * 0.78, 0.35, 1.6), M.trimLight);
-  balc.position.set(midX, 4.7, risZ + 0.75);
-  wrap.add(balc);
+  balc.position.set(0, 4.7, 0.75);
+  frontGroup.add(balc);
   const balcRail = new THREE.Mesh(new THREE.PlaneGeometry(risW * 0.78, 0.9), M.lightBalustrade(4));
-  balcRail.position.set(midX, 5.3, risZ + 1.52);
-  wrap.add(balcRail);
+  balcRail.position.set(0, 5.3, 1.52);
+  frontGroup.add(balcRail);
 
   const pedShape = new THREE.Shape();
   pedShape.moveTo(-risW / 2 - 0.3, 0);
@@ -4385,44 +4391,34 @@ function buildMonAmi(group, b, spec, fh) {
   pedShape.lineTo(0, 3.0);
   pedShape.closePath();
   const ped = new THREE.Mesh(new THREE.ExtrudeGeometry(pedShape, { depth: 0.65, bevelEnabled: false }), new THREE.MeshLambertMaterial({ color: 0xdcded9 }));
-  ped.position.set(midX, h + 1.15, risZ - 0.5);
-  wrap.add(ped);
+  ped.position.set(0, h + 1.15, -0.5);
+  frontGroup.add(ped);
   for (const [ax, ay] of [[0, 3.25], [-risW / 2, 0.35], [risW / 2, 0.35]]) {
     const acro = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.75, 0.55), M.redSandstone);
-    acro.position.set(midX + ax, h + 1.15 + ay, risZ - 0.15);
-    wrap.add(acro);
+    acro.position.set(ax, h + 1.15 + ay, -0.15);
+    frontGroup.add(acro);
   }
 
-  // Classical arched "mon ami" Entrance Porch on BOTH North end (linking to Kasseturm) & South end (Goetheplatz)
-  const addEndPorch = (px, withColonnade) => {
-    const porch = new THREE.Mesh(new THREE.BoxGeometry(4.4, 5.2, 4.8), new THREE.MeshLambertMaterial({ color: 0xdcded9 }));
-    porch.position.set(px, 2.6, maxZ - 2.2);
-    porch.castShadow = true;
-    wrap.add(porch);
-    const porchVoid = new THREE.Mesh(new THREE.BoxGeometry(2.8, 3.8, 4.95), M.dark);
-    porchVoid.position.set(px, 1.9, maxZ - 2.2);
-    wrap.add(porchVoid);
-    for (const sx of [-1.5, 1.5]) {
-      const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.52, 3.8, 0.52), M.redSandstone);
-      jamb.position.set(px + sx, 1.9, maxZ + 0.25);
-      wrap.add(jamb);
-    }
-    if (withColonnade) {
-      // Red-sandstone colonnade connecting North end straight into Kasseturm (Photo 5!)
-      const colLen = 11.0;
-      const colRoof = new THREE.Mesh(new THREE.BoxGeometry(colLen, 0.45, 3.2), M.slate);
-      colRoof.position.set(px + colLen / 2 + 2.0, 3.9, maxZ - 1.6);
-      wrap.add(colRoof);
-      for (let i = 0; i < 4; i++) {
+  // Red-sandstone pillared colonnade bridges on BOTH flanks (North -> Kasseturm & South flank), NO white gateblocks!
+  const addFlankColonnade = (xStart, dir) => {
+    const colLen = 11.0;
+    const colZ = minZ + 1.8; // aligned along the West / Goetheplatz front
+    const colRoof = new THREE.Mesh(new THREE.BoxGeometry(colLen, 0.45, 3.2), M.slate);
+    colRoof.position.set(xStart + dir * (colLen / 2), 3.9, colZ);
+    colRoof.castShadow = true;
+    wrap.add(colRoof);
+    for (let i = 0; i < 4; i++) {
+      const px = xStart + dir * (1.4 + i * 2.7);
+      for (const pz of [colZ - 1.35, colZ + 1.35]) {
         const col = new THREE.Mesh(new THREE.BoxGeometry(0.42, 3.8, 0.42), M.redSandstone);
-        col.position.set(px + 3.2 + i * 2.6, 1.9, maxZ - 0.2);
+        col.position.set(px, 1.9, pz);
         col.castShadow = true;
         wrap.add(col);
       }
     }
   };
-  addEndPorch(maxX + 2.0, true);   // North end -> connects to Kasseturm
-  addEndPorch(minX - 2.0, false);  // South end -> clean arched entrance (MONA SOUTHSIDE)
+  addFlankColonnade(maxX, 1);  // North flank -> connects straight toward Kasseturm
+  addFlankColonnade(minX, -1); // South flank -> connects straight toward South wing
 }
 function addLandmarkBuilding(b, spec) {
   const fh = footprintHeights(b);
