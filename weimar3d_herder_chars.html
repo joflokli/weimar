@@ -2361,29 +2361,6 @@ function inRing(x, y, r) {
   return inside;
 }
 
-// Abstand eines Punkts zum Umriss eines Schloss-Rings (in Metern)
-function distToRing(x, y, ring) {
-  let best = Infinity;
-  for (let i = 0; i < ring.length; i++) {
-    const a = ring[i], q = ring[(i + 1) % ring.length];
-    const vx = q.x - a.x, vy = q.y - a.y;
-    const wx = x - a.x, wy = y - a.y;
-    const len2 = vx * vx + vy * vy;
-    const t = len2 > 0 ? Math.max(0, Math.min(1, (wx * vx + wy * vy) / len2)) : 0;
-    best = Math.min(best, Math.hypot(x - (a.x + vx * t), y - (a.y + vy * t)));
-  }
-  return best;
-}
-
-// Sperrzone um das Stadtschloss: ALLE OSM-Gebäude im Umkreis werden entfernt
-// (Wehrtürme, Wehrmauern und sonstige Schloss-Anbauten bei Burgplatz/Untere Schlossgasse)
-function isSchlossAnbau(b, ring) {
-  const bb = boundsOf(b.outer);
-  if (distToRing(bb.cx, bb.cy, ring) <= 70) return true;
-  for (const p of b.outer) if (distToRing(p.x, p.y, ring) <= 28) return true;
-  return false;
-}
-
 // höchstes Gebäude, dessen Umriss die Position enthält (Norden = -z)
 function buildingAt(x, z) {
   let hit = null;
@@ -2495,7 +2472,7 @@ async function build(data) {
     }
     const { id, outer, holes, tags, spec, height, isLandmark } = w;
     const b = { id, outer, holes, height, tags, spec };
-    if (!isLandmark && schlossRing && (inRing(b.outer[0].x, b.outer[0].y, schlossRing) || isSchlossAnbau(b, schlossRing))) continue;
+    if (!isLandmark && schlossRing && inRing(b.outer[0].x, b.outer[0].y, schlossRing)) continue;
 
     try {
       if (isLandmark) {
