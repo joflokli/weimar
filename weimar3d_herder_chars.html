@@ -42,6 +42,16 @@ html,body{margin:0;height:100%;overflow:hidden;font:14px system-ui,sans-serif}
 .ccard .ctitle{font-weight:700;font-size:15px}
 .ccard .cdesc{font-size:12px;opacity:.82;line-height:1.35}
 body.nohud #ui,body.nohud #compass,body.nohud #mini,body.nohud #streetbar{display:none}
+#mapOverlay{position:fixed;inset:18px;background:#10161df7;color:#fff;border:2px solid #ffffff33;border-radius:14px;z-index:8;display:none;flex-direction:column;overflow:hidden;box-shadow:0 24px 70px #000d}
+#mapHead{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;background:#182029;border-bottom:1px solid #ffffff22;flex-wrap:wrap}
+#mapHead .title{font-weight:700;font-size:15px;color:#ffd54a}
+#mapHead .hint{font-size:12px;opacity:.82}
+#mapHead button{background:#283544;color:#fff;border:1px solid #ffffff33;border-radius:6px;padding:5px 10px;cursor:pointer;font-size:13px;margin-left:6px}
+#mapHead button:hover{background:#3a4d63;border-color:#ffd54a}
+#mapWrap{position:relative;flex:1;overflow:hidden;background:#7e8b76}
+#worldMap{width:100%;height:100%;display:block;cursor:grab}
+#worldMap:active{cursor:grabbing}
+#mapTip{position:fixed;pointer-events:none;background:#0d1218ee;color:#fff;border:1px solid #ffd54a;border-radius:6px;padding:5px 9px;font-size:12px;display:none;z-index:9;white-space:nowrap;box-shadow:0 6px 18px #000a}
 </style>
 </head>
 <body>
@@ -50,8 +60,9 @@ body.nohud #ui,body.nohud #compass,body.nohud #mini,body.nohud #streetbar{displa
   <div id="status">Lade Three.js …</div>
   <div id="charInfo" style="font-size:12px;color:#ffd54a;margin-top:3px">Charakter: Aufrechtstehender · Sicht: 100 % · 3. Person</div>
   <div id="clockInfo" style="font-size:12px;color:#bfe0ff;margin-top:2px">Uhrzeit: 12:00 · Tag (20×)</div>
-  <div>Klick ins Bild: Maus steuern · Esc: lösen<br>WASD bewegen · Shift schnell · V 1./3. Person<br>F fliegen/laufen · Leertaste springen/steigen · C sinken<br>T Schnellreise (PLZ) · ^ Konsole</div>
+  <div>Klick ins Bild: Maus steuern · Esc: lösen<br>WASD bewegen · Shift schnell · V 1./3. Person<br>F fliegen/laufen · Leertaste springen/steigen · C sinken<br>Tab Karte (Pins) · T Schnellreise (PLZ) · ^ Konsole</div>
   <button id="retry">OSM neu laden</button>
+  <button id="mapOpen">Karte (Tab)</button>
   <button id="ftOpen">Schnellreise (T)</button>
   <button id="charOpen">Charakter</button>
   <button id="viewBtn">Perspektive (V)</button><br>
@@ -65,6 +76,14 @@ body.nohud #ui,body.nohud #compass,body.nohud #mini,body.nohud #streetbar{displa
   <h3><span>Schnellreise nach Postleitzahl (Weimar)</span><button class="close" id="ftClose">Schließen (T/Esc)</button></h3>
   <div class="grid" id="ftGrid"></div>
 </div>
+<div id="mapOverlay">
+  <div id="mapHead">
+    <div><span class="title">Weimar Karte – Schnellreise-Marker</span> <span class="hint">· Mausrad: Zoom · Ziehen: Verschieben · Klick auf Pin: Schnellreise</span></div>
+    <div><button id="mapCenter">Spieler zentrieren</button><button id="mapClose">Schließen (Tab / Esc)</button></div>
+  </div>
+  <div id="mapWrap"><canvas id="worldMap"></canvas></div>
+</div>
+<div id="mapTip"></div>
 <canvas id="compass" width="600" height="36"></canvas>
 <canvas id="mini" width="240" height="240"></canvas>
 <div id="streetbar"><span class="tag">Ort</span><span class="name" id="streetName">Marktplatz</span></div>
@@ -541,7 +560,7 @@ function terrainHeight(x, z) {
   } else if (dIlm < 0) {
     // Left / West bank (gently rises from floodplain onto city plateau or Ettersberg)
     if (ic.dist < 110) {
-      h = (waterY + 2.5) + (floodY - (waterY + 2.5)) * smoothstep((ic.dist - chHalf - 11.5) / 88);
+      h = (waterY + 2.5) + (floodY - (waterY + 2.5)) * smoothstep((ic.dist - (chHalf + 11.5)) / (88 - chHalf + 10.5));
     } else if (ic.dist < 280) {
       h = floodY + (platY - floodY) * smoothstep((ic.dist - 110) / 170);
     } else {
@@ -550,7 +569,7 @@ function terrainHeight(x, z) {
   } else {
     // Right / East bank (Park an der Ilm meadow, Tiefurt meadow, Horn & Webicht slope)
     if (ic.dist < 125) {
-      h = (waterY + 2.5) + (floodY - (waterY + 2.5)) * smoothstep((ic.dist - chHalf - 11.5) / 103);
+      h = (waterY + 2.5) + (floodY - (waterY + 2.5)) * smoothstep((ic.dist - (chHalf + 11.5)) / (103 - chHalf + 12.5));
     } else if (ic.dist < 290) {
       h = floodY + (platY - floodY) * smoothstep((ic.dist - 125) / 165);
     } else {
@@ -3696,6 +3715,7 @@ function clearWorld() {
   roadMeshes.forEach(m => { scene.remove(m); disposeObject(m); });
   roadMeshes = [];
   roadDrawList = [];
+  mapBaseDirty = true;
 }
 
 // ---------------------------------------------------------------------------
@@ -3747,7 +3767,7 @@ function canPlantTree(x, z) {
 }
 
 // ---------------------------------------------------------------------------
-// 3D Roads & Footpaths (Google Maps / Google Earth surfaces + bridge spans)
+// 3D Straßen & Fußwege in der Open World (Google Maps / Earth Oberflächen)
 // ---------------------------------------------------------------------------
 function makeRoadTexture(kind) {
   const c = document.createElement('canvas');
@@ -3755,35 +3775,44 @@ function makeRoadTexture(kind) {
   const ctx = c.getContext('2d');
   ctx.imageSmoothingEnabled = false;
 
-  if (kind === 'asphalt') {
-    ctx.fillStyle = '#4e5258'; ctx.fillRect(0, 0, 48, 48);
-    for (let i = 0; i < 220; i++) {
-      ctx.fillStyle = i % 3 === 0 ? '#43474d' : (i % 3 === 1 ? '#5b6067' : '#4a4e54');
+  if (kind === 'asphalt_major') {
+    ctx.fillStyle = '#474b52'; ctx.fillRect(0, 0, 48, 48);
+    for (let i = 0; i < 200; i++) {
+      ctx.fillStyle = i % 3 === 0 ? '#3e4248' : (i % 3 === 1 ? '#535860' : '#45494f');
       ctx.fillRect((i * 17) % 48, (i * 29) % 48, 2, 1);
     }
-    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    // Seitenlinien & gestrichelte Mittelmarkierung
+    ctx.fillStyle = '#d8d8d4';
     ctx.fillRect(2, 0, 1, 48); ctx.fillRect(45, 0, 1, 48);
+    ctx.fillRect(23, 4, 2, 14); ctx.fillRect(23, 28, 2, 14);
+  } else if (kind === 'asphalt') {
+    ctx.fillStyle = '#52565d'; ctx.fillRect(0, 0, 48, 48);
+    for (let i = 0; i < 200; i++) {
+      ctx.fillStyle = i % 3 === 0 ? '#474b52' : (i % 3 === 1 ? '#5e636b' : '#4d5158');
+      ctx.fillRect((i * 19) % 48, (i * 31) % 48, 2, 1);
+    }
+    ctx.fillStyle = '#6c7078';
+    ctx.fillRect(0, 0, 2, 48); ctx.fillRect(46, 0, 2, 48);
   } else if (kind === 'cobble') {
-    ctx.fillStyle = '#979189'; ctx.fillRect(0, 0, 48, 48);
+    ctx.fillStyle = '#979188'; ctx.fillRect(0, 0, 48, 48);
     for (let y = 0; y < 48; y += 6) {
       const off = (y / 6) % 2 ? 3 : 0;
       for (let x = -6; x < 48; x += 6) {
         const v = (x * 3 + y * 5 + off) % 5;
-        ctx.fillStyle = v === 0 ? '#aba49c' : (v === 1 ? '#7d7770' : '#979189');
+        ctx.fillStyle = v === 0 ? '#ada69d' : (v === 1 ? '#7d7770' : '#979188');
         ctx.fillRect(x + off + 1, y + 1, 4, 4);
       }
     }
   } else if (kind === 'gravel') {
-    ctx.fillStyle = '#c8bd9f'; ctx.fillRect(0, 0, 48, 48);
+    ctx.fillStyle = '#cfc4a6'; ctx.fillRect(0, 0, 48, 48);
     for (let i = 0; i < 240; i++) {
-      ctx.fillStyle = i % 3 === 0 ? '#b4a889' : (i % 3 === 1 ? '#dad0b5' : '#c0b496');
+      ctx.fillStyle = i % 3 === 0 ? '#b9ad8d' : (i % 3 === 1 ? '#e0d6bc' : '#c6ba9c');
       ctx.fillRect((i * 19) % 48, (i * 31) % 48, 2, 1);
     }
   } else {
-    // Paved sidewalk / stone walkway
-    ctx.fillStyle = '#ada79d'; ctx.fillRect(0, 0, 48, 48);
+    ctx.fillStyle = '#b3ada2'; ctx.fillRect(0, 0, 48, 48);
     for (let y = 0; y < 48; y += 8) {
-      ctx.fillStyle = '#999288'; ctx.fillRect(0, y, 48, 1);
+      ctx.fillStyle = '#9c968c'; ctx.fillRect(0, y, 48, 1);
       for (let x = ((y / 8) % 2) * 8; x < 48; x += 16) ctx.fillRect(x, y, 1, 8);
     }
   }
@@ -3801,39 +3830,38 @@ function classifyRoad(tags, midX, midZ) {
   const surf = (tags.surface || '').toLowerCase();
   const inAltstadt = Math.hypot(midX, midZ) < 460;
 
-  let width = 3.0, yOff = 0.08, tier = 'street', bucket = 'asphalt';
+  let width = 3.0, yOff = 0.14, tier = 'street', bucket = 'asphalt';
   if (['motorway', 'trunk', 'primary', 'primary_link'].includes(hw)) {
-    width = 8.4; yOff = 0.12; tier = 'major'; bucket = 'asphalt';
+    width = 8.4; yOff = 0.20; tier = 'major'; bucket = 'asphalt_major';
   } else if (['secondary', 'secondary_link', 'tertiary', 'tertiary_link'].includes(hw)) {
-    width = 6.8; yOff = 0.11; tier = 'major'; bucket = 'asphalt';
+    width = 6.8; yOff = 0.18; tier = 'major'; bucket = 'asphalt_major';
   } else if (['residential', 'unclassified', 'road'].includes(hw)) {
-    width = 5.4; yOff = 0.09; tier = 'street';
+    width = 5.4; yOff = 0.16; tier = 'street';
     bucket = inAltstadt ? 'cobble' : 'asphalt';
   } else if (hw === 'living_street') {
-    width = 4.6; yOff = 0.09; tier = 'street'; bucket = 'cobble';
+    width = 4.6; yOff = 0.15; tier = 'street'; bucket = 'cobble';
   } else if (hw === 'pedestrian') {
-    width = 4.6; yOff = 0.08; tier = 'path'; bucket = 'cobble';
+    width = 4.6; yOff = 0.14; tier = 'path'; bucket = 'cobble';
   } else if (hw === 'service') {
-    width = 3.5; yOff = 0.08; tier = 'street';
+    width = 3.6; yOff = 0.14; tier = 'street';
     bucket = inAltstadt ? 'cobble' : 'asphalt';
   } else if (hw === 'cycleway') {
-    width = 2.6; yOff = 0.07; tier = 'path';
+    width = 2.6; yOff = 0.13; tier = 'path';
     bucket = Math.hypot(midX, midZ) > 550 ? 'gravel' : 'paving';
   } else if (['footway', 'path', 'bridleway'].includes(hw)) {
-    width = 2.0; yOff = 0.06; tier = 'path';
+    width = 2.1; yOff = 0.12; tier = 'path';
     const inPark = ilmClosest(midX, midZ).dist < 220 || Math.hypot(midX, midZ) > 480;
     bucket = inPark ? 'gravel' : 'paving';
   } else if (hw === 'steps') {
-    width = 2.2; yOff = 0.08; tier = 'path'; bucket = 'paving';
+    width = 2.2; yOff = 0.14; tier = 'path'; bucket = 'paving';
   } else if (hw === 'track') {
-    width = 2.6; yOff = 0.06; tier = 'path'; bucket = 'gravel';
+    width = 2.6; yOff = 0.12; tier = 'path'; bucket = 'gravel';
   } else {
     return null;
   }
 
-  // Explicit OSM surface tag always wins
   if (['cobblestone', 'sett', 'unhewn_cobblestone'].includes(surf)) bucket = 'cobble';
-  else if (['asphalt', 'concrete', 'tarmac'].includes(surf)) bucket = 'asphalt';
+  else if (['asphalt', 'concrete', 'tarmac'].includes(surf)) bucket = tier === 'major' ? 'asphalt_major' : 'asphalt';
   else if (['gravel', 'fine_gravel', 'compacted', 'dirt', 'earth', 'ground', 'sand', 'unpaved', 'pebblestone'].includes(surf)) bucket = 'gravel';
   else if (['paving_stones', 'paved', 'stone'].includes(surf)) bucket = 'paving';
 
@@ -3846,10 +3874,11 @@ function buildRoads(roadWays) {
   roadDrawList = [];
 
   const buckets = {
-    asphalt: { pos: [], uv: [], idx: [] },
-    cobble:  { pos: [], uv: [], idx: [] },
-    gravel:  { pos: [], uv: [], idx: [] },
-    paving:  { pos: [], uv: [], idx: [] }
+    asphalt_major: { pos: [], uv: [], idx: [] },
+    asphalt:       { pos: [], uv: [], idx: [] },
+    cobble:        { pos: [], uv: [], idx: [] },
+    gravel:        { pos: [], uv: [], idx: [] },
+    paving:        { pos: [], uv: [], idx: [] }
   };
 
   for (const w of roadWays) {
@@ -3857,19 +3886,21 @@ function buildRoads(roadWays) {
     const hw = (t.highway || '').toLowerCase();
     if (['proposed', 'construction', 'abandoned', 'platform', 'elevator', 'corridor'].includes(hw)) continue;
     if (t.tunnel && t.tunnel !== 'no') continue;
-    if (t.name === 'Sternbrücke') continue; // custom 4-arch 3D bridge already exists
+    if (t.name === 'Sternbrücke') continue;
 
     const pts = w.pts;
     if (pts.length < 2) continue;
     const midP = pts[Math.floor(pts.length / 2)];
-    const spec = classifyRoad(t, midP.x, -midP.y);
+    const midX = midP.x, midZ = -midP.y;
+    const spec = classifyRoad(t, midX, midZ);
     if (!spec) continue;
 
-    const isBridge = !!(t.bridge && t.bridge !== 'no');
-    // Skip custom Sternbrücke & Stadtschloss court footprint overlaps for bridges
-    if (isBridge && Math.hypot(midP.x - 273, -midP.y - (-96)) < 25) continue;
+    // Eigene Pflasterflächen in Stadtschloss-Hof & Bastille-Tunnel aussparen
+    if (Math.hypot(midX - 170, midZ + 115) < 42 || Math.hypot(midX - 132, midZ + 79) < 16) continue;
 
-    // Sample points every ~6 m so long roads hug rolling terrain cleanly
+    const isBridge = !!(t.bridge && t.bridge !== 'no');
+    if (isBridge && Math.hypot(midX - 273, midZ + 96) < 25) continue;
+
     const sampled = [];
     for (let i = 0; i < pts.length - 1; i++) {
       const a = pts[i], b = pts[i + 1];
@@ -3884,7 +3915,6 @@ function buildRoads(roadWays) {
     }
     if (sampled.length < 2) continue;
 
-    // Compute vertex elevations (bridges span straight bank-to-bank above water!)
     const ys = new Array(sampled.length);
     if (isBridge) {
       const yA = terrainHeight(sampled[0].x, sampled[0].z) + spec.yOff;
@@ -3892,7 +3922,7 @@ function buildRoads(roadWays) {
       for (let i = 0; i < sampled.length; i++) {
         const f = i / (sampled.length - 1);
         const ic = ilmClosest(sampled[i].x, sampled[i].z);
-        const minSpanY = ic.dist < 22 ? ilmWaterLevelByS(ic.s) + 2.4 : -Infinity;
+        const minSpanY = ic.dist < 24 ? ilmWaterLevelByS(ic.s) + 2.4 : -Infinity;
         ys[i] = Math.max(minSpanY, yA + (yB - yA) * f);
       }
     } else {
@@ -3901,8 +3931,10 @@ function buildRoads(roadWays) {
       }
     }
 
+    // 4-Punkt-Querschnitt (mit 0,35 m Seitenböschung ins Terrain -> nie schwebend, nie verdeckt!)
     const tgt = buckets[spec.bucket];
     const halfW = spec.width * 0.5;
+    const skirtW = halfW + 0.35;
     let distAcc = 0;
     const baseIdx = tgt.pos.length / 3;
 
@@ -3915,20 +3947,27 @@ function buildRoads(roadWays) {
       const nx = -tz / tLen, nz = tx / tLen;
       if (i > 0) distAcc += Math.hypot(p.x - sampled[i - 1].x, p.z - sampled[i - 1].z);
 
+      const yTop = ys[i], ySkirt = yTop - 0.36;
+      const vCoord = distAcc / 4;
       tgt.pos.push(
-        p.x - nx * halfW, ys[i], p.z - nz * halfW,
-        p.x + nx * halfW, ys[i], p.z + nz * halfW
+        p.x - nx * skirtW, ySkirt, p.z - nz * skirtW,
+        p.x - nx * halfW,  yTop,   p.z - nz * halfW,
+        p.x + nx * halfW,  yTop,   p.z + nz * halfW,
+        p.x + nx * skirtW, ySkirt, p.z + nz * skirtW
       );
-      tgt.uv.push(0, distAcc / 4, 1, distAcc / 4);
+      tgt.uv.push(-0.1, vCoord, 0, vCoord, 1, vCoord, 1.1, vCoord);
 
       if (i > 0) {
-        const a = baseIdx + (i - 1) * 2, b = a + 1, c2 = baseIdx + i * 2, d = c2 + 1;
-        tgt.idx.push(a, b, c2, b, d, c2);
+        const r0 = baseIdx + (i - 1) * 4, r1 = baseIdx + i * 4;
+        for (let q = 0; q < 3; q++) {
+          const a = r0 + q, b = r0 + q + 1, c2 = r1 + q, d = r1 + q + 1;
+          tgt.idx.push(a, b, c2, b, d, c2);
+        }
       }
     }
   }
 
-  for (const kind of ['asphalt', 'cobble', 'gravel', 'paving']) {
+  for (const kind of ['asphalt_major', 'asphalt', 'cobble', 'gravel', 'paving']) {
     const b = buckets[kind];
     if (!b.idx.length) continue;
     const geo = new THREE.BufferGeometry();
@@ -3940,8 +3979,8 @@ function buildRoads(roadWays) {
       map: makeRoadTexture(kind),
       side: THREE.DoubleSide,
       polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4
     });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.receiveShadow = true;
@@ -4454,6 +4493,7 @@ async function build(data) {
   flushTiles();
   buildSternbruecke();
   buildRoads(roadWays);
+  mapBaseDirty = true;
   buildTrees(osmTrees);
   unstick();
   updateStreetBar(player.x, player.z);
@@ -4736,7 +4776,7 @@ function updateCelestialTargets(ax, ay, az) {
 
 const canvas = renderer.domElement;
 canvas.addEventListener('click', () => {
-  if ($('charModal').style.display === 'block' || $('ft').style.display === 'block') return;
+  if ($('charModal').style.display === 'block' || $('ft').style.display === 'block' || mapOpen) return;
   canvas.requestPointerLock();
 });
 document.addEventListener('pointerlockchange', () => {});
@@ -4767,6 +4807,15 @@ function toggleConsole() {
 window.addEventListener('keydown', e => {
   if ((e.code === 'Backquote' || e.key === '^') && !e.repeat) { e.preventDefault(); toggleConsole(); return; }
   if (conOpen) return;
+  if (e.code === 'Tab') {
+    e.preventDefault();
+    if (!e.repeat) toggleWorldMap();
+    return;
+  }
+  if (mapOpen) {
+    if (e.code === 'Escape') toggleWorldMap(false);
+    return;
+  }
   if (e.code === 'KeyT' && !e.repeat) { e.preventDefault(); toggleFastTravel(); return; }
   const ftOpen = $('ft').style.display === 'block';
   if (e.code === 'Escape') {
@@ -4868,6 +4917,285 @@ $('ftClose').onclick = e => { e.target.blur(); toggleFastTravel(false); };
   }
 })();
 
+// ---------------------------------------------------------------------------
+// Interaktive Hauptansicht-Karte (Tab) mit Schnellreise-Markern
+// ---------------------------------------------------------------------------
+const MAP_MARKERS = [
+  ...FAST_TRAVEL.flatMap(g => g.places.map(p => ({ ...p, plz: g.plz, color: '#ffd54a' }))),
+  { id:'herder', name:'Herderkirche', plz:'99423', lat:50.9812, lon:11.3289, landmarkId:148460207, color:'#7ad7ff' },
+  { id:'bastille', name:'Bastille & Schlossturm', plz:'99423', lat:50.9801, lon:11.3312, color:'#ff9e5e' },
+  { id:'sternbruecke', name:'Sternbrücke & Leibnizallee', plz:'99425', lat:50.9803, lon:11.3338, color:'#7ad7ff' },
+  { id:'soziokultur', name:'Haus für Soziokultur (Gerber 1 & 3)', plz:'99423', lat:50.9825, lon:11.3309, color:'#ff7eb6' },
+  { id:'schiller', name:'Schillers Wohnhaus', plz:'99423', lat:50.9788, lon:11.3274, landmarkId:110312548, color:'#ffd54a' },
+  { id:'bauhausmus', name:'Bauhaus-Museum Weimar', plz:'99423', lat:50.9850, lon:11.3242, color:'#7ad7ff' },
+  { id:'gartenhaus', name:'Goethes Gartenhaus', plz:'99425', lat:50.9761, lon:11.3369, landmarkId:29463016, color:'#8be28b' },
+  { id:'roemhaus', name:'Römisches Haus', plz:'99425', lat:50.9711, lon:11.3356, landmarkId:52329494, color:'#8be28b' },
+  { id:'buchenwald', name:'Glockenturm Buchenwald', plz:'99427', lat:51.0180, lon:11.2500, color:'#ff7666' }
+].map(m => {
+  const [mx, mz] = llToXZ(m.lat, m.lon);
+  return { ...m, x: mx, y: -mz }; // y = Nord in Metern
+});
+
+let mapOpen = false;
+let mapBaseDirty = true;
+const mapBaseCanvas = document.createElement('canvas');
+mapBaseCanvas.width = 2400; mapBaseCanvas.height = 2400;
+const MAP_RANGE = 4500; // +-4500 m abgedeckt im Base-Cache
+
+const mapView = { cx: 0, cy: 0, scale: 0.45 }; // px pro Meter
+let mapDrag = null, mapHover = null;
+
+function rebuildMapBase() {
+  const S = mapBaseCanvas.width / (MAP_RANGE * 2); // 2400 / 9000 = 0.2667 px/m
+  const toX = x => (x + MAP_RANGE) * S;
+  const toY = y => (MAP_RANGE - y) * S;
+  const ctx = mapBaseCanvas.getContext('2d');
+
+  ctx.fillStyle = '#8b997e';
+  ctx.fillRect(0, 0, mapBaseCanvas.width, mapBaseCanvas.height);
+
+  // Grüne Park- & Waldflächen grob schattiert
+  ctx.fillStyle = '#758b68';
+  ctx.fillRect(toX(-6000), toY(5000), 6500 * S, 2400 * S); // Ettersberg
+  ctx.fillRect(toX(600), toY(1700), 1800 * S, 1300 * S);   // Webicht
+
+  // Ilm-Flussverlauf & Wiesenkorridor
+  ctx.beginPath();
+  ILM_LUT.forEach((p, i) => i ? ctx.lineTo(toX(p.e), toY(p.n)) : ctx.moveTo(toX(p.e), toY(p.n)));
+  ctx.strokeStyle = 'rgba(105, 148, 86, 0.55)';
+  ctx.lineWidth = 110 * S;
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.stroke();
+  ctx.strokeStyle = '#3c7da0';
+  ctx.lineWidth = 18 * S;
+  ctx.stroke();
+
+  // Straßen & Fußwege
+  const drawTier = (tier, color, lw) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(0.8, lw * S);
+    ctx.beginPath();
+    for (const s of roadDrawList) {
+      if (s.tier !== tier) continue;
+      ctx.moveTo(toX(s.ax), toY(s.ay));
+      ctx.lineTo(toX(s.bx), toY(s.by));
+    }
+    ctx.stroke();
+  };
+  drawTier('path', '#dfd6bd', 2.2);
+  drawTier('street', '#f5f2ea', 5.2);
+  drawTier('major', '#ffd86b', 8.5);
+
+  // Alle Gebäude
+  ctx.fillStyle = '#e6dfd2';
+  ctx.strokeStyle = '#b7afa1';
+  ctx.lineWidth = 0.6;
+  for (const b of buildings) {
+    ctx.beginPath();
+    for (const r of [b.outer, ...(b.holes || [])]) {
+      r.forEach((q, i) => i ? ctx.lineTo(toX(q.x), toY(q.y)) : ctx.moveTo(toX(q.x), toY(q.y)));
+      ctx.closePath();
+    }
+    ctx.fill('evenodd');
+  }
+  mapBaseDirty = false;
+}
+
+function renderWorldMap() {
+  if (!mapOpen) return;
+  if (mapBaseDirty) rebuildMapBase();
+
+  const canvasEl = $('worldMap');
+  const rect = canvasEl.getBoundingClientRect();
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  const W = Math.max(300, Math.round(rect.width * dpr));
+  const H = Math.max(300, Math.round(rect.height * dpr));
+  if (canvasEl.width !== W || canvasEl.height !== H) { canvasEl.width = W; canvasEl.height = H; }
+
+  const ctx = canvasEl.getContext('2d');
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#75826d';
+  ctx.fillRect(0, 0, W, H);
+
+  const sc = mapView.scale * dpr;
+  const worldToScreen = (wx, wy) => ({
+    sx: W / 2 + (wx - mapView.cx) * sc,
+    sy: H / 2 - (wy - mapView.cy) * sc
+  });
+
+  // Base-Layer skalieren & blitten
+  const baseS = mapBaseCanvas.width / (MAP_RANGE * 2);
+  const topLeft = worldToScreen(-MAP_RANGE, MAP_RANGE);
+  const drawSize = (MAP_RANGE * 2) * sc;
+  ctx.imageSmoothingEnabled = sc < baseS * 1.4;
+  ctx.drawImage(mapBaseCanvas, topLeft.sx, topLeft.sy, drawSize, drawSize);
+
+  // Bei starkem Heranzoomen Vektoren gestochen scharf nachzeichnen
+  if (sc > 0.65) {
+    const halfW = W / (2 * sc) + 80, halfH = H / (2 * sc) + 80;
+    const drawV = (tier, color, wMeters) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = Math.max(1, wMeters * sc);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (const s of roadDrawList) {
+        if (s.tier !== tier) continue;
+        if (Math.max(s.ax, s.bx) < mapView.cx - halfW || Math.min(s.ax, s.bx) > mapView.cx + halfW) continue;
+        if (Math.max(s.ay, s.by) < mapView.cy - halfH || Math.min(s.ay, s.by) > mapView.cy + halfH) continue;
+        const a = worldToScreen(s.ax, s.ay), b = worldToScreen(s.bx, s.by);
+        ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy);
+      }
+      ctx.stroke();
+    };
+    drawV('path', '#dfd6bd', 2.0);
+    drawV('street', '#f7f4ec', 5.2);
+    drawV('major', '#ffd86b', 8.2);
+
+    ctx.fillStyle = '#ebe4d6';
+    for (const b of buildings) {
+      const p0 = b.outer[0];
+      if (Math.abs(p0.x - mapView.cx) > halfW + 120 || Math.abs(p0.y - mapView.cy) > halfH + 120) continue;
+      ctx.beginPath();
+      for (const r of [b.outer, ...(b.holes || [])]) {
+        r.forEach((q, i) => {
+          const sp = worldToScreen(q.x, q.y);
+          if (i) ctx.lineTo(sp.sx, sp.sy); else ctx.moveTo(sp.sx, sp.sy);
+        });
+        ctx.closePath();
+      }
+      ctx.fill('evenodd');
+    }
+  }
+
+  // Aktuelle Spieler-Position & Blickrichtung
+  const pX = freeCam ? camPos.x : player.x;
+  const pY = -(freeCam ? camPos.z : player.z);
+  const pYaw = freeCam ? camPos.yaw : player.yaw;
+  const pSp = worldToScreen(pX, pY);
+  ctx.save();
+  ctx.translate(pSp.sx, pSp.sy);
+  ctx.rotate(-pYaw);
+  ctx.fillStyle = '#1e6bff';
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 2 * dpr;
+  ctx.beginPath();
+  ctx.moveTo(0, -11 * dpr); ctx.lineTo(8 * dpr, 9 * dpr); ctx.lineTo(0, 4 * dpr); ctx.lineTo(-8 * dpr, 9 * dpr);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.restore();
+
+  // Schnellreise-Marker (Pins)
+  for (const m of MAP_MARKERS) {
+    const sp = worldToScreen(m.x, m.y);
+    const isHov = mapHover === m;
+    const r = (isHov ? 9 : 7) * dpr;
+
+    ctx.fillStyle = '#000a';
+    ctx.beginPath(); ctx.arc(sp.sx, sp.sy + 2 * dpr, r + 2 * dpr, 0, Math.PI * 2); ctx.fill();
+
+    ctx.fillStyle = m.color || '#ffd54a';
+    ctx.strokeStyle = isHov ? '#fff' : '#182028';
+    ctx.lineWidth = 2 * dpr;
+    ctx.beginPath(); ctx.arc(sp.sx, sp.sy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    ctx.font = `${isHov ? 'bold ' : ''}${Math.round(11 * dpr)}px system-ui`;
+    ctx.textAlign = 'center';
+    const labelW = ctx.measureText(m.name).width + 10 * dpr;
+    ctx.fillStyle = isHov ? '#10161dee' : '#10161dcc';
+    ctx.fillRect(sp.sx - labelW / 2, sp.sy + r + 3 * dpr, labelW, 16 * dpr);
+    ctx.fillStyle = isHov ? '#ffd54a' : '#fff';
+    ctx.fillText(m.name, sp.sx, sp.sy + r + 15 * dpr);
+  }
+}
+
+function toggleWorldMap(force) {
+  const next = force !== undefined ? force : !mapOpen;
+  mapOpen = next;
+  $('mapOverlay').style.display = mapOpen ? 'flex' : 'none';
+  $('mapTip').style.display = 'none';
+  for (const k in keys) keys[k] = false;
+  if (mapOpen) {
+    toggleFastTravel(false);
+    if (document.pointerLockElement) document.exitPointerLock();
+    mapView.cx = freeCam ? camPos.x : player.x;
+    mapView.cy = -(freeCam ? camPos.z : player.z);
+    renderWorldMap();
+  }
+}
+
+function pickMapMarker(clientX, clientY) {
+  const canvasEl = $('worldMap');
+  const rect = canvasEl.getBoundingClientRect();
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  const mx = (clientX - rect.left) * dpr, my = (clientY - rect.top) * dpr;
+  const W = canvasEl.width, H = canvasEl.height, sc = mapView.scale * dpr;
+  let best = null, bestD = 18 * dpr;
+  for (const m of MAP_MARKERS) {
+    const sx = W / 2 + (m.x - mapView.cx) * sc;
+    const sy = H / 2 - (m.y - mapView.cy) * sc;
+    const d = Math.hypot(mx - sx, my - sy);
+    if (d < bestD) { bestD = d; best = m; }
+  }
+  return best;
+}
+
+$('mapOpen').onclick = e => { e.target.blur(); toggleWorldMap(true); };
+$('mapClose').onclick = e => { e.target.blur(); toggleWorldMap(false); };
+$('mapCenter').onclick = e => {
+  e.target.blur();
+  mapView.cx = freeCam ? camPos.x : player.x;
+  mapView.cy = -(freeCam ? camPos.z : player.z);
+  mapView.scale = 0.55;
+  renderWorldMap();
+};
+
+$('worldMap').addEventListener('wheel', e => {
+  e.preventDefault();
+  const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+  mapView.scale = Math.max(0.08, Math.min(3.5, mapView.scale * factor));
+  renderWorldMap();
+}, { passive: false });
+
+$('worldMap').addEventListener('mousedown', e => {
+  mapDrag = { x: e.clientX, y: e.clientY, cx: mapView.cx, cy: mapView.cy, moved: false };
+});
+window.addEventListener('mousemove', e => {
+  if (!mapOpen) return;
+  if (mapDrag) {
+    const dx = e.clientX - mapDrag.x, dy = e.clientY - mapDrag.y;
+    if (Math.hypot(dx, dy) > 4) mapDrag.moved = true;
+    mapView.cx = mapDrag.cx - dx / mapView.scale;
+    mapView.cy = mapDrag.cy + dy / mapView.scale;
+    renderWorldMap();
+    return;
+  }
+  const hit = pickMapMarker(e.clientX, e.clientY);
+  if (hit !== mapHover) { mapHover = hit; renderWorldMap(); }
+  const tip = $('mapTip');
+  if (hit) {
+    const dist = Math.round(Math.hypot(hit.x - player.x, hit.y + player.z));
+    tip.textContent = `${hit.name} (${hit.plz}) · ${dist} m · Klick für Schnellreise`;
+    tip.style.left = (e.clientX + 14) + 'px';
+    tip.style.top = (e.clientY + 14) + 'px';
+    tip.style.display = 'block';
+  } else {
+    tip.style.display = 'none';
+  }
+});
+window.addEventListener('mouseup', e => {
+  if (!mapOpen || !mapDrag) return;
+  const wasClick = !mapDrag.moved;
+  mapDrag = null;
+  if (wasClick) {
+    const hit = pickMapMarker(e.clientX, e.clientY);
+    if (hit) {
+      if (freeCam) freeCam = false;
+      toggleWorldMap(false);
+      fastTravelTo(hit, hit.plz);
+    }
+  }
+});
+
 // Minimap + compass
 const mini = $('mini');
 const mctx = mini.getContext('2d');
@@ -4966,7 +5294,7 @@ function drawHUD() {
       mctx.stroke();
     };
     drawTier('path', 'rgba(235, 224, 198, 0.55)', 1.2);
-    drawTier('street', 'rgba(255, 255, 255, 0.58)', 2.6);
+    drawTier('street', 'rgba(255, 255, 255, 0.60)', 2.6);
     drawTier('major', '#ffd966', 4.0);
   }
   mctx.restore();
