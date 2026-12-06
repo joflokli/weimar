@@ -1803,6 +1803,15 @@ function schlossMaterials() {
     }
   });
 
+  const eastAtticC = pxCanvas(128, 16, (ctx) => {
+    ctx.fillStyle = '#e5dac1'; ctx.fillRect(0, 0, 128, 16);
+    ctx.fillStyle = '#f2ead7'; ctx.fillRect(0, 0, 128, 3);
+    ctx.fillStyle = '#96886c'; ctx.fillRect(0, 3, 128, 1);
+    for (let b = 0; b < 7; b++) {
+      drawPixelWindow(ctx, 7 + b * 18, 5, 9, 8, { panesY: 2 });
+    }
+  });
+
   const westBalustradeC = pxCanvas(32, 16, (ctx) => {
     ctx.clearRect(0, 0, 32, 16);
     ctx.fillStyle = '#2d3339'; ctx.fillRect(0, 1, 32, 2);
@@ -2035,6 +2044,7 @@ function schlossMaterials() {
     coatOfArms:   matFrom(coatOfArmsC, 1, 1),
     eastLoggiaBack: matFrom(eastLoggiaBackC, 1, 1),
     eastGround:     matFrom(eastGroundC, 1, 1),
+    eastAttic:      matFrom(eastAtticC, 1, 1),
     westBalustrade: (rep) => matFrom(westBalustradeC, rep, 1, { alphaTest: 0.5, side: THREE.DoubleSide }),
     lightBalustrade:(rep) => matFrom(lightBalustradeC, rep, 1, { alphaTest: 0.5, side: THREE.DoubleSide }),
     ironRingRail:   (rep) => matFrom(ironRingRailC, rep, 1, { alphaTest: 0.45, side: THREE.DoubleSide }),
@@ -2348,8 +2358,8 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
   }
   const origX = bb.cx, origZ = -bb.cy;
   const ca = Math.cos(eastAngle), sa = Math.sin(eastAngle);
-  const ux = ca, uz = -sa; // local +X in world (X, Z)
-  const vx = sa, vz = ca;  // local +Z in world (X, Z)
+  const ux = ca, uz = -sa;
+  const vx = sa, vz = ca;
   const toWorld = (lx, lz) => ({ x: origX + lx * ux + lz * vx, z: origZ + lx * uz + lz * vz });
   const rBox = (lx0, lz0, lx1, lz1, top, base = -Infinity) =>
     addRotatedBoxCollider(origX, origZ, ux, uz, lx0, lx1, lz0, lz1, top, base);
@@ -2377,7 +2387,7 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
   const wS = Math.min(13, Math.max(9, (zS - zN) * 0.16));
   const gateW = 5.5;
 
-  const mkTexturedBox = (wx0, wy0, wz0, wx1, wy1, wz1, mats) => {
+  const mkBox = (wx0, wy0, wz0, wx1, wy1, wz1, mats) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(wx1 - wx0, wy1 - wy0, wz1 - wz0), mats);
     mesh.position.set((wx0 + wx1) / 2, (wy0 + wy1) / 2, (wz0 + wz1) / 2);
     mesh.castShadow = mesh.receiveShadow = true;
@@ -2385,67 +2395,82 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
     return mesh;
   };
 
-  // 1. OSTFLÜGEL (East Wing)
-  const eastTop = 13.4;
+  // Builds stone foundation plinth (yBot..floorY) + facade box starting cleanly at floorY (all stories visible!)
+  const mkWingBox = (wx0, wz0, wx1, wz1, heightAboveFloor, mats) => {
+    mkBox(wx0, yBot, wz0, wx1, floorY, wz1, M.stone);
+    return mkBox(wx0, floorY, wz0, wx1, floorY + heightAboveFloor, wz1, mats);
+  };
+
+  // =========================================================================
+  // 1. OSTFLÜGEL (East Wing, Photo 3)
+  // =========================================================================
+  const eastH = 13.4;
+  const eastTop = floorY + eastH;
   const pavZ = Math.min(20, (zS - zN) * 0.29);
   const eInnerX = x1 - wE;
 
-  mkTexturedBox(eInnerX, yBot, zN, x1 + 0.6, eastTop, zN + pavZ,
+  mkWingBox(eInnerX, zN, x1 + 0.6, zN + pavZ, eastH,
     [M.bay3Arched(5), M.bay3Arched(5), M.facade, M.facade, M.bay3Arched(3), M.bay3Arched(3)]);
   hipRoofZ(castle, M.roof, eInnerX - 0.3, x1 + 0.9, zN - 0.3, zN + pavZ + 0.3, eastTop, 4.8);
   addDormer(castle, M, x1 + 0.15, eastTop + 0.4, zN + pavZ * 0.33, M.roof, 'x');
   addDormer(castle, M, x1 + 0.15, eastTop + 0.4, zN + pavZ * 0.67, M.roof, 'x');
   addChimney(castle, M, (eInnerX + x1) / 2, eastTop + 3.2, zN + pavZ * 0.5);
-  rBox(eInnerX, zN, x1 + 0.6, zN + pavZ, baseY + eastTop + 0.4);
+  rBox(eInnerX, zN, x1 + 0.6, zN + pavZ, floorAbs + eastH + 0.4);
 
-  mkTexturedBox(eInnerX, yBot, zS - pavZ, x1 + 0.6, eastTop, zS,
+  mkWingBox(eInnerX, zS - pavZ, x1 + 0.6, zS, eastH,
     [M.bay3Arched(5), M.bay3Arched(5), M.facade, M.facade, M.bay3Arched(3), M.bay3Arched(3)]);
   hipRoofZ(castle, M.roof, eInnerX - 0.3, x1 + 0.9, zS - pavZ - 0.3, zS + 0.3, eastTop, 4.8);
   addDormer(castle, M, x1 + 0.15, eastTop + 0.4, zS - pavZ * 0.67, M.roof, 'x');
   addDormer(castle, M, x1 + 0.15, eastTop + 0.4, zS - pavZ * 0.33, M.roof, 'x');
   addChimney(castle, M, (eInnerX + x1) / 2, eastTop + 3.2, zS - pavZ * 0.5);
-  rBox(eInnerX, zS - pavZ, x1 + 0.6, zS, baseY + eastTop + 0.4);
+  rBox(eInnerX, zS - pavZ, x1 + 0.6, zS, floorAbs + eastH + 0.4);
 
   const logZ0 = zN + pavZ, logZ1 = zS - pavZ, logLen = logZ1 - logZ0;
   const gateWld = toWorld(x1, (logZ0 + logZ1) / 2);
   schlossEastGate = { x: gateWld.x, z: gateWld.z, ux, uz, groundY: baseY };
 
-  mkTexturedBox(eInnerX, yBot, logZ0, x1, 4.4, logZ1,
+  // Center East Loggia: stone plinth + ground floor + colonnade + attic
+  mkBox(eInnerX, yBot, logZ0, x1, floorY, logZ1, M.stone);
+  mkBox(eInnerX, floorY, logZ0, x1, floorY + 4.4, logZ1,
     [M.eastGround, M.bay3Arched(7), M.stone, M.facade, M.facade, M.facade]);
   const eBalc = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.32, logLen), M.stone);
-  eBalc.position.set(x1 - 1.25, 4.5, (logZ0 + logZ1) / 2);
+  eBalc.position.set(x1 - 1.25, floorY + 4.5, (logZ0 + logZ1) / 2);
   castle.add(eBalc);
   const eRail = new THREE.Mesh(new THREE.PlaneGeometry(logLen, 0.9), M.lightBalustrade(8));
   eRail.rotation.y = Math.PI / 2;
-  eRail.position.set(x1 + 0.22, 5.05, (logZ0 + logZ1) / 2);
+  eRail.position.set(x1 + 0.22, floorY + 5.05, (logZ0 + logZ1) / 2);
   castle.add(eRail);
 
-  mkTexturedBox(eInnerX, 4.4, logZ0, x1 - 2.6, 12.1, logZ1,
+  mkBox(eInnerX, floorY + 4.4, logZ0, x1 - 2.6, floorY + 11.7, logZ1,
     [M.eastLoggiaBack, M.bay3Arched(7), M.facade, M.facade, M.facade, M.facade]);
   for (let i = 0; i < 6; i++) {
     const zc = logZ0 + logLen * ((i + 0.85) / 6.7);
     const col = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 6.7, 10), M.frame);
-    col.position.set(x1 - 0.55, 8.0, zc);
+    col.position.set(x1 - 0.55, floorY + 8.0, zc);
     col.castShadow = true;
     castle.add(col);
     const cap = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.32, 0.85), M.trimLight);
-    cap.position.set(x1 - 0.55, 11.4, zc);
+    cap.position.set(x1 - 0.55, floorY + 11.35, zc);
     castle.add(cap);
   }
-  const eEntab = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.9, logLen), M.trimLight);
-  eEntab.position.set(x1 - 1.25, 11.8, (logZ0 + logZ1) / 2);
+  const eEntab = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.75, logLen), M.trimLight);
+  eEntab.position.set(x1 - 1.25, floorY + 11.75, (logZ0 + logZ1) / 2);
   castle.add(eEntab);
-  mkTexturedBox(eInnerX, 12.1, logZ0, x1 - 1.0, eastTop, logZ1,
-    [M.bay3Arched(7), M.facade, M.facade, M.facade, M.facade, M.facade]);
+
+  mkBox(eInnerX, floorY + 11.7, logZ0, x1 - 1.0, eastTop, logZ1,
+    [M.eastAttic, M.eastAttic, M.facade, M.facade, M.facade, M.facade]);
   const eTopRail = new THREE.Mesh(new THREE.PlaneGeometry(logLen, 0.95), M.lightBalustrade(8));
   eTopRail.rotation.y = Math.PI / 2;
-  eTopRail.position.set(x1 - 0.08, 12.7, (logZ0 + logZ1) / 2);
+  eTopRail.position.set(x1 - 0.08, floorY + 12.6, (logZ0 + logZ1) / 2);
   castle.add(eTopRail);
   hipRoofZ(castle, M.zinc, eInnerX - 0.2, x1 - 0.8, logZ0 - 0.2, logZ1 + 0.2, eastTop, 2.5);
-  rBox(eInnerX, logZ0, x1, logZ1, baseY + eastTop + 0.4);
+  rBox(eInnerX, logZ0, x1, logZ1, floorAbs + eastH + 0.4);
 
-  // 2. SÜDFLÜGEL (South Wing)
-  const southTop = 13.2;
+  // =========================================================================
+  // 2. SÜDFLÜGEL (South Wing — full 3 stories above ground!)
+  // =========================================================================
+  const southH = 13.2;
+  const southTop = floorY + southH;
   const southX0 = x0 + 7.2;
   const risHalf = Math.min(11.0, Math.max(8.5, (eInnerX - southX0) * 0.22));
   const rx0 = cx - risHalf, rx1 = cx + risHalf;
@@ -2453,29 +2478,29 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
   if (rx0 > southX0 + 0.5) {
     const flW = rx0 - southX0;
     const bays = Math.max(2, Math.round(flW / 4.2));
-    mkTexturedBox(southX0, yBot, zS - wS, rx0, southTop, zS,
+    mkWingBox(southX0, zS - wS, rx0, zS, southH,
       [M.facade, M.facade, M.facade, M.facade, M.bay3Rect(bays), M.bay3Arched(bays)]);
     addDormer(castle, M, (southX0 + rx0) / 2, southTop + 0.35, zS - 1.4, M.roof, 'z');
-    rBox(southX0, zS - wS, rx0, zS, baseY + southTop + 0.4);
+    rBox(southX0, zS - wS, rx0, zS, floorAbs + southH + 0.4);
   }
   if (eInnerX > rx1 + 1) {
     const flW = eInnerX - rx1;
     const bays = Math.max(2, Math.round(flW / 4.2));
-    mkTexturedBox(rx1, yBot, zS - wS, eInnerX, southTop, zS,
+    mkWingBox(rx1, zS - wS, eInnerX, zS, southH,
       [M.facade, M.facade, M.facade, M.facade, M.bay3Rect(bays), M.bay3Arched(bays)]);
     for (let i = 0; i < 2; i++) {
       addDormer(castle, M, rx1 + flW * (0.3 + i * 0.4), southTop + 0.35, zS - 1.4, M.roof, 'z');
     }
-    rBox(rx1, zS - wS, eInnerX, zS, baseY + southTop + 0.4);
+    rBox(rx1, zS - wS, eInnerX, zS, floorAbs + southH + 0.4);
   }
   hipRoofX(castle, M.roof, southX0 - 0.3, eInnerX + 0.3, zS - wS - 0.25, zS + 0.25, southTop, 4.4);
 
   const rzS = zS + 0.55;
-  mkTexturedBox(rx0, yBot, zS - wS, cx - gateW / 2, 4.7, rzS,
+  mkWingBox(rx0, zS - wS, cx - gateW / 2, rzS, 4.7,
     [M.stone, M.stone, M.facade, M.facade, M.bay3Rect(2), M.bay3Arched(2)]);
-  mkTexturedBox(cx + gateW / 2, yBot, zS - wS, rx1, 4.7, rzS,
+  mkWingBox(cx + gateW / 2, zS - wS, rx1, rzS, 4.7,
     [M.stone, M.stone, M.facade, M.facade, M.bay3Rect(2), M.bay3Arched(2)]);
-  mkTexturedBox(rx0, 4.7, zS - wS, rx1, southTop, rzS,
+  mkBox(rx0, floorY + 4.7, zS - wS, rx1, southTop, rzS,
     [M.facade, M.facade, M.facade, M.facade, M.southRisalit, M.bay3Arched(5)]);
 
   const vault = new THREE.Mesh(new THREE.CylinderGeometry(gateW / 2, gateW / 2, wS + 0.4, 14, 1, false, 0, Math.PI), M.stone);
@@ -2489,7 +2514,7 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
       col.position.set(cx + dx, floorY + 2.3, rzS + 1.15);
       col.castShadow = true;
       castle.add(col);
-      rBox(cx + dx - 0.35, rzS + 0.75, cx + dx + 0.35, rzS + 1.55, baseY + floorY + 4.8);
+      rBox(cx + dx - 0.35, rzS + 0.75, cx + dx + 0.35, rzS + 1.55, floorAbs + 4.8);
     }
     const span = gateW + 6.4;
     const balc = new THREE.Mesh(new THREE.BoxGeometry(span, 0.28, 1.85), M.stone);
@@ -2511,47 +2536,52 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
 
   addChimney(castle, M, rx0 + 2.5, southTop + 2.4, zS - wS * 0.5);
   addChimney(castle, M, rx1 - 2.5, southTop + 2.4, zS - wS * 0.5);
-  rBox(rx0, zS - wS, cx - gateW / 2, rzS, baseY + southTop + 0.4);
-  rBox(cx + gateW / 2, zS - wS, rx1, rzS, baseY + southTop + 0.4);
+  rBox(rx0, zS - wS, cx - gateW / 2, rzS, floorAbs + southH + 0.4);
+  rBox(cx + gateW / 2, zS - wS, rx1, rzS, floorAbs + southH + 0.4);
 
-  // 3. WESTFLÜGEL (West Wing)
+  // =========================================================================
+  // 3. WESTFLÜGEL (West Wing: 3-story NW Pavilion + 2-story middle wing + 3-story SW Pavilion)
+  // =========================================================================
   const nwZ = Math.min(20, (zS - zN) * 0.28);
   const swZ = Math.min(17, (zS - zN) * 0.22);
   const nwEnd = zN + nwZ;
   const swStart = zS - swZ;
   const westMidH = 9.3;
   const westPavH = 13.0;
+  const westMidTop = floorY + westMidH;
+  const westPavTop = floorY + westPavH;
 
-  mkTexturedBox(x0, yBot, zN, x0 + wW, westPavH, nwEnd,
+  mkWingBox(x0, zN, x0 + wW, nwEnd, westPavH,
     [M.bay3Arched(4), M.bay3Rect(4), M.facade, M.facade, M.bay3Rect(3), M.bay3Rect(3)]);
-  hipRoofZ(castle, M.roof, x0 - 0.3, x0 + wW + 0.3, zN - 0.3, nwEnd + 0.3, westPavH, 4.6);
+  hipRoofZ(castle, M.roof, x0 - 0.3, x0 + wW + 0.3, zN - 0.3, nwEnd + 0.3, westPavTop, 4.6);
   for (let i = 0; i < 4; i++) {
-    addDormer(castle, M, x0 + 0.9, westPavH + 0.35, zN + 3 + (nwZ - 6) * (i / 3), M.roof, 'x-');
+    addDormer(castle, M, x0 + 0.9, westPavTop + 0.35, zN + 3 + (nwZ - 6) * (i / 3), M.roof, 'x-');
   }
-  addChimney(castle, M, x0 + wW * 0.5, westPavH + 3.0, zN + nwZ * 0.5);
+  addChimney(castle, M, x0 + wW * 0.5, westPavTop + 3.0, zN + nwZ * 0.5);
 
   const nwPorch = new THREE.Mesh(new THREE.BoxGeometry(5.2, 5.2, 3.2), M.stone);
-  nwPorch.position.set(x0 + 3.0, 2.6, zN - 1.6);
+  nwPorch.position.set(x0 + 3.0, floorY + 2.6, zN - 1.6);
   nwPorch.castShadow = true;
   castle.add(nwPorch);
   const nwArch = new THREE.Mesh(new THREE.BoxGeometry(2.4, 3.6, 3.3), M.dark);
-  nwArch.position.set(x0 + 3.0, 1.8, zN - 1.6);
+  nwArch.position.set(x0 + 3.0, floorY + 1.8, zN - 1.6);
   castle.add(nwArch);
   const nwPorchRail = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 0.85), M.lightBalustrade(2));
-  nwPorchRail.position.set(x0 + 3.0, 5.62, zN - 3.15);
+  nwPorchRail.position.set(x0 + 3.0, floorY + 5.62, zN - 3.15);
   castle.add(nwPorchRail);
-  rBox(x0, zN, x0 + wW, nwEnd, baseY + westPavH + 0.4);
+  rBox(x0, zN, x0 + wW, nwEnd, floorAbs + westPavH + 0.4);
 
+  // Middle 2-Story Wing („Löwenportal“ — BOTH stories clearly visible above ground!)
   const midLen = swStart - nwEnd;
   const midBays = Math.max(4, Math.round(midLen / 4.2));
-  mkTexturedBox(x0, yBot, nwEnd, x0 + wW, westMidH, swStart,
+  mkWingBox(x0, nwEnd, x0 + wW, swStart, westMidH,
     [M.bay2West(midBays), M.bay2West(midBays), M.facade, M.facade, M.facade, M.facade]);
   const midRail = new THREE.Mesh(new THREE.PlaneGeometry(midLen, 1.05), M.westBalustrade(midBays * 2));
   midRail.rotation.y = Math.PI / 2;
-  midRail.position.set(x0 + 0.1, westMidH + 0.52, (nwEnd + swStart) / 2);
+  midRail.position.set(x0 + 0.1, westMidTop + 0.52, (nwEnd + swStart) / 2);
   castle.add(midRail);
-  hipRoofZ(castle, M.slate, x0 + 0.2, x0 + wW - 0.2, nwEnd, swStart, westMidH, 2.3);
-  rBox(x0, nwEnd, x0 + wW, swStart, baseY + westMidH + 0.4);
+  hipRoofZ(castle, M.slate, x0 + 0.2, x0 + wW - 0.2, nwEnd, swStart, westMidTop, 2.3);
+  rBox(x0, nwEnd, x0 + wW, swStart, floorAbs + westMidH + 0.4);
 
   const lpZ = (nwEnd + swStart) / 2;
   const lpFrame = new THREE.Mesh(new THREE.BoxGeometry(0.45, 4.4, 3.6), M.stone);
@@ -2576,37 +2606,42 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
   castle.add(makeLionStatue(M, x0 - 2.3, floorY - 0.15, lpZ - 4.15, -1));
   castle.add(makeLionStatue(M, x0 - 2.3, floorY - 0.15, lpZ + 4.15, -1));
 
-  mkTexturedBox(x0, yBot, swStart, x0 + wW, westPavH, zS - wS,
+  mkWingBox(x0, swStart, x0 + wW, zS - wS, westPavH,
     [M.bay3Arched(3), M.bay3Arched(3), M.facade, M.facade, M.facade, M.facade]);
   const swRail = new THREE.Mesh(new THREE.PlaneGeometry(zS - wS - swStart, 1.05), M.westBalustrade(6));
   swRail.rotation.y = Math.PI / 2;
-  swRail.position.set(x0 + 0.1, westPavH + 0.52, (swStart + zS - wS) / 2);
+  swRail.position.set(x0 + 0.1, westPavTop + 0.52, (swStart + zS - wS) / 2);
   castle.add(swRail);
-  hipRoofZ(castle, M.slate, x0 + 0.2, x0 + wW - 0.2, swStart, zS - wS, westPavH, 2.2);
-  rBox(x0, swStart, x0 + wW, zS - wS, baseY + westPavH + 0.4);
+  hipRoofZ(castle, M.slate, x0 + 0.2, x0 + wW - 0.2, swStart, zS - wS, westPavTop, 2.2);
+  rBox(x0, swStart, x0 + wW, zS - wS, floorAbs + westPavH + 0.4);
 
-  // 4. NORDFLÜGEL (North Wing)
-  const northTop = 12.8;
+  // =========================================================================
+  // 4. NORDFLÜGEL (North Wing — full 3 stories above ground!)
+  // =========================================================================
+  const northH = 12.8;
+  const northTop = floorY + northH;
   const nLen = eInnerX - (x0 + wW);
   const nBays = Math.max(4, Math.round(nLen / 4.2));
-  mkTexturedBox(x0 + wW, yBot, zN, eInnerX, northTop, zN + wN,
+  mkWingBox(x0 + wW, zN, eInnerX, zN + wN, northH,
     [M.facade, M.facade, M.facade, M.facade, M.bay3Arched(nBays), M.bay3Rect(nBays)]);
   gableRoofX(castle, M.roof, x0 + wW - 0.2, eInnerX + 0.2, zN - 0.25, zN + wN + 0.25, northTop, 6.2);
   for (let i = 0; i < 4; i++) {
     addDormer(castle, M, x0 + wW + 4 + (nLen - 8) * (i / 3), northTop + 0.4, zN + wN - 1.3, M.roof, 'z');
     addDormer(castle, M, x0 + wW + 4 + (nLen - 8) * (i / 3), northTop + 0.4, zN + 1.3, M.roof, 'z-');
   }
-  rBox(x0 + wW, zN, eInnerX, zN + wN, baseY + northTop + 0.4);
+  rBox(x0 + wW, zN, eInnerX, zN + wN, floorAbs + northH + 0.4);
 
+  // =========================================================================
   // 5. INNENHOF + SÜD-DURCHFAHRT + TREPPE + SCHLOSSTURM
+  // =========================================================================
   const court = new THREE.Mesh(new THREE.BoxGeometry(eInnerX - (x0 + wW), 2.5, zS - wS - (zN + wN)), M.cobble);
   court.position.set((x0 + wW + eInnerX) / 2, floorY - 1.25, (zN + wN + zS - wS) / 2);
   court.receiveShadow = true;
   castle.add(court);
   rBox(x0 + wW, zN + wN, eInnerX, zS - wS, floorAbs);
 
-  const pass = new THREE.Mesh(new THREE.BoxGeometry(gateW, 0.5, wS + 0.6), M.cobble);
-  pass.position.set(cx, floorY - 0.25, zS - wS / 2 + 0.25);
+  const pass = new THREE.Mesh(new THREE.BoxGeometry(gateW, 2.5, wS + 0.6), M.cobble);
+  pass.position.set(cx, floorY - 1.25, zS - wS / 2 + 0.25);
   castle.add(pass);
   rBox(cx - gateW / 2, zS - wS, cx + gateW / 2, rzS, floorAbs);
 
@@ -2614,7 +2649,6 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
   const stairBottom = Math.min(terrainHeight(stBotPt.x, stBotPt.z), floorAbs - 0.31);
   addStepRampRotated(castle, M.cobble, origX, origZ, ux, uz, baseY, rzS + 6.5, rzS, cx - gateW / 2 - 0.6, cx + gateW / 2 + 0.6, stairBottom, floorAbs, 'z');
 
-  // Place Schlossturm directly on the actual round tower base detected from the Bastille polygon
   if (schlossTowerPos) {
     const dxT = schlossTowerPos.x - origX, dzT = schlossTowerPos.z - origZ;
     const lxT = dxT * ca - dzT * sa;
@@ -2628,9 +2662,6 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
   }
 }
 
-// ===========================================================================
-// RESTORED ACCURATE BASTILLE (Torhaus + Hofdamenhaus) WITH PIXEL-ART TEXTURES
-// ===========================================================================
 function extrudePolygonWithNormalizedUV(shape, depth, uScale = 4.2) {
   const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, steps: 1, material: 0, extrudeMaterial: 1 });
   const pos = geo.attributes.position;
