@@ -1078,6 +1078,14 @@ function detectExtraLandmark(tags, outer) {
       (Math.hypot(bb.cx - (-255), bb.cy - 245) < 36 && bb.dy > bb.dx * 1.1 && bb.dy > 30 && areaAbs > 500)) {
     return { name: name || 'mon ami (Jugend- und Kulturzentrum)', style: 'monami', height: 12.6, roof: 'hipped', roofColor: '#4a5057', wall: '#dcded9', trim: '#a65442', feature: 'monami' };
   }
+
+  // mon ami north & south colonnade bridges (connecting mon ami -> Kasseturm & Niketempel!)
+  if (bb.cx > -295 && bb.cx < -220 && Math.hypot(bb.cx - (-250), bb.cy - 245) < 55 && areaAbs < 220) {
+    const oCol = footprintOrientation(outer);
+    if (oCol.dy < 7.5 && oCol.dx > 9.0) {
+      return { name: name || 'mon ami Kolonnade', style: 'monami_colonnade', height: 4.6, roof: 'gable', roofColor: '#333a44', wall: '#b8856b', trim: '#333a44', feature: 'monami_colonnade', noAabb: true };
+    }
+  }
   return null;
 }
 
@@ -4398,28 +4406,66 @@ function buildMonAmi(group, b, spec, fh) {
     acro.position.set(ax, h + 1.15 + ay, -0.15);
     frontGroup.add(acro);
   }
-
-  // Red-sandstone pillared colonnade bridges on BOTH flanks (North -> Kasseturm & South flank), NO white gateblocks!
-  const addFlankColonnade = (xStart, dir) => {
-    const colLen = 11.0;
-    const colZ = minZ + 1.8; // aligned along the West / Goetheplatz front
-    const colRoof = new THREE.Mesh(new THREE.BoxGeometry(colLen, 0.45, 3.2), M.slate);
-    colRoof.position.set(xStart + dir * (colLen / 2), 3.9, colZ);
-    colRoof.castShadow = true;
-    wrap.add(colRoof);
-    for (let i = 0; i < 4; i++) {
-      const px = xStart + dir * (1.4 + i * 2.7);
-      for (const pz of [colZ - 1.35, colZ + 1.35]) {
-        const col = new THREE.Mesh(new THREE.BoxGeometry(0.42, 3.8, 0.42), M.redSandstone);
-        col.position.set(px, 1.9, pz);
-        col.castShadow = true;
-        wrap.add(col);
-      }
-    }
-  };
-  addFlankColonnade(maxX, 1);  // North flank -> connects straight toward Kasseturm
-  addFlankColonnade(minX, -1); // South flank -> connects straight toward South wing
 }
+
+function buildMonAmiColonnade(group, b, spec, fh) {
+  const M = schlossMaterials();
+  const orient = footprintOrientation(b.outer);
+  const baseY = fh.avgY;
+  const ca = Math.cos(orient.angle), sa = Math.sin(orient.angle);
+  const ux = ca, uz = -sa;
+
+  const wrap = new THREE.Group();
+  wrap.position.set(orient.cx, 0, orient.cz);
+  wrap.rotation.y = orient.angle;
+  group.add(wrap);
+
+  const x0 = orient.minX - 0.6, x1 = orient.maxX + 0.6;
+  const z0 = orient.minZ, z1 = orient.maxZ;
+  const len = x1 - x0, wid = Math.max(2.8, z1 - z0);
+  const cxL = (x0 + x1) / 2, czL = (z0 + z1) / 2;
+  const beamMat = new THREE.MeshLambertMaterial({ color: 0x3b3129 });
+
+  // Double row of square red-sandstone pillars on stone bases (Photo 1!)
+  const pillarH = 3.85;
+  const count = Math.max(3, Math.round(len / 3.1));
+  const zFront = czL - wid / 2 + 0.35;
+  const zBack  = czL + wid / 2 - 0.35;
+
+  for (let i = 0; i <= count; i++) {
+    const px = x0 + 0.8 + (len - 1.6) * (i / count);
+    for (const pz of [zFront, zBack]) {
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.28, 0.62), M.stone);
+      base.position.set(px, 0.14, pz);
+      wrap.add(base);
+
+      const pil = new THREE.Mesh(new THREE.BoxGeometry(0.46, pillarH, 0.46), M.redSandstone);
+      pil.position.set(px, pillarH / 2 + 0.12, pz);
+      pil.castShadow = pil.receiveShadow = true;
+      wrap.add(pil);
+
+      // Walkable between pillars (only collide with the pillar shafts themselves)
+      addRotatedBoxCollider(orient.cx, orient.cz, ux, uz, px - 0.28, px + 0.28, pz - 0.28, pz + 0.28, baseY + pillarH);
+    }
+    // Exposed dark timber cross-beam under roof (Photo 1)
+    const tie = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.24, wid + 0.4), beamMat);
+    tie.position.set(px, pillarH + 0.12, czL);
+    wrap.add(tie);
+  }
+
+  // Longitudinal dark timber fascia beams along both edges
+  for (const pz of [zFront, zBack]) {
+    const fascia = new THREE.Mesh(new THREE.BoxGeometry(len + 0.4, 0.30, 0.28), beamMat);
+    fascia.position.set(cxL, pillarH + 0.16, pz);
+    wrap.add(fascia);
+  }
+
+  // Low pitched dark-slate colonnade roof spanning full length from mon ami to Kasseturm / Niketempel
+  const roofY = pillarH + 0.30;
+  gableRoofX(wrap, M.slate, x0 - 0.3, x1 + 0.3, czL - wid / 2 - 0.35, czL + wid / 2 + 0.35, roofY, 0.85);
+  addRotatedBoxCollider(orient.cx, orient.cz, ux, uz, x0, x1, czL - wid / 2, czL + wid / 2, baseY + roofY + 0.9, baseY + pillarH);
+}
+
 function addLandmarkBuilding(b, spec) {
   const fh = footprintHeights(b);
   const wallMat = new THREE.MeshLambertMaterial({
@@ -4454,7 +4500,10 @@ function addLandmarkBuilding(b, spec) {
   } else if (spec.style === 'kasseturm') {
     buildKasseturm(group, b, spec, fh);
   } else if (spec.style === 'monami') {
-    buildMonAmi(group, b, spec, fh);  } else {
+    buildMonAmi(group, b, spec, fh);
+  } else if (spec.style === 'monami_colonnade') {
+    buildMonAmiColonnade(group, b, spec, fh);
+  } else {
     // Generic landmark extrusion
     const shape = shapeFromBuilding(b);
     const geo = new THREE.ExtrudeGeometry(shape, { depth: b.height, bevelEnabled: false });
