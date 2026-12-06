@@ -268,21 +268,21 @@ function terrainHeight(x, z) {
   const southValley = N < -900 ? Math.min(8, (-N - 900) * 0.003) : 0;
   const floodY = Math.max(waterY + 2.6, Math.min(platY, waterY + 5.8 + southValley));
 
-  let h;
-  if (ic.dist <= 5.5) {
-    h = waterY - 1.1;
+let h;
+  if (ic.dist <= 11.5) {
+    h = waterY - 1.6;
   } else if (dIlm < 0) {
     const d = -dIlm;
     if (d < 36) {
-      h = (waterY - 1.1) + (platY - (waterY - 1.1)) * smoothstep((d - 5.5) / 13);
+      h = (waterY - 1.6) + (platY - (waterY - 1.6)) * smoothstep((d - 11.5) / 14);
     } else {
       h = platY;
     }
   } else {
-    if (dIlm < 16) {
-      h = (waterY - 1.1) + ((waterY + 2.6) - (waterY - 1.1)) * smoothstep((dIlm - 5.5) / 8);
+    if (dIlm < 20) {
+      h = (waterY - 1.6) + ((waterY + 2.6) - (waterY - 1.6)) * smoothstep((dIlm - 11.5) / 8.5);
     } else if (dIlm < 115) {
-      h = (waterY + 2.6) + (floodY - (waterY + 2.6)) * smoothstep((dIlm - 16) / 99);
+      h = (waterY + 2.6) + (floodY - (waterY + 2.6)) * smoothstep((dIlm - 20) / 95);
     } else if (dIlm < 260) {
       h = floodY + (platY - floodY) * smoothstep((dIlm - 115) / 145);
     } else {
@@ -449,7 +449,7 @@ function makeGroundTexture() {
   const cWater = new THREE.Color('#36708e');
   const cFoam = new THREE.Color('#dff5ff');
   const tmp = new THREE.Color();
-  const halfW = 7.4;
+  const halfW = 9.0;
   let step = 0;
 
   for (let N = -4500; N <= 4500; N += 6) {
@@ -2046,6 +2046,27 @@ function buildSchlossturm(group, M, twX, twZ, yBot, baseY) {
   group.add(cross);
 }
 
+function addStepRampRotated(parent, mat, cx, cz, ux, uz, baseY, aFrom, aTo, b0, b1, yBottom, yTop, axis = 'x') {
+  const rise = yTop - yBottom;
+  if (rise < 0.25) return 0;
+  const n = Math.ceil(rise / 0.3);
+  for (let i = 0; i < n; i++) {
+    const ua = aFrom + (aTo - aFrom) * (i / n);
+    const ub = aFrom + (aTo - aFrom) * ((i + 1) / n);
+    const topAbs = yBottom + rise * ((i + 1) / n);
+    const h = Math.max(0.4, topAbs - yBottom + 0.6);
+    const len = Math.abs(ub - ua), wid = Math.abs(b1 - b0);
+    const step = new THREE.Mesh(new THREE.BoxGeometry(axis === 'x' ? len : wid, h, axis === 'x' ? wid : len), mat);
+    const uc = (ua + ub) / 2, bc = (b0 + b1) / 2;
+    step.position.set(axis === 'x' ? uc : bc, topAbs - h / 2 - baseY, axis === 'x' ? bc : uc);
+    step.castShadow = step.receiveShadow = true;
+    parent.add(step);
+    if (axis === 'x') addRotatedBoxCollider(cx, cz, ux, uz, Math.min(ua, ub), Math.max(ua, ub), Math.min(b0, b1), Math.max(b0, b1), topAbs);
+    else addRotatedBoxCollider(cx, cz, ux, uz, Math.min(b0, b1), Math.max(b0, b1), Math.min(ua, ub), Math.max(ua, ub), topAbs);
+  }
+  return n;
+}
+
 function buildStadtschloss(group, b, spec, wallMat, fh) {
   const M = schlossMaterials();
   const bb = boundsOf(b.outer);
@@ -2053,8 +2074,43 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
   const floorAbs = fh.avgY + 0.12;
   const floorY = floorAbs - baseY;
   const yBot = floorY - 6.5;
-  const x0 = bb.minX, x1 = bb.maxX, cx = bb.cx;
-  const zN = -bb.maxY, zS = -bb.minY;
+
+  // Detect true East-Southeast orientation (~ -14 deg) from OSM courtyard polygon
+  let eastAngle = -0.24;
+  let bestScore = -Infinity;
+  for (let i = 0; i < b.outer.length; i++) {
+    const a = b.outer[i], q = b.outer[(i + 1) % b.outer.length];
+    const edx = q.x - a.x, edz = -(q.y - a.y);
+    const len = Math.hypot(edx, edz);
+    if (len > 30 && edx > Math.abs(edz) && len > bestScore) {
+      bestScore = len;
+      eastAngle = -Math.atan2(edz, edx);
+    }
+  }
+  const origX = bb.cx, origZ = -bb.cy;
+  const ca = Math.cos(eastAngle), sa = Math.sin(eastAngle);
+  const ux = ca, uz = -sa; // local +X in world (X, Z)
+  const vx = sa, vz = ca;  // local +Z in world (X, Z)
+  const toWorld = (lx, lz) => ({ x: origX + lx * ux + lz * vx, z: origZ + lx * uz + lz * vz });
+  const rBox = (lx0, lz0, lx1, lz1, top, base = -Infinity) =>
+    addRotatedBoxCollider(origX, origZ, ux, uz, lx0, lx1, lz0, lz1, top, base);
+
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const p of b.outer) {
+    const wx = p.x - origX, wz = -p.y - origZ;
+    const lx = wx * ca - wz * sa;
+    const lz = wx * sa + wz * ca;
+    if (lx < minX) minX = lx; if (lx > maxX) maxX = lx;
+    if (lz < minZ) minZ = lz; if (lz > maxZ) maxZ = lz;
+  }
+
+  const castle = new THREE.Group();
+  castle.position.set(origX, 0, origZ);
+  castle.rotation.y = eastAngle;
+  group.add(castle);
+
+  const x0 = minX, x1 = maxX, cx = (minX + maxX) / 2;
+  const zN = minZ, zS = maxZ;
 
   const wN = Math.min(17, Math.max(11, (zS - zN) * 0.23));
   const wE = Math.min(17, Math.max(11, (x1 - x0) * 0.21));
@@ -2066,7 +2122,7 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(wx1 - wx0, wy1 - wy0, wz1 - wz0), mats);
     mesh.position.set((wx0 + wx1) / 2, (wy0 + wy1) / 2, (wz0 + wz1) / 2);
     mesh.castShadow = mesh.receiveShadow = true;
-    group.add(mesh);
+    castle.add(mesh);
     return mesh;
   };
 
@@ -2077,32 +2133,33 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
 
   mkTexturedBox(eInnerX, yBot, zN, x1 + 0.6, eastTop, zN + pavZ,
     [M.bay3Arched(5), M.bay3Arched(5), M.facade, M.facade, M.bay3Arched(3), M.bay3Arched(3)]);
-  hipRoofZ(group, M.roof, eInnerX - 0.3, x1 + 0.9, zN - 0.3, zN + pavZ + 0.3, eastTop, 4.8);
-  addDormer(group, M, x1 + 0.15, eastTop + 0.4, zN + pavZ * 0.33, M.roof, 'x');
-  addDormer(group, M, x1 + 0.15, eastTop + 0.4, zN + pavZ * 0.67, M.roof, 'x');
-  addChimney(group, M, (eInnerX + x1) / 2, eastTop + 3.2, zN + pavZ * 0.5);
-  addBoxCollider(eInnerX, zN, x1 + 0.6, zN + pavZ, baseY + eastTop + 0.4);
+  hipRoofZ(castle, M.roof, eInnerX - 0.3, x1 + 0.9, zN - 0.3, zN + pavZ + 0.3, eastTop, 4.8);
+  addDormer(castle, M, x1 + 0.15, eastTop + 0.4, zN + pavZ * 0.33, M.roof, 'x');
+  addDormer(castle, M, x1 + 0.15, eastTop + 0.4, zN + pavZ * 0.67, M.roof, 'x');
+  addChimney(castle, M, (eInnerX + x1) / 2, eastTop + 3.2, zN + pavZ * 0.5);
+  rBox(eInnerX, zN, x1 + 0.6, zN + pavZ, baseY + eastTop + 0.4);
 
   mkTexturedBox(eInnerX, yBot, zS - pavZ, x1 + 0.6, eastTop, zS,
     [M.bay3Arched(5), M.bay3Arched(5), M.facade, M.facade, M.bay3Arched(3), M.bay3Arched(3)]);
-  hipRoofZ(group, M.roof, eInnerX - 0.3, x1 + 0.9, zS - pavZ - 0.3, zS + 0.3, eastTop, 4.8);
-  addDormer(group, M, x1 + 0.15, eastTop + 0.4, zS - pavZ * 0.67, M.roof, 'x');
-  addDormer(group, M, x1 + 0.15, eastTop + 0.4, zS - pavZ * 0.33, M.roof, 'x');
-  addChimney(group, M, (eInnerX + x1) / 2, eastTop + 3.2, zS - pavZ * 0.5);
-  addBoxCollider(eInnerX, zS - pavZ, x1 + 0.6, zS, baseY + eastTop + 0.4);
+  hipRoofZ(castle, M.roof, eInnerX - 0.3, x1 + 0.9, zS - pavZ - 0.3, zS + 0.3, eastTop, 4.8);
+  addDormer(castle, M, x1 + 0.15, eastTop + 0.4, zS - pavZ * 0.67, M.roof, 'x');
+  addDormer(castle, M, x1 + 0.15, eastTop + 0.4, zS - pavZ * 0.33, M.roof, 'x');
+  addChimney(castle, M, (eInnerX + x1) / 2, eastTop + 3.2, zS - pavZ * 0.5);
+  rBox(eInnerX, zS - pavZ, x1 + 0.6, zS, baseY + eastTop + 0.4);
 
   const logZ0 = zN + pavZ, logZ1 = zS - pavZ, logLen = logZ1 - logZ0;
-  schlossEastGate = { x: x1, z: (logZ0 + logZ1) / 2, groundY: baseY };
+  const gateWld = toWorld(x1, (logZ0 + logZ1) / 2);
+  schlossEastGate = { x: gateWld.x, z: gateWld.z, ux, uz, groundY: baseY };
 
   mkTexturedBox(eInnerX, yBot, logZ0, x1, 4.4, logZ1,
     [M.eastGround, M.bay3Arched(7), M.stone, M.facade, M.facade, M.facade]);
   const eBalc = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.32, logLen), M.stone);
   eBalc.position.set(x1 - 1.25, 4.5, (logZ0 + logZ1) / 2);
-  group.add(eBalc);
+  castle.add(eBalc);
   const eRail = new THREE.Mesh(new THREE.PlaneGeometry(logLen, 0.9), M.lightBalustrade(8));
   eRail.rotation.y = Math.PI / 2;
   eRail.position.set(x1 + 0.22, 5.05, (logZ0 + logZ1) / 2);
-  group.add(eRail);
+  castle.add(eRail);
 
   mkTexturedBox(eInnerX, 4.4, logZ0, x1 - 2.6, 12.1, logZ1,
     [M.eastLoggiaBack, M.bay3Arched(7), M.facade, M.facade, M.facade, M.facade]);
@@ -2111,26 +2168,26 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
     const col = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 6.7, 10), M.frame);
     col.position.set(x1 - 0.55, 8.0, zc);
     col.castShadow = true;
-    group.add(col);
+    castle.add(col);
     const cap = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.32, 0.85), M.trimLight);
     cap.position.set(x1 - 0.55, 11.4, zc);
-    group.add(cap);
+    castle.add(cap);
   }
   const eEntab = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.9, logLen), M.trimLight);
   eEntab.position.set(x1 - 1.25, 11.8, (logZ0 + logZ1) / 2);
-  group.add(eEntab);
+  castle.add(eEntab);
   mkTexturedBox(eInnerX, 12.1, logZ0, x1 - 1.0, eastTop, logZ1,
     [M.bay3Arched(7), M.facade, M.facade, M.facade, M.facade, M.facade]);
   const eTopRail = new THREE.Mesh(new THREE.PlaneGeometry(logLen, 0.95), M.lightBalustrade(8));
   eTopRail.rotation.y = Math.PI / 2;
   eTopRail.position.set(x1 - 0.08, 12.7, (logZ0 + logZ1) / 2);
-  group.add(eTopRail);
-  hipRoofZ(group, M.zinc, eInnerX - 0.2, x1 - 0.8, logZ0 - 0.2, logZ1 + 0.2, eastTop, 2.5);
-  addBoxCollider(eInnerX, logZ0, x1, logZ1, baseY + eastTop + 0.4);
+  castle.add(eTopRail);
+  hipRoofZ(castle, M.zinc, eInnerX - 0.2, x1 - 0.8, logZ0 - 0.2, logZ1 + 0.2, eastTop, 2.5);
+  rBox(eInnerX, logZ0, x1, logZ1, baseY + eastTop + 0.4);
 
-  // 2. SÜDFLÜGEL (South Wing — NO overlapping/clipping roofs!)
+  // 2. SÜDFLÜGEL (South Wing)
   const southTop = 13.2;
-  const southX0 = x0 + wW; // cleanly meets SW Pavilion with zero overlap!
+  const southX0 = x0 + wW;
   const risHalf = Math.min(11.0, Math.max(8.5, (eInnerX - southX0) * 0.22));
   const rx0 = cx - risHalf, rx1 = cx + risHalf;
 
@@ -2139,8 +2196,8 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
     const bays = Math.max(2, Math.round(flW / 4.2));
     mkTexturedBox(southX0, yBot, zS - wS, rx0, southTop, zS,
       [M.facade, M.facade, M.facade, M.facade, M.bay3Rect(bays), M.bay3Arched(bays)]);
-    addDormer(group, M, (southX0 + rx0) / 2, southTop + 0.35, zS - 1.4, M.roof, 'z');
-    addBoxCollider(southX0, zS - wS, rx0, zS, baseY + southTop + 0.4);
+    addDormer(castle, M, (southX0 + rx0) / 2, southTop + 0.35, zS - 1.4, M.roof, 'z');
+    rBox(southX0, zS - wS, rx0, zS, baseY + southTop + 0.4);
   }
   if (eInnerX > rx1 + 1) {
     const flW = eInnerX - rx1;
@@ -2148,15 +2205,12 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
     mkTexturedBox(rx1, yBot, zS - wS, eInnerX, southTop, zS,
       [M.facade, M.facade, M.facade, M.facade, M.bay3Rect(bays), M.bay3Arched(bays)]);
     for (let i = 0; i < 2; i++) {
-      addDormer(group, M, rx1 + flW * (0.3 + i * 0.4), southTop + 0.35, zS - 1.4, M.roof, 'z');
+      addDormer(castle, M, rx1 + flW * (0.3 + i * 0.4), southTop + 0.35, zS - 1.4, M.roof, 'z');
     }
-    addBoxCollider(rx1, zS - wS, eInnerX, zS, baseY + southTop + 0.4);
+    rBox(rx1, zS - wS, eInnerX, zS, baseY + southTop + 0.4);
   }
+  hipRoofX(castle, M.roof, southX0 - 0.3, eInnerX + 0.3, zS - wS - 0.25, zS + 0.25, southTop, 4.4);
 
-  // ONE continuous red-terracotta pitched roof spanning the entire South Wing (zero Z-fighting or cut triangles!)
-  hipRoofX(group, M.roof, southX0 - 0.3, eInnerX + 0.3, zS - wS - 0.25, zS + 0.25, southTop, 4.4);
-
-  // Central 5-bay Risalit (+0.55 m South projection)
   const rzS = zS + 0.55;
   mkTexturedBox(rx0, yBot, zS - wS, cx - gateW / 2, 4.7, rzS,
     [M.stone, M.stone, M.facade, M.facade, M.bay3Rect(2), M.bay3Arched(2)]);
@@ -2168,24 +2222,38 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
   const vault = new THREE.Mesh(new THREE.CylinderGeometry(gateW / 2, gateW / 2, wS + 0.4, 14, 1, false, 0, Math.PI), M.stone);
   vault.rotation.z = Math.PI / 2;
   vault.position.set(cx, floorY + 2.35, zS - wS / 2 + 0.2);
-  group.add(vault);
-  buildPortico(group, M, cx, rzS, floorY, baseY, gateW);
+  castle.add(vault);
+  {
+    const xs = [-gateW / 2 - 1.0, -gateW / 2 - 2.4, gateW / 2 + 1.0, gateW / 2 + 2.4];
+    for (const dx of xs) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 4.6, 10), M.frame);
+      col.position.set(cx + dx, floorY + 2.3, rzS + 1.15);
+      col.castShadow = true;
+      castle.add(col);
+      rBox(cx + dx - 0.35, rzS + 0.75, cx + dx + 0.35, rzS + 1.55, baseY + floorY + 4.8);
+    }
+    const span = gateW + 6.4;
+    const balc = new THREE.Mesh(new THREE.BoxGeometry(span, 0.28, 1.85), M.stone);
+    balc.position.set(cx, floorY + 4.7, rzS + 0.9);
+    castle.add(balc);
+    const rail = new THREE.Mesh(new THREE.PlaneGeometry(span, 0.95), M.lightBalustrade(5));
+    rail.position.set(cx, floorY + 5.3, rzS + 1.82);
+    castle.add(rail);
+  }
 
-  // Coat-of-Arms Attic Parapet sitting cleanly in front of the continuous red roof
   const attic = new THREE.Mesh(new THREE.BoxGeometry(rx1 - rx0, 2.2, 0.55),
     [M.facade, M.facade, M.trimLight, M.facade, M.coatOfArms, M.facade]);
   attic.position.set(cx, southTop + 1.1, rzS - 0.27);
   attic.castShadow = true;
-  group.add(attic);
-  // Flat stone/zinc sealing strip between attic parapet and main roof eaves
+  castle.add(attic);
   const atticCap = new THREE.Mesh(new THREE.BoxGeometry(rx1 - rx0, 0.25, 1.0), M.zinc);
   atticCap.position.set(cx, southTop + 1.1, zS);
-  group.add(atticCap);
+  castle.add(atticCap);
 
-  addChimney(group, M, rx0 + 2.5, southTop + 2.4, zS - wS * 0.5);
-  addChimney(group, M, rx1 - 2.5, southTop + 2.4, zS - wS * 0.5);
-  addBoxCollider(rx0, zS - wS, cx - gateW / 2, rzS, baseY + southTop + 0.4);
-  addBoxCollider(cx + gateW / 2, zS - wS, rx1, rzS, baseY + southTop + 0.4);
+  addChimney(castle, M, rx0 + 2.5, southTop + 2.4, zS - wS * 0.5);
+  addChimney(castle, M, rx1 - 2.5, southTop + 2.4, zS - wS * 0.5);
+  rBox(rx0, zS - wS, cx - gateW / 2, rzS, baseY + southTop + 0.4);
+  rBox(cx + gateW / 2, zS - wS, rx1, rzS, baseY + southTop + 0.4);
 
   // 3. WESTFLÜGEL (West Wing)
   const nwZ = Math.min(20, (zS - zN) * 0.28);
@@ -2197,23 +2265,23 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
 
   mkTexturedBox(x0, yBot, zN, x0 + wW, westPavH, nwEnd,
     [M.bay3Arched(4), M.bay3Rect(4), M.facade, M.facade, M.bay3Rect(3), M.bay3Rect(3)]);
-  hipRoofZ(group, M.roof, x0 - 0.3, x0 + wW + 0.3, zN - 0.3, nwEnd + 0.3, westPavH, 4.6);
+  hipRoofZ(castle, M.roof, x0 - 0.3, x0 + wW + 0.3, zN - 0.3, nwEnd + 0.3, westPavH, 4.6);
   for (let i = 0; i < 4; i++) {
-    addDormer(group, M, x0 + 0.9, westPavH + 0.35, zN + 3 + (nwZ - 6) * (i / 3), M.roof, 'x-');
+    addDormer(castle, M, x0 + 0.9, westPavH + 0.35, zN + 3 + (nwZ - 6) * (i / 3), M.roof, 'x-');
   }
-  addChimney(group, M, x0 + wW * 0.5, westPavH + 3.0, zN + nwZ * 0.5);
+  addChimney(castle, M, x0 + wW * 0.5, westPavH + 3.0, zN + nwZ * 0.5);
 
   const nwPorch = new THREE.Mesh(new THREE.BoxGeometry(5.2, 5.2, 3.2), M.stone);
   nwPorch.position.set(x0 + 3.0, 2.6, zN - 1.6);
   nwPorch.castShadow = true;
-  group.add(nwPorch);
+  castle.add(nwPorch);
   const nwArch = new THREE.Mesh(new THREE.BoxGeometry(2.4, 3.6, 3.3), M.dark);
   nwArch.position.set(x0 + 3.0, 1.8, zN - 1.6);
-  group.add(nwArch);
+  castle.add(nwArch);
   const nwPorchRail = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 0.85), M.lightBalustrade(2));
   nwPorchRail.position.set(x0 + 3.0, 5.62, zN - 3.15);
-  group.add(nwPorchRail);
-  addBoxCollider(x0, zN, x0 + wW, nwEnd, baseY + westPavH + 0.4);
+  castle.add(nwPorchRail);
+  rBox(x0, zN, x0 + wW, nwEnd, baseY + westPavH + 0.4);
 
   const midLen = swStart - nwEnd;
   const midBays = Math.max(4, Math.round(midLen / 4.2));
@@ -2222,42 +2290,41 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
   const midRail = new THREE.Mesh(new THREE.PlaneGeometry(midLen, 1.05), M.westBalustrade(midBays * 2));
   midRail.rotation.y = Math.PI / 2;
   midRail.position.set(x0 + 0.1, westMidH + 0.52, (nwEnd + swStart) / 2);
-  group.add(midRail);
-  hipRoofZ(group, M.slate, x0 + 0.2, x0 + wW - 0.2, nwEnd, swStart, westMidH, 2.3);
-  addBoxCollider(x0, nwEnd, x0 + wW, swStart, baseY + westMidH + 0.4);
+  castle.add(midRail);
+  hipRoofZ(castle, M.slate, x0 + 0.2, x0 + wW - 0.2, nwEnd, swStart, westMidH, 2.3);
+  rBox(x0, nwEnd, x0 + wW, swStart, baseY + westMidH + 0.4);
 
   const lpZ = (nwEnd + swStart) / 2;
   const lpFrame = new THREE.Mesh(new THREE.BoxGeometry(0.45, 4.4, 3.6), M.stone);
   lpFrame.position.set(x0 - 0.15, floorY + 2.2, lpZ);
-  group.add(lpFrame);
+  castle.add(lpFrame);
   const lpDoor = new THREE.Mesh(new THREE.BoxGeometry(0.52, 3.6, 2.5), M.greenDoor);
   lpDoor.position.set(x0 - 0.18, floorY + 1.8, lpZ);
-  group.add(lpDoor);
+  castle.add(lpDoor);
   const lpBalc = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.35, 9.2), M.stone);
   lpBalc.position.set(x0 - 1.25, floorY + 4.6, lpZ);
-  lpBalc.castShadow = true;
-  group.add(lpBalc);
+  castle.add(lpBalc);
   const lpRail = new THREE.Mesh(new THREE.PlaneGeometry(9.2, 0.95), M.lightBalustrade(4));
   lpRail.rotation.y = Math.PI / 2;
   lpRail.position.set(x0 - 2.45, floorY + 5.2, lpZ);
-  group.add(lpRail);
+  castle.add(lpRail);
   const lpLanding = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.8, 7.6), M.stone);
   lpLanding.position.set(x0 - 1.1, floorY - 0.9, lpZ);
-  group.add(lpLanding);
-  const lpStairBot = Math.min(terrainHeight(x0 - 6.8, lpZ), floorAbs - 0.35);
-  addStepRamp(group, M.stone, baseY, x0 - 6.8, x0 - 2.2, lpZ - 3.6, lpZ + 3.6, lpStairBot, floorAbs, 'x');
-  group.add(makeLionStatue(M, x0 - 2.3, floorY - 0.15, lpZ - 4.15, -1));
-  group.add(makeLionStatue(M, x0 - 2.3, floorY - 0.15, lpZ + 4.15, -1));
+  castle.add(lpLanding);
+  const lpBotPt = toWorld(x0 - 6.8, lpZ);
+  const lpStairBot = Math.min(terrainHeight(lpBotPt.x, lpBotPt.z), floorAbs - 0.35);
+  addStepRampRotated(castle, M.stone, origX, origZ, ux, uz, baseY, x0 - 6.8, x0 - 2.2, lpZ - 3.6, lpZ + 3.6, lpStairBot, floorAbs, 'x');
+  castle.add(makeLionStatue(M, x0 - 2.3, floorY - 0.15, lpZ - 4.15, -1));
+  castle.add(makeLionStatue(M, x0 - 2.3, floorY - 0.15, lpZ + 4.15, -1));
 
-  // SW Corner Pavilion extends cleanly to zS without overlapping South Wing
   mkTexturedBox(x0, yBot, swStart, southX0, westPavH, zS,
     [M.bay3Arched(3), M.bay3Arched(3), M.facade, M.facade, M.bay3Rect(3), M.facade]);
   const swRail = new THREE.Mesh(new THREE.PlaneGeometry(zS - swStart, 1.05), M.westBalustrade(6));
   swRail.rotation.y = Math.PI / 2;
   swRail.position.set(x0 + 0.1, westPavH + 0.52, (swStart + zS) / 2);
-  group.add(swRail);
-  hipRoofZ(group, M.slate, x0 + 0.2, southX0 - 0.2, swStart, zS - 0.2, westPavH, 2.2);
-  addBoxCollider(x0, swStart, southX0, zS, baseY + westPavH + 0.4);
+  castle.add(swRail);
+  hipRoofZ(castle, M.slate, x0 + 0.2, southX0 - 0.2, swStart, zS - 0.2, westPavH, 2.2);
+  rBox(x0, swStart, southX0, zS, baseY + westPavH + 0.4);
 
   // 4. NORDFLÜGEL (North Wing)
   const northTop = 12.8;
@@ -2265,29 +2332,33 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
   const nBays = Math.max(4, Math.round(nLen / 4.2));
   mkTexturedBox(x0 + wW, yBot, zN, eInnerX, northTop, zN + wN,
     [M.facade, M.facade, M.facade, M.facade, M.bay3Arched(nBays), M.bay3Rect(nBays)]);
-  gableRoofX(group, M.roof, x0 + wW - 0.2, eInnerX + 0.2, zN - 0.25, zN + wN + 0.25, northTop, 6.2);
+  gableRoofX(castle, M.roof, x0 + wW - 0.2, eInnerX + 0.2, zN - 0.25, zN + wN + 0.25, northTop, 6.2);
   for (let i = 0; i < 4; i++) {
-    addDormer(group, M, x0 + wW + 4 + (nLen - 8) * (i / 3), northTop + 0.4, zN + wN - 1.3, M.roof, 'z');
-    addDormer(group, M, x0 + wW + 4 + (nLen - 8) * (i / 3), northTop + 0.4, zN + 1.3, M.roof, 'z-');
+    addDormer(castle, M, x0 + wW + 4 + (nLen - 8) * (i / 3), northTop + 0.4, zN + wN - 1.3, M.roof, 'z');
+    addDormer(castle, M, x0 + wW + 4 + (nLen - 8) * (i / 3), northTop + 0.4, zN + 1.3, M.roof, 'z-');
   }
-  addBoxCollider(x0 + wW, zN, eInnerX, zN + wN, baseY + northTop + 0.4);
+  rBox(x0 + wW, zN, eInnerX, zN + wN, baseY + northTop + 0.4);
 
   // 5. INNENHOF + SÜD-DURCHFAHRT + TREPPE + SCHLOSSTURM
   const court = new THREE.Mesh(new THREE.BoxGeometry(eInnerX - (x0 + wW), 0.5, zS - wS - (zN + wN)), M.cobble);
   court.position.set((x0 + wW + eInnerX) / 2, floorY - 0.25, (zN + wN + zS - wS) / 2);
   court.receiveShadow = true;
-  group.add(court);
-  addBoxCollider(x0 + wW, zN + wN, eInnerX, zS - wS, floorAbs);
+  castle.add(court);
+  rBox(x0 + wW, zN + wN, eInnerX, zS - wS, floorAbs);
 
   const pass = new THREE.Mesh(new THREE.BoxGeometry(gateW, 0.5, wS + 0.6), M.cobble);
   pass.position.set(cx, floorY - 0.25, zS - wS / 2 + 0.25);
-  group.add(pass);
-  addBoxCollider(cx - gateW / 2, zS - wS, cx + gateW / 2, rzS, floorAbs);
+  castle.add(pass);
+  rBox(cx - gateW / 2, zS - wS, cx + gateW / 2, rzS, floorAbs);
 
-  const stairBottom = Math.min(terrainHeight(cx, rzS + 6.5), floorAbs - 0.31);
-  addStepRamp(group, M.cobble, baseY, rzS + 6.5, rzS, cx - gateW / 2 - 0.6, cx + gateW / 2 + 0.6, stairBottom, floorAbs, 'z');
+  const stBotPt = toWorld(cx, rzS + 6.5);
+  const stairBottom = Math.min(terrainHeight(stBotPt.x, stBotPt.z), floorAbs - 0.31);
+  addStepRampRotated(castle, M.cobble, origX, origZ, ux, uz, baseY, rzS + 6.5, rzS, cx - gateW / 2 - 0.6, cx + gateW / 2 + 0.6, stairBottom, floorAbs, 'z');
 
-  buildSchlossturm(group, M, x0 + 4.42, zS - 4.42, yBot, baseY);
+  // Schlossturm at rotated SW corner
+  buildSchlossturm(castle, M, x0 + 4.42, zS - 4.42, yBot, baseY);
+  const tw = x0 + 4.42, tz = zS - 4.42;
+  rBox(tw - 4.25, tz - 4.25, tw + 4.25, tz + 4.25, baseY + 34.5);
 }
 
 // ===========================================================================
@@ -2534,49 +2605,63 @@ function buildHauptstaatsarchiv(group, b, spec, fh) {
   }
 }
 
-// ===========================================================================
-// STERNBRÜCKE (Photos 3, 5, 6, 7):
-//   Straight alignment: Stadtschloss East Gate -> Ilm (4 arches + 2 oculi) -> Kettenpfeiler -> Leibnizallee!
-// ===========================================================================
+// Sternbrücke (Photos 3, 5, 6, 7):
+// True 60 m bank-level limestone bridge over the Ilm, ~30 m of flat park forecourt
+// in front of the East Wing, and the 2 sandstone sphere pillars right at the East bank
+// where it meets Über dem Kegeltor / Leibnizallee.
 function buildSternbruecke() {
   const M = schlossMaterials();
 
-  // East Gate of Stadtschloss -> Ilm crossing -> straight into Leibnizallee (50.98015, 11.33446)
-  const gate = schlossEastGate || { x: 204, z: -108, groundY: 0 };
-  const leibniz = { x: 334, z: -67 };
-  const dx = leibniz.x - gate.x, dz = leibniz.z - gate.z;
-  const totalDist = Math.hypot(dx, dz) || 1;
-  const ux = dx / totalDist, uz = dz / totalDist;
-  const yaw = -Math.atan2(uz, ux);
-
-  // Find exact Ilm centerline intersection along the East Gate -> Leibnizallee ray
-  let tRiver = totalDist * 0.52;
-  for (let t = 25; t < totalDist - 15; t += 1) {
-    const px = gate.x + ux * t, pz = gate.z + uz * t;
-    if (Math.abs(px - ilmAxisE(-pz)) < 1.2) { tRiver = t; break; }
+  // 1. Try exact OSM Sternbrücke / Leibnizallee coordinates from highwayGrid if loaded
+  let wx = 244.1, wz = -102.3, ex = 302.9, ez = -90.2;
+  const sternPts = [];
+  for (let i = 5; i <= 9; i++) {
+    for (let j = 1; j <= 4; j++) {
+      for (const seg of highwayGrid.get(i + ',' + j) || []) {
+        if (seg.name === 'Sternbrücke') {
+          sternPts.push({ x: seg.ax, z: -seg.ay }, { x: seg.bx, z: -seg.by });
+        }
+      }
+    }
   }
-  const cx = gate.x + ux * tRiver, cz = gate.z + uz * tRiver;
+  if (sternPts.length >= 2) {
+    sternPts.sort((a, b) => a.x - b.x);
+    const pW = sternPts[0], pE = sternPts[sternPts.length - 1];
+    const d = Math.hypot(pE.x - pW.x, pE.z - pW.z);
+    if (d > 25 && d < 95) {
+      const mx = (pW.x + pE.x) / 2, mz = (pW.z + pE.z) / 2;
+      const ux0 = (pE.x - pW.x) / d, uz0 = (pE.z - pW.z) / d;
+      // Span true 60 m centered on the Ilm crossing along the exact OSM bridge vector
+      wx = mx - ux0 * 30; wz = mz - uz0 * 30;
+      ex = mx + ux0 * 30; ez = mz + uz0 * 30;
+    }
+  }
 
-  const bridgeHalf = 31; // real Sternbrücke = 62 m
-  const wHalf = 3.5;     // real Sternbrücke = 7.0 m wide
-  const wx = cx - ux * bridgeHalf, wz = cz - uz * bridgeHalf;
-  const ex = cx + ux * bridgeHalf, ez = cz + uz * bridgeHalf;
-  const yWestAbut = terrainHeight(wx, wz);
-  const yEastAbut = terrainHeight(ex, ez);
-  const deckY = Math.max(yWestAbut, yEastAbut, ilmWaterLevel(-cz) + 3.2) + 0.6;
+  const dx = ex - wx, dz = ez - wz;
+  const len = Math.hypot(dx, dz) || 60;
+  const ux = dx / len, uz = dz / len;
+  const yaw = -Math.atan2(uz, ux);
+  const cx = (wx + ex) / 2, cz = (wz + ez) / 2;
+  const bridgeHalf = len / 2; // 30 m -> 60 m total bridge
+  const wHalf = 3.5;          // 7.0 m wide
+
+  // Low, realistic bank-level deck (Photo 5)
+  const yWestBank = terrainHeight(wx, wz);
+  const yEastBank = terrainHeight(ex, ez);
+  const deckY = Math.max(ilmWaterLevel(-cz) + 3.4, Math.min(yWestBank, yEastBank) + 0.65);
 
   const g = new THREE.Group();
   g.position.set(cx, 0, cz);
   g.rotation.y = yaw;
 
-  // Bridge cobblestone deck (62 m x 7 m)
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(bridgeHalf * 2, 0.55, wHalf * 2), M.cobble);
-  deck.position.set(0, deckY - 0.275, 0);
+  // Cobblestone deck (60 m x 7 m)
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(bridgeHalf * 2, 0.5, wHalf * 2), M.cobble);
+  deck.position.set(0, deckY - 0.25, 0);
   deck.castShadow = deck.receiveShadow = true;
   g.add(deck);
   addRotatedBoxCollider(cx, cz, ux, uz, -bridgeHalf, bridgeHalf, -wHalf, wHalf, deckY, deckY - 0.7);
 
-  // Iconic 4-Arch + 2 Circular Flood-Oculi Limestone Masonry Side Walls (Photo 5)
+  // Iconic 4-Arch + 2 Circular Flood-Oculi Limestone Walls (Photo 5)
   const yBed = ilmWaterLevel(-cz) - 2.6;
   const wallShape = new THREE.Shape();
   wallShape.moveTo(-bridgeHalf, yBed);
@@ -2595,17 +2680,14 @@ function buildSternbruecke() {
     h.lineTo(x0, yBed);
     wallShape.holes.push(h);
   };
-  // 4 real arches (2 bank flood arches + 2 wide main Ilm arches)
-  addArchHole(-29.5, -20.5, deckY - 2.5, 1.9);
-  addArchHole(-18.2, -1.6,  deckY - 2.9, 2.4);
-  addArchHole(  1.6,  18.2, deckY - 2.9, 2.4);
-  addArchHole( 20.5,  29.5, deckY - 2.5, 1.9);
+  addArchHole(-28.5, -20.0, deckY - 2.3, 1.7);
+  addArchHole(-17.8,  -1.6, deckY - 2.7, 2.2);
+  addArchHole(  1.6,  17.8, deckY - 2.7, 2.2);
+  addArchHole( 20.0,  28.5, deckY - 2.3, 1.7);
 
-  // 2 circular Hochwasserdurchlass oculi above piers (Photo 5)
-  for (const ox of [-19.3, 0, 19.3]) {
-    if (ox === -19.3) continue; // center pier & east pier oculi prominent in Photo 5
+  for (const ox of [0, 18.9]) {
     const oc = new THREE.Path();
-    oc.absarc(ox, deckY - 1.55, 0.95, 0, Math.PI * 2, false);
+    oc.absarc(ox, deckY - 1.45, 0.9, 0, Math.PI * 2, false);
     wallShape.holes.push(oc);
   }
 
@@ -2615,69 +2697,54 @@ function buildSternbruecke() {
     wall.castShadow = wall.receiveShadow = true;
     g.add(wall);
 
-    // Wrought-iron oval-ring railings along the 62 m bridge (Photos 5, 6, 7)
-    const rail = new THREE.Mesh(new THREE.PlaneGeometry(bridgeHalf * 2, 1.08), M.ironRingRail(28));
-    rail.position.set(0, deckY + 0.54, side * (wHalf - 0.08));
+    const rail = new THREE.Mesh(new THREE.PlaneGeometry(bridgeHalf * 2, 1.05), M.ironRingRail(27));
+    rail.position.set(0, deckY + 0.525, side * (wHalf - 0.08));
     g.add(rail);
-    addRotatedBoxCollider(cx, cz, ux, uz, -bridgeHalf, bridgeHalf, side * (wHalf - 0.15) - 0.15, side * (wHalf - 0.15) + 0.15, deckY + 1.1, deckY - 0.4);
+    addRotatedBoxCollider(cx, cz, ux, uz, -bridgeHalf, bridgeHalf, side * (wHalf - 0.15) - 0.15, side * (wHalf - 0.15) + 0.15, deckY + 1.05, deckY - 0.4);
   }
 
-  // Two Red-Ochre Sandstone Gate Pillars with Stone Spheres (Kettenpfeiler, Photo 7) at East Bridge End!
+  // Two Red-Sandstone Kettenpfeiler Pillars with Spheres at the East Entrance (Photo 7)
+  const yPillar = Math.max(deckY, yEastBank);
   for (const side of [-1, 1]) {
-    const pxL = bridgeHalf + 0.5, pzL = side * (wHalf + 0.35);
+    const pxL = bridgeHalf + 0.6, pzL = side * (wHalf + 0.35);
     const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.15, 3.6, 1.15), M.redSandstone);
-    pillar.position.set(pxL, deckY + 1.6, pzL);
+    pillar.position.set(pxL, yPillar + 1.6, pzL);
     pillar.castShadow = pillar.receiveShadow = true;
     g.add(pillar);
     const cap = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.28, 1.38), M.redSandstone);
-    cap.position.set(pxL, deckY + 3.5, pzL);
+    cap.position.set(pxL, yPillar + 3.5, pzL);
     g.add(cap);
     const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.48, 10, 8), M.redSandstone);
-    sphere.position.set(pxL, deckY + 4.1, pzL);
+    sphere.position.set(pxL, yPillar + 4.1, pzL);
     sphere.castShadow = true;
     g.add(sphere);
-    addRotatedBoxCollider(cx, cz, ux, uz, pxL - 0.65, pxL + 0.65, pzL - 0.65, pzL + 0.65, deckY + 4.2, deckY - 1);
+    addRotatedBoxCollider(cx, cz, ux, uz, pxL - 0.65, pxL + 0.65, pzL - 0.65, pzL + 0.65, yPillar + 4.2, yPillar - 1);
   }
 
-  // Smooth cobblestone promenade connecting West abutment (-31 m) straight to Stadtschloss East Wing Gate!
-  const uGate = -tRiver; // negative u coordinate at Stadtschloss East Wing wall
-  const buildPromenade = (uA, uB, yA, yB, withRail) => {
-    const segLen = Math.abs(uB - uA);
-    const segs = Math.max(4, Math.ceil(segLen / 1.8));
+  // Short ground-hugging cobblestone transitions onto the West park apron & East Leibnizallee
+  const groundStrip = (u0, u1, yStart, yEnd) => {
+    const segs = 6;
     for (let i = 0; i < segs; i++) {
       const t0 = i / segs, t1 = (i + 1) / segs;
-      const ua = uA + (uB - uA) * t0, ub = uA + (uB - uA) * t1;
-      const ya = yA + (yB - yA) * t0, yb = yA + (yB - yA) * t1;
+      const ua = u0 + (u1 - u0) * t0, ub = u0 + (u1 - u0) * t1;
+      const ya = yStart + (yEnd - yStart) * t0, yb = yStart + (yEnd - yStart) * t1;
       const top = Math.max(ya, yb);
-      const step = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(ub - ua) + 0.15, 0.7, wHalf * 2), M.cobble);
-      step.position.set((ua + ub) / 2, top - 0.35, 0);
-      step.receiveShadow = true;
-      g.add(step);
-      addRotatedBoxCollider(cx, cz, ux, uz, Math.min(ua, ub), Math.max(ua, ub), -wHalf, wHalf, top, top - 0.8);
-    }
-    if (withRail) {
-      const midU = (uA + uB) / 2, avgY = (yA + yB) / 2;
-      const tilt = Math.atan2(yB - yA, uB - uA);
-      for (const side of [-1, 1]) {
-        const r = new THREE.Mesh(new THREE.PlaneGeometry(segLen, 1.0), M.ironRingRail(Math.round(segLen / 2.2)));
-        r.position.set(midU, avgY + 0.5, side * (wHalf - 0.08));
-        r.rotation.z = tilt;
-        g.add(r);
-      }
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(ub - ua) + 0.15, 0.45, wHalf * 2), M.cobble);
+      pad.position.set((ua + ub) / 2, top - 0.225, 0);
+      pad.receiveShadow = true;
+      g.add(pad);
+      addRotatedBoxCollider(cx, cz, ux, uz, Math.min(ua, ub), Math.max(ua, ub), -wHalf, wHalf, top, top - 0.6);
     }
   };
+  const westEnd = { x: cx - ux * (bridgeHalf + 8), z: cz - uz * (bridgeHalf + 8) };
+  groundStrip(-bridgeHalf - 8, -bridgeHalf, terrainHeight(westEnd.x, westEnd.z) + 0.05, deckY);
 
-  // West promenade -> Stadtschloss East Wing Gate
-  buildPromenade(uGate + 0.5, -bridgeHalf, terrainHeight(gate.x, gate.z) + 0.15, deckY, false);
-
-  // East approach -> mounts directly into Leibnizallee (at u = totalDist - tRiver)!
-  const uEastEnd = totalDist - tRiver;
-  buildPromenade(bridgeHalf, uEastEnd, deckY, terrainHeight(leibniz.x, leibniz.z) + 0.1, true);
+  const eastEnd = { x: cx + ux * (bridgeHalf + 12), z: cz + uz * (bridgeHalf + 12) };
+  groundStrip(bridgeHalf, bridgeHalf + 12, deckY, terrainHeight(eastEnd.x, eastEnd.z) + 0.05);
 
   scene.add(g);
   worldObjects.push(g);
 }
-
 
 function addLandmarkBuilding(b, spec) {
   const fh = footprintHeights(b);
@@ -3053,7 +3120,6 @@ const WEIMAR_ZONES = [
   { name: 'Marktplatz', lat: 50.9795, lon: 11.3297, r: 55 },
   { name: 'Theaterplatz', lat: 50.9795, lon: 11.3250, r: 55 },
   { name: 'Burgplatz', lat: 50.9802, lon: 11.3313, r: 60 },
-  { name: 'Sternbrücke', lat: 50.98031, lon: 11.33361, r: 32 },
   { name: 'Platz der Demokratie', lat: 50.9788, lon: 11.3320, r: 50 },
   { name: 'Frauenplan', lat: 50.9774, lon: 11.3289, r: 45 },
   { name: 'Herderplatz', lat: 50.9813, lon: 11.3288, r: 50 },
@@ -3087,6 +3153,10 @@ function detectCurrentStreet(x, z) {
   const py = -z;
   const cx = Math.floor(x / SCELL), cy = Math.floor(py / SCELL);
 
+  // 0. Exact Sternbrücke deck corridor & Leibnizallee East approach
+  if (distToSegmentSq(x, z, 244.1, -102.3, 302.9, -90.2) < 6 * 6) return 'Sternbrücke';
+  if (x >= 303 && x <= 780 && distToSegmentSq(x, z, 302.9, -90.2, 780, 7.5) < 22 * 22) return 'Leibnizallee';
+
   // 1. Named plaza/bridge zones right under the player (Burgplatz, Sternbrücke, Marktplatz...)
   for (const wz of WEIMAR_ZONES) {
     if (Math.hypot(x - wz.x, z - wz.z) <= wz.r) return wz.name;
@@ -3104,11 +3174,6 @@ function detectCurrentStreet(x, z) {
   }
   if (bestHw) return bestHw;
 
-  // 3. Leibnizallee straight avenue corridor east of Sternbrücke (E = 320..760)
-  if (x >= 315 && x <= 780) {
-    const d2Leibniz = distToSegmentSq(x, z, 315, -73, 780, 68);
-    if (d2Leibniz < 22 * 22) return 'Leibnizallee';
-  }
 
   // 4. Nearest addr:street from surrounding buildings (tight 32 m radius)
   const scores = new Map();
