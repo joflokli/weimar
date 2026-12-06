@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<title>Weimar 3D – Herderkirche &amp; 3 Spieler-Charaktere</title>
+<title>Weimar 3D – Herderkirche, Stadtschloss &amp; 3 Spieler-Charaktere</title>
 <style>
 html,body{margin:0;height:100%;overflow:hidden;font:14px system-ui,sans-serif}
 #ui{position:fixed;left:10px;top:10px;background:#000a;color:#fff;padding:10px 12px;border-radius:8px;max-width:350px;z-index:3}
@@ -149,7 +149,7 @@ const ILM_CTRL = [
   [ -377,  455],  // Goethes Gartenhaus am Osthang (50.97611, 11.33689) – Fluss westlich davon
   [   90,  274],  // Sternbrücke (50.98031, 11.33361), westlichste Ausdehnung des Parks
   [  271,  252],  // Kegelbrücke (50.98193, 11.33283), Burgmühle/Ilmwehr
-  [  402,  222],  // Ilm westlich des Goethe- und Schiller-Archivs (50.98311, 11.33380) – der Archivpark reicht hinab, das Gebäude steht auf dem Osthang
+  [  402,  222],  // Ilm westlich des Goethe- und Schiller-Archivs (50.98311, 11.33380)
   [  577,  209],  // Friedensbrücke B7 (50.98469, 11.33268) – Biegung der Ilm um das Horn
   [  700,  430],  // Ilmknie am Kirschberg, Übergang ins Webicht
   [  834,  951],  // Ilmviadukt (50.98699, 11.34327)
@@ -514,7 +514,7 @@ const LANDMARKS = new Map([
   [1535311, {name:'Weimarer Stadtschloss', style:'stadtschloss', height:16, roof:'gable', roofColor:'#a5604c', wall:'#d9cdb8', trim:'#d9c8a9', feature:'stadtschloss', noAabb:true, customOnce:true}],
   [3145143, {name:'Goethes Wohnhaus', style:'baroqueHouse', height:12, roof:'mansard', roofColor:'#343943', wall:'#d5ad59', trim:'#f0d99a', feature:'dormers'}],
   [110312548, {name:'Schillers Wohnhaus', style:'baroqueHouse', height:11, roof:'mansard', roofColor:'#343b45', wall:'#d5b44f', trim:'#e9d79b', feature:'dormers'}],
-  [198265034, {name:'Wittumspalais', style:'baroquePalace', height:13, roof:'mansard', roofColor:'#343b43', wall:'#d8bd7c', trim:'#f3dfae', feature:'dormers'}],
+  [198265034, {name:'Wittumspalais', style:'baroquePalace', height:13, roof:'mansard', roofColor:'#343943', wall:'#d8bd7c', trim:'#f3dfae', feature:'dormers'}],
   [110288867, {name:'Van-de-Velde-Bau (Bauhaus-Universität)', style:'artNouveau', height:14, roof:'mansard', roofColor:'#655344', wall:'#c9a56d', trim:'#e5cb9a', feature:'artNouveau'}],
   [35984274, {name:'Haus am Horn', style:'bauhausCube', height:4.8, roof:'flat', roofColor:'#7b7c78', wall:'#e3e1d7', trim:'#faf7e9', feature:'modernist'}],
   [141360790, {name:'Museum Neues Weimar', style:'museum', height:14, roof:'hipped', roofColor:'#4b4540', wall:'#a77c53', trim:'#d7b58d', feature:'museumEntry'}],
@@ -542,10 +542,19 @@ function detectExtraLandmark(tags, outer) {
     return {name: name || 'Reithaus im Park an der Ilm', style:'neoclassical', height:11, roof:'hipped', roofColor:'#484c52', wall:'#dfd1b4', trim:'#f3ead4', feature:'reithausArches'};
   }
   if (name.includes('Glockenturm') && bb.cy > 2400) {
-    return {name: name || 'Glockenturm Buchenwald', style:'memorialTower', height:50.7, roof:'flat', roofColor:'#c7bea8', wall:'#d8cfb8', trim:'#ede6d3', feature:'none'};
+    return {name: name || 'Glockenturm Buchenwald', style:'memorialTower', height:50.7, roof:'flat', roofColor:'#c7bea8', wall:'#d8cfb8', trim:'#ede6d3', feature:'memorialTower'};
   }
-  if (Math.hypot(bb.cx - 132, bb.cy - 79) < 14) {
-    return {name: name || 'Torhaus (Bastille)', style:'bastille', height:12, roof:'gable', roofColor:'#323943', wall:'#aab3ba', trim:'#e3b83a', feature:'none'};
+  if (name.includes('Hauptstaatsarchiv') || name.includes('Staatsarchiv') || name.includes('Landesarchiv')) {
+    if (bb.dx > 25 || bb.dy > 25) {
+      return {name: name || 'Hauptstaatsarchiv Weimar', style:'hauptstaatsarchiv', height:14, roof:'hipped', roofColor:'#484d54', wall:'#e3d9c1', trim:'#9e6058', feature:'hauptstaatsarchiv'};
+    }
+  }
+  if (name.includes('Hofdamenhaus') ||
+      (Math.hypot(bb.cx - 142, bb.cy - 84) < 9.5 && bb.dx < 22 && bb.dy < 22 && !name.includes('Café'))) {
+    return {name: name || 'Hofdamenhaus (Bastille)', style:'hofdamenhaus', height:9.6, roof:'hipped', roofColor:'#323943', wall:'#b7bcc0', trim:'#e3b83a', feature:'hofdamenhaus'};
+  }
+  if (name.includes('Torhaus') || name.includes('Bastille') || Math.hypot(bb.cx - 132, bb.cy - 79) < 14) {
+    return {name: name || 'Torhaus (Bastille)', style:'bastille', height:11.8, roof:'gable', roofColor:'#323943', wall:'#7f8c94', trim:'#e3b83a', feature:'bastille'};
   }
   return null;
 }
@@ -660,8 +669,8 @@ function pixelCanvasTexture(kind, spec) {
     const isBau = spec.style === 'bauhausCube' || spec.style === 'bauhausMuseum';
     const isHerd = spec.style === 'herderkirche';
     const isBas = spec.style === 'bastille';
-    const mortar = isBas ? '#8e979e' : (isRen ? '#8b6558' : (isBau ? '#9a9e9f' : (isHerd ? '#bfc2c0' : '#aa987a')));
-    const light  = isBas ? '#c5ccd1' : (isRen ? '#e2b69a' : (isBau ? '#eef0ef' : (isHerd ? '#e3e5e4' : '#eadfc9')));
+    const mortar = isBas ? '#6a767f' : (isRen ? '#8b6558' : (isBau ? '#9a9e9f' : (isHerd ? '#bfc2c0' : '#aa987a')));
+    const light  = isBas ? '#98a4ad' : (isRen ? '#e2b69a' : (isBau ? '#eef0ef' : (isHerd ? '#e3e5e4' : '#eadfc9')));
     const course = isBau ? 16 : 12;
     for (let y=8; y<96; y+=course) {
       ctx.fillStyle = mortar; ctx.fillRect(0,y,96,1);
@@ -708,6 +717,7 @@ function pixelCanvasTexture(kind, spec) {
   tex.repeat.set(kind === 'roof' ? 2.5 : 1, kind === 'roof' ? 2.5 : 1);
   return tex;
 }
+
 function disposeObject(root) {
   const geometries = new Set(), materials = new Set(), textures = new Set();
   root.traverse(o => {
@@ -785,20 +795,16 @@ function addTriangle(group, pts, material) {
 }
 
 // ---------------------------------------------------------------------------
-// Refined Herderkirche (St. Peter und Paul) matching the 2 clear front photos:
-// 5 bays, 4 interior stepped buttresses, cream vertical window bands,
-// 3x3 centered dormers on steep slate roof (east Krüppelwalm), centered
-// West Tower with pointed-arch belfry, East Dachreiter, Choir, SE/SW Annexes,
-// and Herder bronze statue in front of center Bay 3.
+// Refined Herderkirche (St. Peter und Paul)
 // ---------------------------------------------------------------------------
 function buildHerderkirche(group, b, spec, wallMat, fh) {
   const bb = boundsOf(b.outer);
   const roofMat = new THREE.MeshLambertMaterial({ map: pixelCanvasTexture('roof', spec), color: 0xffffff, side: THREE.DoubleSide });
   const slateMat = new THREE.MeshLambertMaterial({ color: 0x30363f, side: THREE.DoubleSide });
-  const trimMat = new THREE.MeshLambertMaterial({ color: 0xdedfde });       // buttresses & cornices
-  const bandMat = new THREE.MeshLambertMaterial({ color: 0xf2ede0 });       // cream vertical window bands & portals
+  const trimMat = new THREE.MeshLambertMaterial({ color: 0xdedfde });
+  const bandMat = new THREE.MeshLambertMaterial({ color: 0xf2ede0 });
   const glassMat = new THREE.MeshLambertMaterial({ color: 0x263842 });
-  const doorMat = new THREE.MeshLambertMaterial({ color: 0x2e6440 });       // iconic green double doors
+  const doorMat = new THREE.MeshLambertMaterial({ color: 0x2e6440 });
   const goldMat = new THREE.MeshLambertMaterial({ color: 0xd9bd77 });
   const bronzeMat = new THREE.MeshLambertMaterial({ color: 0x354239 });
   const ironMat = new THREE.MeshLambertMaterial({ color: 0x222629 });
@@ -841,9 +847,8 @@ function buildHerderkirche(group, b, spec, wallMat, fh) {
   const naveX1 = bb.maxX - choirLen;
   const naveLen = Math.max(24, naveX1 - naveX0);
   const naveH = 15.0;
-  const ridgeH = 15.6; // steep dark-slate roof -> ridge at 30.6 m
+  const ridgeH = 15.6;
 
-  // 1. Main Nave
   const naveMesh = new THREE.Mesh(new THREE.BoxGeometry(naveLen, naveH, nDy), wallMat);
   naveMesh.position.set((naveX0 + naveX1) / 2, naveH / 2, zMid);
   group.add(naveMesh);
@@ -851,7 +856,6 @@ function buildHerderkirche(group, b, spec, wallMat, fh) {
   cornice.position.set((naveX0 + naveX1) / 2, naveH - 0.1, zMid);
   group.add(cornice);
 
-  // 2. Steep dark-slate gable roof with slight east Krüppelwalm bevel (matches photos)
   const ridgeX1 = naveX1 - 3.6;
   addQuad(group, [[naveX0 - 0.3, naveH, zSouth + 0.3], [naveX1 + 0.3, naveH, zSouth + 0.3], [ridgeX1, naveH + ridgeH, zMid], [naveX0 - 0.3, naveH + ridgeH, zMid]], roofMat);
   addQuad(group, [[naveX0 - 0.3, naveH + ridgeH, zMid], [ridgeX1, naveH + ridgeH, zMid], [naveX1 + 0.3, naveH, zNorth - 0.3], [naveX0 - 0.3, naveH, zNorth - 0.3]], roofMat);
@@ -859,7 +863,6 @@ function buildHerderkirche(group, b, spec, wallMat, fh) {
   addTriangle(group, [[naveX1 + 0.3, naveH, zSouth + 0.3], [ridgeX1, naveH + ridgeH, zMid], [naveX1 + 0.3, naveH, zNorth - 0.3]], roofMat);
   addTriangle(group, [[naveX1, naveH, zSouth], [naveX1, naveH + ridgeH * 0.65, zMid], [naveX1, naveH, zNorth]], wallMat);
 
-  // Exact 3x3 dormer grid aligned over center bays 2, 3, 4 + right-side chimney
   const bays = 5;
   for (const bIdx of [1, 2, 3]) {
     const x = naveX0 + naveLen * ((bIdx + 0.5) / bays);
@@ -884,7 +887,6 @@ function buildHerderkirche(group, b, spec, wallMat, fh) {
   chimney.position.set(naveX1 - naveLen * 0.18, naveH + ridgeH * 0.68, zMid + 3.4);
   group.add(chimney);
 
-  // 3. 4 Interior Stepped Buttresses + 2 Corner Pilasters + 5 Bays (cream vertical strips + 3-tier windows + 2 green portals)
   for (let i = 0; i <= bays; i++) {
     const bx = naveX0 + 0.9 + (naveLen - 1.8) * (i / bays);
     const isCorner = (i === 0 || i === bays);
@@ -915,14 +917,12 @@ function buildHerderkirche(group, b, spec, wallMat, fh) {
       const wz = (side > 0 ? zSouth : zNorth) + side * 0.05;
       const isPortalBay = side > 0 && (bIdx === 1 || bIdx === 3);
 
-      // Cream vertical recessed panel band behind the 3-tier window stack (clearly visible in photos)
       const bandH = isPortalBay ? 9.4 : 12.2;
       const bandY = isPortalBay ? 9.1 : 7.8;
       const band = new THREE.Mesh(new THREE.BoxGeometry(2.55, bandH, 0.08), bandMat);
       band.position.set(x, bandY, wz);
       group.add(band);
 
-      // Top tier: Round oculus window
       const oculusFrame = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.14, 14), trimMat);
       oculusFrame.rotation.x = Math.PI / 2;
       oculusFrame.position.set(x, 12.55, wz + side * 0.03);
@@ -932,7 +932,6 @@ function buildHerderkirche(group, b, spec, wallMat, fh) {
       oculusGlass.position.set(x, 12.55, wz + side * 0.05);
       group.add(oculusGlass);
 
-      // Middle tier: Arched window (shorter above the portals in bays 2 & 4, tall in bays 1, 3, 5)
       const midH = isPortalBay ? 2.8 : 4.4;
       const midY = isPortalBay ? 9.0 : 8.5;
       const midFrame = new THREE.Mesh(new THREE.BoxGeometry(1.85, midH, 0.12), trimMat);
@@ -945,7 +944,6 @@ function buildHerderkirche(group, b, spec, wallMat, fh) {
       midMullion.position.set(x, midY, wz + side * 0.06);
       group.add(midMullion);
 
-      // Bottom tier: Green double portal + stone steps (bays 2 & 4) or small arched window
       if (isPortalBay) {
         const surround = new THREE.Mesh(new THREE.BoxGeometry(3.2, 4.4, 0.36), bandMat);
         surround.position.set(x, 2.35, wz + side * 0.14);
@@ -970,7 +968,6 @@ function buildHerderkirche(group, b, spec, wallMat, fh) {
     }
   }
 
-  // Herder Bronze Statue on Stone Pedestal with Iron Railing in front of center Bay 3
   {
     const hx = naveX0 + 0.9 + (naveLen - 1.8) * (2.5 / bays);
     const hz = zSouth + 5.2;
@@ -988,7 +985,6 @@ function buildHerderkirche(group, b, spec, wallMat, fh) {
     group.add(rail);
   }
 
-  // 4. Centered West Tower (~58 m) with Gothic pointed-arch belfry & octagonal slate spire
   const tx = bb.minX + tw * 0.5;
   const towerShaftH = 30.5;
   const towerShaft = new THREE.Mesh(new THREE.BoxGeometry(tw, towerShaftH, tw), wallMat);
@@ -1023,7 +1019,6 @@ function buildHerderkirche(group, b, spec, wallMat, fh) {
   westRod.position.set(tx, towerShaftH + spireH + 1.3, zMid);
   group.add(westRod);
 
-  // 5. Eastern Ridge Turret (Dachreiter, ~46 m) on the East peak of the main ridge
   const drX = ridgeX1 - 0.6;
   const drBaseY = naveH + ridgeH - 0.8;
   const drBase = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.8, 2.2), slateMat);
@@ -1039,7 +1034,6 @@ function buildHerderkirche(group, b, spec, wallMat, fh) {
   drOrb.position.set(drX, drBaseY + 16.7, zMid);
   group.add(drOrb);
 
-  // 6. Polygonal East Choir (12.8 m + hipped slate roof)
   const choirW = nDy * 0.62;
   const choirH = 12.8;
   const choirBox = new THREE.Mesh(new THREE.BoxGeometry(choirLen * 0.58, choirH, choirW), wallMat);
@@ -1062,7 +1056,6 @@ function buildHerderkirche(group, b, spec, wallMat, fh) {
   choirWin.position.set(naveX1 + choirLen * 0.55 + apseR * 0.92, 7.2, zMid);
   group.add(choirWin);
 
-  // 7. SE Sacristy & SW Annex with Dark-Slate Mansard Roofs
   const addAnnex = (ax, az, aw, ad, ah) => {
     const body = new THREE.Mesh(new THREE.BoxGeometry(aw, ah, ad), wallMat);
     body.position.set(ax, ah / 2, az);
@@ -1315,10 +1308,8 @@ function addLandmarkFeature(group,b,spec) {
       }
       break;
     case 'herderkirche':
-      // already built by buildHerderkirche before feature call
       break;
     case 'dormers':
-      // handled in addLandmarkRoof
       break;
     default:
       if (spec.tower) addTower(group, b, spec);
@@ -1327,158 +1318,513 @@ function addLandmarkFeature(group,b,spec) {
   }
 }
 
-function pxCanvasTex(w, h, draw) {
+// ===========================================================================
+// PIXEL-ART TEXTURE SUITE FOR STADTSCHLOSS, BASTILLE, SCHLOSSTURM & ARCHIV
+// ===========================================================================
+function pxCanvas(w, h, draw) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   const ctx = c.getContext('2d');
   ctx.imageSmoothingEnabled = false;
   draw(ctx, w, h);
+  return c;
+}
+
+function texFromCanvas(c, repX = 1, repY = 1) {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.magFilter = THREE.NearestFilter;
   t.minFilter = THREE.NearestFilter;
   t.generateMipmaps = false;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(repX, repY);
   return t;
+}
+
+function pxCanvasTex(w, h, draw, repX = 1, repY = 1) {
+  return texFromCanvas(pxCanvas(w, h, draw), repX, repY);
+}
+
+// Crisp pixel window drawer (frame, glass, glint, mullions, sill, optional arch / pediment)
+function drawPixelWindow(ctx, x, y, w, h, opts = {}) {
+  const frame = opts.frame || '#d4c8ae';
+  const glass = opts.glass || '#21303d';
+  const glint = opts.glint || '#4c677d';
+  const sash  = opts.sash  || '#e8dec8';
+  const arch  = !!opts.arch;
+  const ped   = !!opts.pediment;
+
+  if (ped) {
+    ctx.fillStyle = '#f2ead7';
+    ctx.fillRect(x - 2, y - 4, w + 4, 2);
+    ctx.fillStyle = '#9c8f73';
+    ctx.fillRect(x - 1, y - 2, w + 2, 1);
+  }
+  if (arch) {
+    const r = Math.floor(w / 2);
+    const cx = x + r, cy = y + r;
+    for (let py = y - 2; py < y + r; py++) {
+      for (let px = x - 2; px < x + w + 2; px++) {
+        const dx = px - cx + 0.5, dy = py - cy + 0.5;
+        const d2 = dx * dx + dy * dy;
+        if (d2 <= (r + 2) * (r + 2)) {
+          ctx.fillStyle = d2 > (r - 1) * (r - 1) ? '#eee6d3' : glass;
+          ctx.fillRect(px, py, 1, 1);
+        }
+      }
+    }
+    ctx.fillStyle = '#b4a588';
+    ctx.fillRect(cx - 1, y - 2, 2, 3); // keystone
+    ctx.fillStyle = frame;
+    ctx.fillRect(x - 1, y + r, w + 2, h - r);
+    ctx.fillStyle = glass;
+    ctx.fillRect(x + 1, y + r, w - 2, h - r - 1);
+  } else {
+    ctx.fillStyle = frame;
+    ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
+    if (opts.frameShadow) {
+      ctx.fillStyle = opts.frameShadow;
+      ctx.fillRect(x - 1, y + h, w + 2, 1);
+    }
+    ctx.fillStyle = glass;
+    ctx.fillRect(x + 1, y + 1, w - 2, h - 2);
+  }
+
+  // Diagonal pixel glass reflection
+  ctx.fillStyle = glint;
+  for (let i = 0; i < Math.min(w, h) - 4; i++) {
+    ctx.fillRect(x + 2 + (i % (w - 5)), y + 3 + i, 2, 1);
+  }
+
+  // Mullions / crossbars
+  ctx.fillStyle = sash;
+  const midX = x + Math.floor(w / 2);
+  ctx.fillRect(midX, y + 2, 1, h - 3);
+  const rows = opts.panesY || 3;
+  for (let r = 1; r < rows; r++) {
+    const ry = y + Math.floor((h * r) / rows);
+    ctx.fillRect(x + 1, ry, w - 2, 1);
+  }
+
+  // Sill
+  ctx.fillStyle = opts.sill || '#efe7d4';
+  ctx.fillRect(x - 2, y + h + 1, w + 4, 2);
+  ctx.fillStyle = '#97896e';
+  ctx.fillRect(x - 2, y + h + 3, w + 4, 1);
 }
 
 let schlossMats = null;
 function schlossMaterials() {
   if (schlossMats) return schlossMats;
-  const facadeTex = pxCanvasTex(48, 48, (ctx, w, h) => {
-    ctx.fillStyle = '#e4d0a6'; ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 130; i++) {
-      ctx.fillStyle = i % 3 === 0 ? '#c9b287' : (i % 3 === 1 ? '#efe1bd' : '#e4d0a6');
-      ctx.fillRect((i * 17) % w, (i * 29) % h, 2, 1);
+
+  // 1. 3-story classical bay canvas (32x96 px): arched or rectangular ground floor + Beletage + 2nd floor
+  const makeBay3Canvas = (archedGround) => pxCanvas(32, 96, (ctx) => {
+    // Upper smooth cream limestone
+    ctx.fillStyle = '#e5dac1';
+    ctx.fillRect(0, 0, 32, 61);
+    // Rusticated stone ground floor (y=61..95)
+    ctx.fillStyle = '#d7cab0';
+    ctx.fillRect(0, 61, 32, 35);
+    for (let y = 63; y < 96; y += 5) {
+      ctx.fillStyle = '#b4a689'; ctx.fillRect(0, y, 32, 1);
+      ctx.fillStyle = '#ece2cd'; ctx.fillRect(0, y + 1, 32, 1);
     }
-    ctx.fillStyle = 'rgba(140,120,90,0.16)';
-    for (let y = 0; y < h; y += 12) ctx.fillRect(0, y, w, 1);
-  });
-  facadeTex.repeat.set(3, 2);
-  const annexTex = pxCanvasTex(48, 48, (ctx, w, h) => {
-    ctx.fillStyle = '#e0cba2'; ctx.fillRect(0, 0, w, h);
+    // Subtle plaster pixel texture
     for (let i = 0; i < 110; i++) {
-      ctx.fillStyle = i % 3 === 0 ? '#cdb98e' : (i % 3 === 1 ? '#ecdcb8' : '#e0cba2');
-      ctx.fillRect((i * 19) % w, (i * 31) % h, 2, 1);
+      const px = (i * 17 + 5) % 32, py = (i * 29 + 3) % 95;
+      ctx.fillStyle = i % 2 ? 'rgba(255,250,238,0.18)' : 'rgba(130,115,88,0.12)';
+      ctx.fillRect(px, py, 2, 1);
     }
-    ctx.fillStyle = 'rgba(150,128,94,0.28)';
-    for (let y = 0; y < h; y += 8) ctx.fillRect(0, y, w, 1);
+    // Cornice & belt course
+    ctx.fillStyle = '#f2ead7'; ctx.fillRect(0, 0, 32, 4);
+    for (let x = 0; x < 32; x += 4) { ctx.fillStyle = '#b3a588'; ctx.fillRect(x, 3, 2, 1); }
+    ctx.fillStyle = '#96886c'; ctx.fillRect(0, 4, 32, 1);
+
+    ctx.fillStyle = '#f0e7d4'; ctx.fillRect(0, 58, 32, 3);
+    ctx.fillStyle = '#9e9074'; ctx.fillRect(0, 61, 32, 1);
+
+    // 2nd upper floor window (square-ish)
+    drawPixelWindow(ctx, 10, 10, 12, 14, { panesY: 2 });
+    // 1st floor / Beletage tall window with pediment cornice
+    drawPixelWindow(ctx, 9, 34, 14, 19, { panesY: 3, pediment: true });
+    // Ground floor window
+    drawPixelWindow(ctx, 9, 68, 14, 21, { panesY: 3, arch: archedGround, frame: '#e6dcc5' });
   });
-  annexTex.repeat.set(2, 2);
-  const roofTex = pxCanvasTex(48, 48, (ctx, w, h) => {
-    ctx.fillStyle = '#9c4a3c'; ctx.fillRect(0, 0, w, h);
-    for (let y = 0; y < h; y += 6) {
+
+  const bay3ArchedC = makeBay3Canvas(true);
+  const bay3RectC = makeBay3Canvas(false);
+
+  // 2. West Wing 2-story middle section bay (32x68 px, Photo 5 & 6)
+  const bay2WestC = pxCanvas(32, 68, (ctx) => {
+    ctx.fillStyle = '#e5dac1';
+    ctx.fillRect(0, 0, 32, 32);
+    ctx.fillStyle = '#d6cab0';
+    ctx.fillRect(0, 32, 32, 36);
+    for (let y = 34; y < 68; y += 5) {
+      ctx.fillStyle = '#b1a387'; ctx.fillRect(0, y, 32, 1);
+      ctx.fillStyle = '#ebe1cb'; ctx.fillRect(0, y + 1, 32, 1);
+    }
+    ctx.fillStyle = '#f2ead7'; ctx.fillRect(0, 0, 32, 3);
+    ctx.fillStyle = '#9a8c70'; ctx.fillRect(0, 3, 32, 1);
+    ctx.fillStyle = '#f0e7d4'; ctx.fillRect(0, 30, 32, 3);
+    ctx.fillStyle = '#9c8e72'; ctx.fillRect(0, 33, 32, 1);
+
+    drawPixelWindow(ctx, 9, 9, 14, 17, { panesY: 3, pediment: true });
+    drawPixelWindow(ctx, 8, 39, 16, 22, { panesY: 3, arch: true, frame: '#ede4cf' });
+  });
+
+  // 3. South Wing 5-bay Central Risalit upper 2 floors (160x64 px, Photos 1 & 2)
+  const southRisalitC = pxCanvas(160, 64, (ctx) => {
+    ctx.fillStyle = '#e5dac1';
+    ctx.fillRect(0, 0, 160, 64);
+    for (let i = 0; i < 320; i++) {
+      ctx.fillStyle = i % 2 ? 'rgba(255,248,232,0.16)' : 'rgba(130,115,88,0.11)';
+      ctx.fillRect((i * 23) % 160, (i * 41) % 64, 2, 1);
+    }
+    // 6 Colossal classical pilasters framing the 5 bays
+    for (let p = 0; p < 6; p++) {
+      const px = p === 0 ? 1 : (p === 5 ? 153 : p * 32 - 3);
+      ctx.fillStyle = '#efe7d4'; ctx.fillRect(px, 5, 6, 59);
+      ctx.fillStyle = '#c5b79a'; ctx.fillRect(px + 2, 8, 1, 53); ctx.fillRect(px + 4, 8, 1, 53);
+      ctx.fillStyle = '#9e9074'; ctx.fillRect(px + 6, 5, 1, 59);
+      // Ionic capital
+      ctx.fillStyle = '#f5eedc'; ctx.fillRect(px - 1, 5, 8, 4);
+      ctx.fillStyle = '#a6987c'; ctx.fillRect(px, 8, 6, 1);
+    }
+    // Entablature & dentil cornice
+    ctx.fillStyle = '#f3ebd8'; ctx.fillRect(0, 0, 160, 5);
+    for (let x = 0; x < 160; x += 4) { ctx.fillStyle = '#b4a689'; ctx.fillRect(x, 4, 2, 1); }
+    ctx.fillStyle = '#ded2b6'; ctx.fillRect(0, 26, 160, 2);
+
+    // 5 bays of arched Beletage windows + 5 rectangular 2nd floor windows
+    for (let b = 0; b < 5; b++) {
+      const bx = b * 32 + 9;
+      drawPixelWindow(ctx, bx + 1, 9, 12, 14, { panesY: 2 });
+      drawPixelWindow(ctx, bx, 31, 14, 26, { panesY: 4, arch: true, frame: '#ede4cf' });
+    }
+  });
+
+  // 4. South Risalit Attic Parapet & Ducal Coat of Arms (128x24 px, Photos 1 & 2)
+  const coatOfArmsC = pxCanvas(128, 24, (ctx) => {
+    ctx.fillStyle = '#dfd4ba'; ctx.fillRect(0, 0, 128, 24);
+    ctx.fillStyle = '#f0e7d4'; ctx.fillRect(0, 3, 128, 3);
+    ctx.fillStyle = '#b3a588'; ctx.fillRect(0, 19, 128, 5);
+    // Balustrade openings left and right
+    for (let x = 6; x < 44; x += 4) {
+      ctx.fillStyle = '#5a5346'; ctx.fillRect(x, 7, 2, 11);
+      ctx.fillStyle = '#ede4cf'; ctx.fillRect(x + 2, 7, 2, 11);
+    }
+    for (let x = 84; x < 122; x += 4) {
+      ctx.fillStyle = '#5a5346'; ctx.fillRect(x, 7, 2, 11);
+      ctx.fillStyle = '#ede4cf'; ctx.fillRect(x + 2, 7, 2, 11);
+    }
+    // Central raised baroque cartouche + ducal crown
+    ctx.fillStyle = '#eee6d2'; ctx.fillRect(46, 2, 36, 22);
+    ctx.fillStyle = '#b7a98c'; ctx.fillRect(46, 2, 36, 1); ctx.fillRect(46, 2, 1, 22); ctx.fillRect(81, 2, 1, 22);
+    ctx.fillStyle = '#d9b54c'; ctx.fillRect(59, 0, 10, 4); // Ducal crown
+    ctx.fillStyle = '#c49b33'; ctx.fillRect(56, 5, 16, 14); // Shield frame
+    ctx.fillStyle = '#2d4733'; ctx.fillRect(58, 7, 6, 5);   // Heraldic Saxon green/gold
+    ctx.fillStyle = '#8f2e24'; ctx.fillRect(64, 7, 6, 5);
+    ctx.fillStyle = '#e5c458'; ctx.fillRect(58, 12, 12, 5);
+  });
+
+  // 5. East Wing Loggia Recessed Back Wall (128x64 px, Photo 3)
+  const eastLoggiaBackC = pxCanvas(128, 64, (ctx) => {
+    ctx.fillStyle = '#c4b698'; ctx.fillRect(0, 0, 128, 64);
+    for (let x = 0; x < 128; x += 18) {
+      ctx.fillStyle = '#d8cbb0'; ctx.fillRect(x, 0, 3, 64);
+      ctx.fillStyle = '#9c8f73'; ctx.fillRect(x + 3, 0, 1, 64);
+    }
+    for (let b = 0; b < 7; b++) {
+      const bx = 6 + b * 18;
+      drawPixelWindow(ctx, bx, 6, 10, 12, { panesY: 2, glass: '#1a2733' });
+      drawPixelWindow(ctx, bx - 1, 26, 12, 32, { panesY: 4, arch: true, glass: '#17232e', frame: '#dfd4bb' });
+    }
+  });
+
+  // 6. East Wing Center Ground Floor (128x36 px, Photo 3)
+  const eastGroundC = pxCanvas(128, 36, (ctx) => {
+    ctx.fillStyle = '#d6cab0'; ctx.fillRect(0, 0, 128, 36);
+    for (let y = 2; y < 36; y += 5) {
+      ctx.fillStyle = '#b2a488'; ctx.fillRect(0, y, 128, 1);
+      ctx.fillStyle = '#ebe1cb'; ctx.fillRect(0, y + 1, 128, 1);
+    }
+    for (let b = 0; b < 7; b++) {
+      const bx = 6 + b * 18;
+      if (b === 3) {
+        // Central arched wooden portal
+        ctx.fillStyle = '#efe7d3'; ctx.fillRect(bx - 3, 4, 16, 32);
+        ctx.fillStyle = '#b68e54'; ctx.fillRect(bx - 1, 8, 12, 28); // warm oak double door
+        ctx.fillStyle = '#735329'; ctx.fillRect(bx + 4, 8, 2, 28);
+      } else {
+        drawPixelWindow(ctx, bx, 8, 11, 22, { panesY: 3, arch: true, frame: '#ede4cf' });
+      }
+    }
+  });
+
+  // 7. Continuous Balustrade Textures (with alphaTest cutout)
+  const westBalustradeC = pxCanvas(32, 16, (ctx) => {
+    ctx.clearRect(0, 0, 32, 16);
+    ctx.fillStyle = '#2d3339'; ctx.fillRect(0, 1, 32, 2); // dark iron top rail
+    ctx.fillStyle = '#d4c9af'; ctx.fillRect(0, 13, 32, 3); // stone base
+    ctx.fillStyle = '#262b30';
+    for (let x = 2; x < 30; x += 4) ctx.fillRect(x, 3, 2, 10);
+    ctx.fillStyle = '#dad0b8';
+    ctx.fillRect(0, 0, 3, 16); ctx.fillRect(30, 0, 2, 16); // stone piers
+  });
+
+  const lightBalustradeC = pxCanvas(32, 16, (ctx) => {
+    ctx.clearRect(0, 0, 32, 16);
+    ctx.fillStyle = '#efe7d4'; ctx.fillRect(0, 1, 32, 2);
+    ctx.fillStyle = '#ddd2b9'; ctx.fillRect(0, 13, 32, 3);
+    ctx.fillStyle = '#e6dcc5';
+    for (let x = 3; x < 29; x += 4) ctx.fillRect(x, 3, 2, 10);
+    ctx.fillStyle = '#f2ead7';
+    ctx.fillRect(0, 0, 3, 16); ctx.fillRect(30, 0, 2, 16);
+  });
+
+  // 8. Bastille Torhaus Wall (128x96 px, Photos 1 & 2): slate blue-grey plaster, yellow Eckquader, red windows!
+  const bastilleWallC = pxCanvas(128, 96, (ctx) => {
+    ctx.fillStyle = '#7e8b94'; ctx.fillRect(0, 0, 128, 96);
+    for (let i = 0; i < 420; i++) {
+      const px = (i * 29) % 128, py = (i * 47) % 96;
+      ctx.fillStyle = i % 3 === 0 ? '#6f7c85' : (i % 3 === 1 ? '#8e9ba4' : '#77848d');
+      ctx.fillRect(px, py, 3, 2);
+    }
+    // Damp weathered plinth at bottom
+    ctx.fillStyle = '#6c7478'; ctx.fillRect(0, 82, 128, 14);
+    for (let x = 0; x < 128; x += 3) {
+      if ((x * 7) % 5 === 0) { ctx.fillStyle = '#8b8e8b'; ctx.fillRect(x, 78, 3, 6); }
+    }
+    // Bright ochre-yellow Eckquader (alternating corner quoins) on both edges
+    for (let y = 2; y < 94; y += 6) {
+      const long = (y / 6) % 2 === 0;
+      const qw = long ? 7 : 4;
+      ctx.fillStyle = '#e3b538';
+      ctx.fillRect(0, y, qw, 5);
+      ctx.fillRect(128 - qw, y, qw, 5);
+      ctx.fillStyle = '#f2cb5d';
+      ctx.fillRect(0, y, qw, 1);
+      ctx.fillRect(128 - qw, y, qw, 1);
+      ctx.fillStyle = '#a87d1a';
+      ctx.fillRect(0, y + 5, qw, 1);
+      ctx.fillRect(128 - qw, y + 5, qw, 1);
+    }
+    // Dark horizontal cornice band
+    ctx.fillStyle = '#5c666e'; ctx.fillRect(0, 0, 128, 3);
+    // 3 stories x 3 bays of yellow-framed, dark-red sash windows!
+    const cols = [24, 58, 92];
+    const rows = [[10, 15], [38, 16], [66, 16]];
+    for (const bx of cols) {
+      for (const [ry, rh] of rows) {
+        // Yellow stone surround
+        ctx.fillStyle = '#e3b538';
+        ctx.fillRect(bx - 2, ry - 2, 16, rh + 4);
+        ctx.fillStyle = '#b3861d';
+        ctx.fillRect(bx - 2, ry + rh + 2, 16, 1);
+        // Dark red wooden window frame & cross sashes
+        ctx.fillStyle = '#8c2a22';
+        ctx.fillRect(bx, ry, 12, rh);
+        ctx.fillStyle = '#1c2833';
+        ctx.fillRect(bx + 2, ry + 2, 8, rh - 4);
+        ctx.fillStyle = '#a3372e';
+        ctx.fillRect(bx + 5, ry + 1, 2, rh - 2);
+        ctx.fillRect(bx + 1, ry + Math.floor(rh / 2), 10, 2);
+      }
+    }
+  });
+
+  // 9. Bastille Stepped/Scrolled Renaissance Gable (96x48 px, Photos 1 & 2)
+  const bastilleGableC = pxCanvas(96, 48, (ctx) => {
+    ctx.fillStyle = '#828e96'; ctx.fillRect(0, 0, 96, 48);
+    // Cream sandstone stepped/scrolled gable border
+    ctx.fillStyle = '#e0d7c7';
+    ctx.fillRect(28, 2, 40, 5);
+    ctx.fillRect(18, 9, 60, 4);
+    ctx.fillRect(8, 18, 80, 4);
+    ctx.fillRect(36, 7, 3, 40);
+    ctx.fillRect(57, 7, 3, 40);
+    // Small gable windows
+    for (const wx of [22, 43, 64]) {
+      ctx.fillStyle = '#e3b538'; ctx.fillRect(wx - 1, 25, 11, 13);
+      ctx.fillStyle = '#8c2a22'; ctx.fillRect(wx, 26, 9, 11);
+      ctx.fillStyle = '#1c2833'; ctx.fillRect(wx + 2, 28, 5, 7);
+    }
+  });
+
+  // 10. Hofdamenhaus (Bastille annex, 96x96 px, Photos 1 & 2)
+  const hofdamenhausC = pxCanvas(96, 96, (ctx) => {
+    ctx.fillStyle = '#b8bec2'; ctx.fillRect(0, 0, 96, 96);
+    for (let i = 0; i < 260; i++) {
+      ctx.fillStyle = i % 2 ? '#c7cccf' : '#a7aeb3';
+      ctx.fillRect((i * 23) % 96, (i * 37) % 96, 3, 2);
+    }
+    ctx.fillStyle = '#8f969b'; ctx.fillRect(0, 82, 96, 14);
+    for (const bx of [16, 43, 70]) {
+      for (const [ry, rh] of [[12, 16], [42, 17], [70, 14]]) {
+        ctx.fillStyle = '#e0b236'; ctx.fillRect(bx - 2, ry - 2, 14, rh + 4);
+        ctx.fillStyle = '#8c2a22'; ctx.fillRect(bx, ry, 10, rh);
+        ctx.fillStyle = '#1d2934'; ctx.fillRect(bx + 2, ry + 2, 6, rh - 4);
+        ctx.fillStyle = '#a3372e'; ctx.fillRect(bx + 4, ry + 1, 2, rh - 2);
+        ctx.fillRect(bx + 1, ry + Math.floor(rh / 2), 8, 1);
+      }
+    }
+  });
+
+  // 11. Schlossturm Weathered Buff Stone Shaft (128x128 px, Photos 1, 2, 5)
+  const towerStoneC = pxCanvas(128, 128, (ctx) => {
+    ctx.fillStyle = '#9a896e'; ctx.fillRect(0, 0, 128, 128);
+    for (let y = 0; y < 128; y += 6) {
+      const off = (y / 6) % 2 ? 6 : 0;
+      for (let x = -10; x < 128; x += 10) {
+        const h = (x * 7 + y * 13) % 5;
+        ctx.fillStyle = h === 0 ? '#847359' : (h === 1 ? '#ad9c7f' : (h === 2 ? '#b8a88c' : '#948367'));
+        ctx.fillRect(x + off, y, 9, 5);
+        ctx.fillStyle = '#6f614b';
+        ctx.fillRect(x + off, y + 5, 10, 1);
+      }
+    }
+    // Narrow spiral-stair slit windows
+    for (const [sx, sy] of [[24, 22], [68, 48], [104, 78], [44, 98]]) {
+      ctx.fillStyle = '#75664f'; ctx.fillRect(sx - 1, sy - 1, 5, 10);
+      ctx.fillStyle = '#1b2026'; ctx.fillRect(sx, sy, 3, 8);
+    }
+  });
+
+  // 12. Clock Dial (48x48 px, Photos 1 & 2)
+  const clockDialC = pxCanvas(48, 48, (ctx) => {
+    ctx.fillStyle = '#2c3138'; ctx.fillRect(0, 0, 48, 48);
+    const cx = 24, cy = 24;
+    for (let y = 0; y < 48; y++) for (let x = 0; x < 48; x++) {
+      const d = Math.hypot(x - cx + 0.5, y - cy + 0.5);
+      if (d <= 21 && d >= 18) { ctx.fillStyle = '#e5be4f'; ctx.fillRect(x, y, 1, 1); }
+      else if (d < 18) { ctx.fillStyle = '#151920'; ctx.fillRect(x, y, 1, 1); }
+    }
+    ctx.fillStyle = '#f2d374';
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      ctx.fillRect(Math.round(cx + Math.cos(a) * 14), Math.round(cy + Math.sin(a) * 14), 2, 2);
+    }
+    // Hands (~10:10)
+    for (let r = 0; r <= 12; r++) {
+      ctx.fillRect(Math.round(cx + Math.cos(-0.5) * r), Math.round(cy + Math.sin(-0.5) * r), 2, 2);
+      if (r <= 9) ctx.fillRect(Math.round(cx + Math.cos(-2.4) * r), Math.round(cy + Math.sin(-2.4) * r), 2, 2);
+    }
+  });
+
+  // 13. Roofs: Red Terracotta Clay Tiles, Dark Thuringian Slate, Verdigris Green Copper, Pale Silver Zinc
+  const redRoofC = pxCanvas(48, 48, (ctx) => {
+    ctx.fillStyle = '#a34c35'; ctx.fillRect(0, 0, 48, 48);
+    for (let y = 0; y < 48; y += 6) {
       const off = (y / 6) % 2 ? 4 : 0;
-      for (let x = -8; x < w; x += 8) {
-        ctx.fillStyle = ((x + y) / 6) % 3 === 0 ? '#87413a' : (((x + y) / 8) % 3 === 1 ? '#b06a55' : '#9c4a3c');
+      for (let x = -8; x < 48; x += 8) {
+        const v = (x + y + off) % 5;
+        ctx.fillStyle = v === 0 ? '#8c3b27' : (v === 2 ? '#b85c42' : '#a34c35');
         ctx.fillRect(x + off, y, 7, 5);
       }
-      ctx.fillStyle = '#7a3f34'; ctx.fillRect(0, y + 5, w, 1);
+      ctx.fillStyle = '#702d1d'; ctx.fillRect(0, y + 5, 48, 1);
     }
   });
-  const slateTex = pxCanvasTex(48, 48, (ctx, w, h) => {
-    ctx.fillStyle = '#3d434e'; ctx.fillRect(0, 0, w, h);
-    for (let y = 0; y < h; y += 8) {
-      const off = (y / 8) % 2 ? 6 : 0;
-      for (let x = -12; x < w; x += 12) {
-        ctx.fillStyle = ((x + y) / 6) % 3 === 0 ? '#2e333c' : (((x + y) / 8) % 3 === 1 ? '#4d5460' : '#3d434e');
-        ctx.fillRect(x + off, y, 11, 7);
+
+  const slateC = pxCanvas(48, 48, (ctx) => {
+    ctx.fillStyle = '#333a44'; ctx.fillRect(0, 0, 48, 48);
+    for (let y = 0; y < 48; y += 6) {
+      const off = (y / 6) % 2 ? 5 : 0;
+      for (let x = -10; x < 48; x += 10) {
+        const v = (x * 3 + y) % 4;
+        ctx.fillStyle = v === 0 ? '#272d36' : (v === 2 ? '#414a56' : '#333a44');
+        ctx.fillRect(x + off, y, 9, 5);
       }
-      ctx.fillStyle = '#272c34'; ctx.fillRect(0, y + 7, w, 1);
+      ctx.fillStyle = '#1e232b'; ctx.fillRect(0, y + 5, 48, 1);
     }
   });
-  const copperTex = pxCanvasTex(32, 32, (ctx, w, h) => {
-    ctx.fillStyle = '#55682f'; ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 90; i++) {
-      ctx.fillStyle = i % 3 === 0 ? '#445423' : (i % 3 === 1 ? '#6a7d3c' : '#55682f');
-      ctx.fillRect((i * 13) % w, (i * 7) % h, 2, 2);
+
+  const copperC = pxCanvas(48, 48, (ctx) => {
+    ctx.fillStyle = '#4e7c6d'; ctx.fillRect(0, 0, 48, 48);
+    for (let i = 0; i < 140; i++) {
+      ctx.fillStyle = i % 3 === 0 ? '#3a6154' : (i % 3 === 1 ? '#649685' : '#4e7c6d');
+      ctx.fillRect((i * 13) % 48, (i * 19) % 48, 2, 2);
     }
-    ctx.fillStyle = 'rgba(40,52,18,0.5)';
-    for (let x = 4; x < w; x += 9) ctx.fillRect(x, 0, 1, h);
+    ctx.fillStyle = '#315247';
+    for (let x = 0; x < 48; x += 12) ctx.fillRect(x, 0, 1, 48);
   });
-  const hoodTex = pxCanvasTex(32, 32, (ctx, w, h) => {
-    ctx.fillStyle = '#2e3236'; ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 80; i++) {
-      ctx.fillStyle = i % 3 === 0 ? '#26292c' : (i % 3 === 1 ? '#3a3f43' : '#2e3236');
-      ctx.fillRect((i * 13) % w, (i * 7) % h, 2, 2);
+
+  const zincC = pxCanvas(48, 48, (ctx) => {
+    ctx.fillStyle = '#92999e'; ctx.fillRect(0, 0, 48, 48);
+    for (let x = 0; x < 48; x += 6) {
+      ctx.fillStyle = '#a6adb3'; ctx.fillRect(x + 1, 0, 4, 48);
+      ctx.fillStyle = '#737a80'; ctx.fillRect(x, 0, 1, 48);
     }
-    ctx.fillStyle = 'rgba(16,18,20,0.4)';
-    for (let x = 4; x < w; x += 9) ctx.fillRect(x, 0, 1, h);
   });
-  const towerTex = pxCanvasTex(48, 48, (ctx, w, h) => {
-    ctx.fillStyle = '#8a7a62'; ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 120; i++) {
-      ctx.fillStyle = i % 3 === 0 ? '#756753' : (i % 3 === 1 ? '#9c8c72' : '#8a7a62');
-      ctx.fillRect((i * 17) % w, (i * 29) % h, 2, 1);
-    }
-    ctx.fillStyle = 'rgba(90,78,60,0.2)';
-    for (let y = 0; y < h; y += 12) ctx.fillRect(0, y, w, 1);
-  });
-  const cobbleTex = pxCanvasTex(64, 64, (ctx, w, h) => {
-    ctx.fillStyle = '#a9a29a'; ctx.fillRect(0, 0, w, h);
-    for (let gy = 0; gy < h; gy += 8) {
+
+  const cobbleC = pxCanvas(64, 64, (ctx) => {
+    ctx.fillStyle = '#aba39b'; ctx.fillRect(0, 0, 64, 64);
+    for (let gy = 0; gy < 64; gy += 8) {
       const off = (gy / 8) % 2 ? 4 : 0;
-      for (let gx = -8; gx < w; gx += 8) {
+      for (let gx = -8; gx < 64; gx += 8) {
         const v = (gx + gy + off) % 5;
-        ctx.fillStyle = v === 0 ? '#c4bdb4' : (v === 1 ? '#8d867e' : '#a9a29a');
+        ctx.fillStyle = v === 0 ? '#c4bdb4' : (v === 1 ? '#8e877f' : '#aba39b');
         ctx.fillRect(gx + off + 1, gy + 1, 6, 6);
-        ctx.fillStyle = 'rgba(122,112,102,0.35)';
-        ctx.fillRect(gx + off + 1, gy + 6, 6, 1);
       }
     }
   });
-  const stoneTex = pxCanvasTex(48, 48, (ctx, w, h) => {
-    ctx.fillStyle = '#6f6a5e'; ctx.fillRect(0, 0, w, h);
-    for (let y = 0; y < h; y += 8) {
+
+  const stoneC = pxCanvas(48, 48, (ctx) => {
+    ctx.fillStyle = '#b4aa97'; ctx.fillRect(0, 0, 48, 48);
+    for (let y = 0; y < 48; y += 8) {
       const off = (y / 8) % 2 ? 8 : 0;
-      for (let x = -16; x < w; x += 16) {
+      for (let x = -16; x < 48; x += 16) {
         const v = (x + y + off) % 7;
-        ctx.fillStyle = v === 0 ? '#8f8676' : (v === 3 ? '#bcb3a2' : '#a89f90');
+        ctx.fillStyle = v === 0 ? '#9e9481' : (v === 3 ? '#c7beac' : '#b4aa97');
         ctx.fillRect(x + off + 1, y + 1, 14, 6);
       }
     }
   });
-  const glassTex = pxCanvasTex(16, 16, (ctx, w, h) => {
-    ctx.fillStyle = '#46536a'; ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 26; i++) {
-      ctx.fillStyle = i % 4 === 0 ? '#93aecf' : '#46536a';
-      const x = (i * 5) % w, y = (i * 11) % h;
-      ctx.fillRect(x, y, 2, 1);
-      if (i % 4 === 0) ctx.fillRect(x + 1, y + 1, 1, 1);
-    }
-    ctx.strokeStyle = 'rgba(30,36,48,0.8)'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(w / 2, 0); ctx.lineTo(w / 2, h); ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke();
+
+  const glassC = pxCanvas(16, 16, (ctx) => {
+    ctx.fillStyle = '#243542'; ctx.fillRect(0, 0, 16, 16);
+    ctx.fillStyle = '#516d82'; ctx.fillRect(2, 2, 4, 3); ctx.fillRect(10, 9, 3, 4);
+    ctx.fillStyle = '#dfd5bf'; ctx.fillRect(7, 0, 2, 16); ctx.fillRect(0, 7, 16, 2);
   });
-  const ringTex = pxCanvasTex(32, 32, (ctx, w, h) => {
-    ctx.fillStyle = '#efedea'; ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#b9b4ae'; ctx.lineWidth = 2;
-    for (const cy of [8, 24]) for (const cx of [8, 24]) {
-      ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2); ctx.stroke();
-      ctx.beginPath(); ctx.arc(cx, cy, 2, 0, Math.PI * 2); ctx.stroke();
-    }
-    ctx.fillStyle = 'rgba(140,134,126,0.5)';
-    ctx.fillRect(0, 0, w, 2); ctx.fillRect(0, h - 2, w, 2);
-  });
+
+  const matFrom = (c, rx = 1, ry = 1, extra = {}) =>
+    new THREE.MeshLambertMaterial({ map: texFromCanvas(c, rx, ry), ...extra });
+
   schlossMats = {
-    facade: new THREE.MeshLambertMaterial({ map: facadeTex }),
-    annex: new THREE.MeshLambertMaterial({ map: annexTex }),
-    roof: new THREE.MeshLambertMaterial({ map: roofTex, side: THREE.DoubleSide }),
-    slate: new THREE.MeshLambertMaterial({ map: slateTex, side: THREE.DoubleSide }),
-    copper: new THREE.MeshLambertMaterial({ map: copperTex }),
-    cobble: new THREE.MeshLambertMaterial({ map: cobbleTex }),
-    stone: new THREE.MeshLambertMaterial({ map: stoneTex }),
-    glass: new THREE.MeshLambertMaterial({ map: glassTex }),
-    frame: new THREE.MeshLambertMaterial({ color: 0xd9c8a9 }),
-    frameDark: new THREE.MeshLambertMaterial({ color: 0x3a4045 }),
-    hood: new THREE.MeshLambertMaterial({ map: hoodTex }),
-    tower: new THREE.MeshLambertMaterial({ map: towerTex }),
-    accent: new THREE.MeshLambertMaterial({ color: 0xe3b83a }),
-    trimLight: new THREE.MeshLambertMaterial({ color: 0xf0e7d2 }),
-    white: new THREE.MeshLambertMaterial({ map: ringTex }),
-    wallLight: new THREE.MeshLambertMaterial({ color: 0xb9b3ab }),
-    dark: new THREE.MeshLambertMaterial({ color: 0x1c2328 }),
-    iron: new THREE.MeshLambertMaterial({ color: 0x3a3f45 }),
-    gold: new THREE.MeshLambertMaterial({ color: 0xc9a84c })
+    // Reusable tiled bay material factories
+    bay3Arched: (bays) => matFrom(bay3ArchedC, bays, 1),
+    bay3Rect:   (bays) => matFrom(bay3RectC, bays, 1),
+    bay2West:   (bays) => matFrom(bay2WestC, bays, 1),
+    southRisalit: matFrom(southRisalitC, 1, 1),
+    coatOfArms:   matFrom(coatOfArmsC, 1, 1),
+    eastLoggiaBack: matFrom(eastLoggiaBackC, 1, 1),
+    eastGround:     matFrom(eastGroundC, 1, 1),
+    westBalustrade: (rep) => matFrom(westBalustradeC, rep, 1, { alphaTest: 0.5, side: THREE.DoubleSide }),
+    lightBalustrade:(rep) => matFrom(lightBalustradeC, rep, 1, { alphaTest: 0.5, side: THREE.DoubleSide }),
+    bastilleWall:   matFrom(bastilleWallC, 1, 1),
+    bastilleGable:  matFrom(bastilleGableC, 1, 1),
+    hofdamenhaus:   matFrom(hofdamenhausC, 1, 1),
+    tower:          matFrom(towerStoneC, 4, 4),
+    clockDial:      matFrom(clockDialC, 1, 1),
+    roof:           matFrom(redRoofC, 3, 2, { side: THREE.DoubleSide }),
+    slate:          matFrom(slateC, 3, 2, { side: THREE.DoubleSide }),
+    copper:         matFrom(copperC, 2, 2, { side: THREE.DoubleSide }),
+    zinc:           matFrom(zincC, 3, 2, { side: THREE.DoubleSide }),
+    cobble:         matFrom(cobbleC, 4, 4),
+    stone:          matFrom(stoneC, 2, 2),
+    glass:          matFrom(glassC, 1, 1),
+    facade:         new THREE.MeshLambertMaterial({ color: 0xe4d9c0 }),
+    annex:          new THREE.MeshLambertMaterial({ color: 0xdfd3b8 }),
+    frame:          new THREE.MeshLambertMaterial({ color: 0xebe2ce }),
+    frameDark:      new THREE.MeshLambertMaterial({ color: 0x333940 }),
+    trimLight:      new THREE.MeshLambertMaterial({ color: 0xf1e9d6 }),
+    wallLight:      new THREE.MeshLambertMaterial({ color: 0xc5beb3 }),
+    dark:           new THREE.MeshLambertMaterial({ color: 0x1a2026 }),
+    greenDoor:      new THREE.MeshLambertMaterial({ color: 0x1f523a }),
+    redWood:        new THREE.MeshLambertMaterial({ color: 0x8c2a22 }),
+    accent:         new THREE.MeshLambertMaterial({ color: 0xe3b538 }),
+    gold:           new THREE.MeshLambertMaterial({ color: 0xd9b54c }),
+    hood:           matFrom(slateC, 2, 2)
   };
   return schlossMats;
 }
@@ -1486,13 +1832,6 @@ function schlossMaterials() {
 function addBoxCollider(x0, z0, x1, z1, top, base = -Infinity) {
   const obj = { userData: { outer: [{ x: x0, y: -z1 }, { x: x1, y: -z1 }, { x: x1, y: -z0 }, { x: x0, y: -z0 }], holes: [], top, base } };
   addToGrid(obj, x0, x1, z0, z1);
-}
-
-function addPolyCollider(ptsXZ, top) {
-  const ring = ptsXZ.map(p => ({ x: p[0], y: -p[1] }));
-  const xs = ring.map(p => p.x), ys = ring.map(p => p.y);
-  const obj = { userData: { outer: ring, holes: [], top } };
-  addToGrid(obj, Math.min(...xs), Math.max(...xs), -Math.max(...ys), -Math.min(...ys));
 }
 
 function addStepRamp(group, mat, baseY, aFrom, aTo, b0, b1, yBottom, yTop, axis = 'x') {
@@ -1524,14 +1863,6 @@ function gableRoofX(group, mat, x0, x1, z0, z1, y, rh) {
   addTriangle(group, [[x1, y, z0], [x1, y + rh, zm], [x1, y, z1]], mat);
 }
 
-function gableRoofZ(group, mat, x0, x1, z0, z1, y, rh) {
-  const xm = (x0 + x1) / 2;
-  addQuad(group, [[x0, y, z0], [xm, y + rh, z0], [xm, y + rh, z1], [x0, y, z1]], mat);
-  addQuad(group, [[xm, y + rh, z0], [x1, y, z0], [x1, y, z1], [xm, y + rh, z1]], mat);
-  addTriangle(group, [[x0, y, z0], [x1, y, z0], [xm, y + rh, z0]], mat);
-  addTriangle(group, [[x0, y, z1], [xm, y + rh, z1], [x1, y, z1]], mat);
-}
-
 function hipRoofZ(group, mat, x0, x1, z0, z1, y, rh) {
   const xm = (x0 + x1) / 2;
   const ins = (x1 - x0) * 0.35;
@@ -1552,190 +1883,187 @@ function hipRoofX(group, mat, x0, x1, z0, z1, y, rh) {
   addTriangle(group, [[x0, y, z1], [xa, y + rh, zm], [x1, y, z1]], mat);
 }
 
-function schlossWindow(group, M, x, y, z, rotY, arch, frameMat) {
-  const gh = arch ? 2.5 : 1.9;
-  const fm = frameMat || M.frameDark;
-  const w = new THREE.Group();
-  w.position.set(x, y, z);
-  w.rotation.y = rotY;
-  const frame = new THREE.Mesh(new THREE.BoxGeometry(1.25, gh, 0.14), fm);
-  w.add(frame);
-  const glass = new THREE.Mesh(new THREE.BoxGeometry(0.95, gh - 0.35, 0.18), M.glass);
-  w.add(glass);
-  const mull = new THREE.Mesh(new THREE.BoxGeometry(0.07, gh - 0.35, 0.2), fm);
-  w.add(mull);
-  const trans = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.07, 0.2), fm);
-  trans.position.y = gh * 0.18;
-  w.add(trans);
-  if (arch) {
-    for (let k = 0; k < 5; k++) {
-      const a = Math.PI * (0.12 + 0.76 * k / 4);
-      const brick = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.28, 0.2), M.frame);
-      brick.position.set(Math.cos(a) * 0.58, gh / 2 + Math.sin(a) * 0.45, 0);
-      w.add(brick);
-    }
-  }
-  const sill = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.14, 0.28), M.stone);
-  sill.position.y = -gh / 2 - 0.1;
-  w.add(sill);
-  group.add(w);
-}
-
 function addDormer(group, M, x, yBase, z, mat, axis = 'z') {
   const d = new THREE.Group();
   d.position.set(x, yBase, z);
   if (axis === 'x') d.rotation.y = Math.PI / 2;
   else if (axis === 'x-') d.rotation.y = -Math.PI / 2;
   else if (axis === 'z-') d.rotation.y = Math.PI;
-  const box = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.6, 1.2), M.facade);
-  box.position.y = 0.8;
+  const box = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.5, 1.2), M.facade);
+  box.position.y = 0.75;
   box.castShadow = true;
   d.add(box);
-  const dr = new THREE.Mesh(new THREE.ConeGeometry(1.1, 1.0, 4), mat);
+  const dr = new THREE.Mesh(new THREE.ConeGeometry(1.05, 0.95, 4), mat);
   dr.rotation.y = Math.PI / 4;
-  dr.position.y = 2.1;
+  dr.position.y = 1.95;
   d.add(dr);
-  const dg = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.9, 0.1), M.glass);
-  dg.position.set(0, 0.85, 0.55);
+  const dg = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.9, 0.1), M.glass);
+  dg.position.set(0, 0.8, 0.57);
   d.add(dg);
   group.add(d);
 }
 
-function buildArcade(group, M, fixed, from, to, face, axis = 'z') {
-  const bay = 3.2, colH = 3.4;
-  const n = Math.max(2, Math.floor((to - from) / bay));
-  const px = (u, w) => (axis === 'z' ? [fixed + w * face, u] : [u, fixed + w * face]);
-  for (let i = 0; i <= n; i++) {
-    const u = from + (to - from) * (i / n);
-    const [X, Z] = px(u, 0);
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, colH, 8), M.frame);
-    col.position.set(X, colH / 2, Z);
-    col.castShadow = true;
-    group.add(col);
-  }
-  {
-    const [X, Z] = px((from + to) / 2, 0);
-    const lintel = axis === 'z'
-      ? new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.5, to - from + 0.6), M.stone)
-      : new THREE.Mesh(new THREE.BoxGeometry(to - from + 0.6, 0.5, 0.7), M.stone);
-    lintel.position.set(X, colH + 0.25, Z);
-    group.add(lintel);
-  }
-  for (let i = 0; i < n; i++) {
-    const uc = from + (to - from) * ((i + 0.5) / n);
-    const [X, Z] = px(uc, 0.18);
-    const open = axis === 'z'
-      ? new THREE.Mesh(new THREE.BoxGeometry(0.3, 2.6, bay * 0.62), M.dark)
-      : new THREE.Mesh(new THREE.BoxGeometry(bay * 0.62, 2.6, 0.3), M.dark);
-    open.position.set(X, 1.3, Z);
-    group.add(open);
-    for (let k = 0; k < 5; k++) {
-      const a = Math.PI * (0.1 + 0.8 * k / 4);
-      const [BX, BZ] = px(uc + Math.cos(a) * bay * 0.31, 0.14);
-      const brick = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.26, 0.36), M.frame);
-      brick.position.set(BX, 2.6 + Math.sin(a) * 0.55, BZ);
-      group.add(brick);
-    }
-  }
+function addChimney(group, M, x, yBase, z, h = 2.4) {
+  const c = new THREE.Mesh(new THREE.BoxGeometry(0.85, h, 0.85), M.facade);
+  c.position.set(x, yBase + h / 2, z);
+  c.castShadow = true;
+  group.add(c);
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.22, 1.02), M.trimLight);
+  cap.position.set(x, yBase + h + 0.1, z);
+  group.add(cap);
 }
 
 function buildPortico(group, M, cxS, zS, floorY, baseY, gateW) {
   const xs = [-gateW / 2 - 1.0, -gateW / 2 - 2.4, gateW / 2 + 1.0, gateW / 2 + 2.4];
   for (const dx of xs) {
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 5.4, 10), M.frame);
-    col.position.set(cxS + dx, floorY + 2.7, zS + 0.9);
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 4.6, 10), M.frame);
+    col.position.set(cxS + dx, floorY + 2.3, zS + 1.15);
     col.castShadow = true;
     group.add(col);
   }
-  const span = gateW + 6.2;
-  const beam = new THREE.Mesh(new THREE.BoxGeometry(span, 0.6, 1.9), M.stone);
-  beam.position.set(cxS, floorY + 5.7, zS + 0.9);
-  group.add(beam);
-  const balc = new THREE.Mesh(new THREE.BoxGeometry(span, 0.16, 2.0), M.stone);
-  balc.position.set(cxS, floorY + 5.35, zS + 0.9);
+  const span = gateW + 6.4;
+  const balc = new THREE.Mesh(new THREE.BoxGeometry(span, 0.28, 1.85), M.stone);
+  balc.position.set(cxS, floorY + 4.7, zS + 0.9);
+  balc.castShadow = true;
   group.add(balc);
-  const rail = new THREE.Mesh(new THREE.BoxGeometry(span, 1.0, 0.16), M.white);
-  rail.position.set(cxS, floorY + 5.95, zS + 1.85);
+  const rail = new THREE.Mesh(new THREE.PlaneGeometry(span, 0.95), M.lightBalustrade(5));
+  rail.position.set(cxS, floorY + 5.3, zS + 1.82);
   group.add(rail);
-  for (let k = 0; k < 7; k++) {
-    const a = Math.PI * (0.08 + 0.84 * k / 6);
-    const brick = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.34, 0.5), M.stone);
-    brick.position.set(cxS + Math.cos(a) * (gateW / 2 + 0.25), floorY + 2.5 + Math.sin(a) * (gateW / 2), zS - 0.1);
-    group.add(brick);
-  }
-  const doorL = new THREE.Mesh(new THREE.BoxGeometry(gateW + 1.2, 0.35, 0.5), M.stone);
-  doorL.position.set(cxS, floorY + 2.5 + gateW / 2 + 0.3, zS - 0.1);
-  group.add(doorL);
-  for (const dx of xs) addBoxCollider(cxS + dx - 0.35, zS + 0.55, cxS + dx + 0.35, zS + 1.25, baseY + floorY + 5.4);
+  for (const dx of xs) addBoxCollider(cxS + dx - 0.35, zS + 0.75, cxS + dx + 0.35, zS + 1.55, baseY + floorY + 4.8);
+}
+
+function makeLionStatue(M, x, y, z, dirX = -1) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  if (dirX > 0) g.rotation.y = Math.PI;
+  const ped = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.95, 0.85), M.stone);
+  ped.position.y = 0.475;
+  g.add(ped);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.48, 0.44), M.trimLight);
+  body.position.set(0.05, 1.18, 0);
+  g.add(body);
+  const chest = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.56, 0.50), M.trimLight);
+  chest.position.set(-0.32, 1.32, 0);
+  g.add(chest);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.32, 0.32), M.trimLight);
+  head.position.set(-0.52, 1.54, 0);
+  g.add(head);
+  g.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
+  return g;
 }
 
 function buildSchlossturm(group, M, twX, twZ, yBot, baseY) {
-  const shaftR = 4.3, shaftH = 38;
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(shaftR, shaftR + 0.25, shaftH - yBot, 16), M.tower);
+  const shaftR = 4.25, shaftH = 34.5;
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(shaftR, shaftR + 0.32, shaftH - yBot, 16), M.tower);
   shaft.position.set(twX, (shaftH + yBot) / 2, twZ);
   shaft.castShadow = shaft.receiveShadow = true;
   group.add(shaft);
   addBoxCollider(twX - shaftR, twZ - shaftR, twX + shaftR, twZ + shaftR, baseY + shaftH);
-  for (let row = 0; row < 3; row++) {
-    const wy = yBot + 7 + row * 9.5;
-    for (const [ox, oz, rot] of [[0, shaftR + 0.1, 0], [0, -shaftR - 0.1, Math.PI], [shaftR + 0.1, 0, Math.PI / 2], [-shaftR - 0.1, 0, -Math.PI / 2]]) {
-      schlossWindow(group, M, twX + ox, wy, twZ + oz, rot, true);
-    }
+
+  // Corbel brackets supporting the octagonal watchman's gallery
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    const corbel = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.2, 0.65), M.stone);
+    corbel.position.set(twX + Math.cos(a) * 4.45, shaftH - 0.35, twZ + Math.sin(a) * 4.45);
+    corbel.rotation.y = -a + Math.PI / 2;
+    group.add(corbel);
   }
-  const drumH = 3.8;
-  const drum = new THREE.Mesh(new THREE.CylinderGeometry(5.0, 5.3, drumH, 8), M.stone);
+
+  // Watchman's gallery (stone parapet + arched openings, Photos 1, 2, 5)
+  const galH = 3.3;
+  const gallery = new THREE.Mesh(new THREE.CylinderGeometry(5.05, 4.95, galH, 8), M.stone);
+  gallery.rotation.y = Math.PI / 8;
+  gallery.position.set(twX, shaftH + galH / 2, twZ);
+  gallery.castShadow = true;
+  group.add(gallery);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const win = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.45, 0.25), M.dark);
+    win.position.set(twX + Math.cos(a) * 4.65, shaftH + galH * 0.56, twZ + Math.sin(a) * 4.65);
+    win.rotation.y = -a + Math.PI / 2;
+    group.add(win);
+  }
+  const galCornice = new THREE.Mesh(new THREE.CylinderGeometry(5.4, 5.4, 0.42, 8), M.stone);
+  galCornice.rotation.y = Math.PI / 8;
+  galCornice.position.set(twX, shaftH + galH + 0.21, twZ);
+  group.add(galCornice);
+
+  // Octagonal Dark-Slate Belfry & Clock Drum (38.2 .. 43.4 m)
+  const drumBase = shaftH + galH + 0.42;
+  const drumH = 5.4;
+  const drum = new THREE.Mesh(new THREE.CylinderGeometry(4.75, 4.95, drumH, 8), M.slate);
   drum.rotation.y = Math.PI / 8;
-  drum.position.set(twX, shaftH + drumH / 2, twZ);
+  drum.position.set(twX, drumBase + drumH / 2, twZ);
   drum.castShadow = true;
   group.add(drum);
-  for (const [ox, oz, rot] of [[0, 4.7, 0], [0, -4.7, Math.PI], [4.7, 0, Math.PI / 2], [-4.7, 0, -Math.PI / 2]]) {
-    const rim = new THREE.Mesh(new THREE.BoxGeometry(3.0, 3.0, 0.16), M.gold);
-    rim.position.set(twX + ox, shaftH + drumH / 2, twZ + oz);
-    rim.rotation.y = rot;
-    group.add(rim);
-    const face = new THREE.Mesh(new THREE.BoxGeometry(2.55, 2.55, 0.2), M.dark);
-    face.position.set(twX + Math.sign(ox) * 4.66, shaftH + drumH / 2, twZ + Math.sign(oz) * 4.66);
-    face.rotation.y = rot;
-    group.add(face);
-    const hand = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.7, 0.24), M.gold);
-    hand.position.set(twX + Math.sign(ox) * 4.68, shaftH + drumH / 2 + 0.25, twZ + Math.sign(oz) * 4.68);
-    hand.rotation.y = rot;
-    group.add(hand);
+
+  // Vertical belfry louver slits around the lower drum
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const louver = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.2, 0.2), M.dark);
+    louver.position.set(twX + Math.cos(a) * 4.52, drumBase + 1.5, twZ + Math.sin(a) * 4.52);
+    louver.rotation.y = -a + Math.PI / 2;
+    group.add(louver);
   }
-  const cornice = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 5.6, 0.5, 8), M.hood);
+
+  // 4 Crisp Pixel-Art Gold-Rimmed Clock Faces on N, S, E, W sides
+  for (const [ox, oz, rot] of [[0, 4.58, 0], [0, -4.58, Math.PI], [4.58, 0, Math.PI / 2], [-4.58, 0, -Math.PI / 2]]) {
+    const dial = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), M.clockDial);
+    dial.position.set(twX + ox, drumBase + drumH * 0.68, twZ + oz);
+    dial.rotation.y = rot;
+    group.add(dial);
+  }
+
+  // Baroque Onion-Bulb Cupola (dark slate)
+  const cupBase = drumBase + drumH;
+  const cornice = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.2, 0.45, 8), M.slate);
   cornice.rotation.y = Math.PI / 8;
-  cornice.position.set(twX, shaftH + drumH + 0.25, twZ);
+  cornice.position.set(twX, cupBase + 0.22, twZ);
   group.add(cornice);
+
   const prof = [
-    new THREE.Vector2(4.9, 0), new THREE.Vector2(5.4, 1.0), new THREE.Vector2(5.3, 2.4),
-    new THREE.Vector2(4.4, 4.2), new THREE.Vector2(3.0, 5.8), new THREE.Vector2(1.7, 6.9),
-    new THREE.Vector2(1.25, 7.4)
+    new THREE.Vector2(4.75, 0), new THREE.Vector2(5.15, 1.0), new THREE.Vector2(5.0, 2.3),
+    new THREE.Vector2(4.1, 4.1), new THREE.Vector2(2.7, 5.6), new THREE.Vector2(1.55, 6.8),
+    new THREE.Vector2(1.25, 7.3)
   ];
-  const dome = new THREE.Mesh(new THREE.LatheGeometry(prof, 12), M.hood);
-  dome.position.set(twX, shaftH + drumH + 0.5, twZ);
+  const dome = new THREE.Mesh(new THREE.LatheGeometry(prof, 12), M.slate);
+  dome.position.set(twX, cupBase + 0.45, twZ);
   dome.castShadow = true;
   group.add(dome);
-  const lant = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.5, 2.6, 8), M.dark);
-  lant.rotation.y = Math.PI / 8;
-  lant.position.set(twX, shaftH + drumH + 0.5 + 7.4 + 1.3, twZ);
-  group.add(lant);
-  for (let i = 0; i < 4; i++) {
-    const a = Math.PI / 4 + i * Math.PI / 2;
-    const arch = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.5, 0.2), M.gold);
-    arch.position.set(twX + Math.cos(a) * 1.32, shaftH + drumH + 0.5 + 7.4 + 1.3, twZ + Math.sin(a) * 1.32);
-    arch.rotation.y = -a + Math.PI / 2;
-    group.add(arch);
+
+  // Open 8-sided Verdigris Green Copper Lantern + Hanging Bell (Photo 1)
+  const lantBase = cupBase + 0.45 + 7.3;
+  const lantH = 3.2;
+  const lantFloor = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.55, 0.35, 8), M.copper);
+  lantFloor.rotation.y = Math.PI / 8;
+  lantFloor.position.set(twX, lantBase + 0.17, twZ);
+  group.add(lantFloor);
+
+  for (let i = 0; i < 8; i++) {
+    const a = Math.PI / 8 + (i / 8) * Math.PI * 2;
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, lantH, 0.24), M.copper);
+    post.position.set(twX + Math.cos(a) * 1.25, lantBase + lantH / 2 + 0.2, twZ + Math.sin(a) * 1.25);
+    group.add(post);
   }
-  const lantCap = new THREE.Mesh(new THREE.ConeGeometry(1.7, 1.6, 8), M.hood);
+  const bell = new THREE.Mesh(new THREE.ConeGeometry(0.52, 0.85, 8), M.gold);
+  bell.position.set(twX, lantBase + lantH * 0.55, twZ);
+  group.add(bell);
+
+  // Green copper bell cap + gilded Turmknopf & weathervane cross
+  const lantCap = new THREE.Mesh(new THREE.ConeGeometry(1.78, 2.0, 8), M.copper);
   lantCap.rotation.y = Math.PI / 8;
-  lantCap.position.set(twX, shaftH + drumH + 0.5 + 7.4 + 3.2, twZ);
+  lantCap.position.set(twX, lantBase + lantH + 1.1, twZ);
   group.add(lantCap);
+
   const ball = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 6), M.gold);
-  ball.position.set(twX, shaftH + drumH + 0.5 + 7.4 + 4.6, twZ);
+  ball.position.set(twX, lantBase + lantH + 2.45, twZ);
   group.add(ball);
-  const rod = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.9, 0.09), M.gold);
-  rod.position.set(twX, shaftH + drumH + 0.5 + 7.4 + 5.8, twZ);
+  const rod = new THREE.Mesh(new THREE.BoxGeometry(0.10, 2.3, 0.10), M.gold);
+  rod.position.set(twX, lantBase + lantH + 3.8, twZ);
   group.add(rod);
+  const cross = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.12, 0.12), M.gold);
+  cross.position.set(twX, lantBase + lantH + 4.35, twZ);
+  group.add(cross);
 }
 
 function buildStadtschloss(group, b, spec, wallMat, fh) {
@@ -1744,157 +2072,515 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
   const baseY = fh.avgY;
   const floorAbs = fh.avgY + 0.12;
   const floorY = floorAbs - baseY;
+  const yBot = floorY - 6.5;
   const x0 = bb.minX, x1 = bb.maxX, cx = bb.cx;
   const zN = -bb.maxY, zS = -bb.minY, cz = -bb.cy;
-  const wN = Math.min(17, Math.max(11, (zS - zN) * 0.24));
-  const wE = Math.min(17, Math.max(11, (x1 - x0) * 0.22));
+
+  const wN = Math.min(17, Math.max(11, (zS - zN) * 0.23));
+  const wE = Math.min(17, Math.max(11, (x1 - x0) * 0.21));
   const wW = Math.min(15, Math.max(10, (x1 - x0) * 0.16));
   const wS = Math.min(13, Math.max(9, (zS - zN) * 0.16));
   const gateW = 5.5;
 
-  const mkWing = (wx0, wz0, wx1, wz1, h, roofKind, rh, mat) => {
-    const yBot = floorY - 5;
-    const box = new THREE.Mesh(new THREE.BoxGeometry(wx1 - wx0, h - yBot, wz1 - wz0), mat || M.facade);
-    box.position.set((wx0 + wx1) / 2, (h + yBot) / 2, (wz0 + wz1) / 2);
-    box.castShadow = box.receiveShadow = true;
-    group.add(box);
-    const midBand = new THREE.Mesh(new THREE.BoxGeometry(wx1 - wx0 + 0.3, 0.3, wz1 - wz0 + 0.3), M.trimLight);
-    midBand.position.set((wx0 + wx1) / 2, floorY + 5.2, (wz0 + wz1) / 2);
-    group.add(midBand);
-    const cornice = new THREE.Mesh(new THREE.BoxGeometry(wx1 - wx0 + 0.55, 0.5, wz1 - wz0 + 0.55), M.trimLight);
-    cornice.position.set((wx0 + wx1) / 2, h - 0.1, (wz0 + wz1) / 2);
-    group.add(cornice);
-    if (roofKind === 'gableX') gableRoofX(group, M.roof, wx0 - 0.25, wx1 + 0.25, wz0 - 0.25, wz1 + 0.25, h, rh);
-    else if (roofKind === 'gableZ') gableRoofZ(group, M.roof, wx0 - 0.25, wx1 + 0.25, wz0 - 0.25, wz1 + 0.25, h, rh);
-    else if (roofKind === 'slateX') gableRoofX(group, M.slate, wx0 - 0.25, wx1 + 0.25, wz0 - 0.25, wz1 + 0.25, h, rh);
-    else if (roofKind === 'slateZ') gableRoofZ(group, M.slate, wx0 - 0.25, wx1 + 0.25, wz0 - 0.25, wz1 + 0.25, h, rh);
-    else if (roofKind === 'hipZ') hipRoofZ(group, M.roof, wx0 - 0.25, wx1 + 0.25, wz0 - 0.25, wz1 + 0.25, h, rh);
-    else if (roofKind === 'hipX') hipRoofX(group, M.roof, wx0 - 0.25, wx1 + 0.25, wz0 - 0.25, wz1 + 0.25, h, rh);
-    addBoxCollider(wx0, wz0, wx1, wz1, baseY + h + 0.4);
-    return h;
+  // Helper for textured 6-sided box wings
+  const mkTexturedBox = (wx0, wy0, wz0, wx1, wy1, wz1, mats) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(wx1 - wx0, wy1 - wy0, wz1 - wz0), mats);
+    mesh.position.set((wx0 + wx1) / 2, (wy0 + wy1) / 2, (wz0 + wz1) / 2);
+    mesh.castShadow = mesh.receiveShadow = true;
+    group.add(mesh);
+    return mesh;
   };
 
-  // Ostfluegel (Ilm-Seite, durchgehend)
-  const eastTop = mkWing(x1 - wE, zN, x1, zS, 13.2, 'hipZ', 5.6);
-  // Nordfluegel (Rotdach, stoesst an Ostfluegel)
-  const northTop = mkWing(x0, zN, x1 - wE, zN + wN, 12.6, 'gableX', 7.5);
-  // Westfluegel (Schieferdach, zwischen Nord- und Suedfluegel)
-  const westTop = mkWing(x0, zN + wN, x0 + wW, zS - wS, 12.6, 'slateZ', 5.4);
-  // Suedfluegel (Eingangsseite) mit Torluecke
+  // =========================================================================
+  // 1. OSTFLÜGEL (East Wing, Photos 3 & 4):
+  //    2 projecting 5-bay red-hipped corner pavilions + center 7-bay Ionic loggia with zinc roof
+  // =========================================================================
+  const eastTop = 13.4;
+  const pavZ = Math.min(20, (zS - zN) * 0.29);
+  const eInnerX = x1 - wE;
+
+  // NE Corner Pavilion
+  mkTexturedBox(eInnerX, yBot, zN, x1 + 0.6, eastTop, zN + pavZ,
+    [M.bay3Arched(5), M.bay3Arched(5), M.facade, M.facade, M.bay3Arched(3), M.bay3Arched(3)]);
+  hipRoofZ(group, M.roof, eInnerX - 0.3, x1 + 0.9, zN - 0.3, zN + pavZ + 0.3, eastTop, 4.8);
+  addDormer(group, M, x1 + 0.15, eastTop + 0.4, zN + pavZ * 0.33, M.roof, 'x');
+  addDormer(group, M, x1 + 0.15, eastTop + 0.4, zN + pavZ * 0.67, M.roof, 'x');
+  addChimney(group, M, (eInnerX + x1) / 2, eastTop + 3.2, zN + pavZ * 0.5);
+  addBoxCollider(eInnerX, zN, x1 + 0.6, zN + pavZ, baseY + eastTop + 0.4);
+
+  // SE Corner Pavilion
+  mkTexturedBox(eInnerX, yBot, zS - pavZ, x1 + 0.6, eastTop, zS,
+    [M.bay3Arched(5), M.bay3Arched(5), M.facade, M.facade, M.bay3Arched(3), M.bay3Arched(3)]);
+  hipRoofZ(group, M.roof, eInnerX - 0.3, x1 + 0.9, zS - pavZ - 0.3, zS + 0.3, eastTop, 4.8);
+  addDormer(group, M, x1 + 0.15, eastTop + 0.4, zS - pavZ * 0.67, M.roof, 'x');
+  addDormer(group, M, x1 + 0.15, eastTop + 0.4, zS - pavZ * 0.33, M.roof, 'x');
+  addChimney(group, M, (eInnerX + x1) / 2, eastTop + 3.2, zS - pavZ * 0.5);
+  addBoxCollider(eInnerX, zS - pavZ, x1 + 0.6, zS, baseY + eastTop + 0.4);
+
+  // Center 7-Bay Recessed Ionic Loggia (zN + pavZ .. zS - pavZ)
+  const logZ0 = zN + pavZ, logZ1 = zS - pavZ, logLen = logZ1 - logZ0;
+  // Ground floor (yBot .. 4.4 m)
+  mkTexturedBox(eInnerX, yBot, logZ0, x1, 4.4, logZ1,
+    [M.eastGround, M.bay3Arched(7), M.stone, M.facade, M.facade, M.facade]);
+  // Loggia Balcony Deck & Balustrade at y = 4.4 m
+  const eBalc = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.32, logLen), M.stone);
+  eBalc.position.set(x1 - 1.25, 4.5, (logZ0 + logZ1) / 2);
+  group.add(eBalc);
+  const eRail = new THREE.Mesh(new THREE.PlaneGeometry(logLen, 0.9), M.lightBalustrade(8));
+  eRail.rotation.y = Math.PI / 2;
+  eRail.position.set(x1 + 0.22, 5.05, (logZ0 + logZ1) / 2);
+  group.add(eRail);
+
+  // Recessed upper body behind columns (eInnerX .. x1 - 2.6, y = 4.4 .. 12.1)
+  mkTexturedBox(eInnerX, 4.4, logZ0, x1 - 2.6, 12.1, logZ1,
+    [M.eastLoggiaBack, M.bay3Arched(7), M.facade, M.facade, M.facade, M.facade]);
+  // 6 Cream Ionic Columns in the loggia (y = 4.65 .. 11.35)
+  for (let i = 0; i < 6; i++) {
+    const zc = logZ0 + logLen * ((i + 0.85) / 6.7);
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 6.7, 10), M.frame);
+    col.position.set(x1 - 0.55, 8.0, zc);
+    col.castShadow = true;
+    group.add(col);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.32, 0.85), M.trimLight);
+    cap.position.set(x1 - 0.55, 11.4, zc);
+    group.add(cap);
+  }
+  // Upper entablature spanning columns & attic
+  const eEntab = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.9, logLen), M.trimLight);
+  eEntab.position.set(x1 - 1.25, 11.8, (logZ0 + logZ1) / 2);
+  group.add(eEntab);
+  // Attic floor + roof balustrade + pale zinc hipped roof
+  mkTexturedBox(eInnerX, 12.1, logZ0, x1 - 1.0, eastTop, logZ1,
+    [M.bay3Arched(7), M.facade, M.facade, M.facade, M.facade, M.facade]);
+  const eTopRail = new THREE.Mesh(new THREE.PlaneGeometry(logLen, 0.95), M.lightBalustrade(8));
+  eTopRail.rotation.y = Math.PI / 2;
+  eTopRail.position.set(x1 - 0.08, 12.7, (logZ0 + logZ1) / 2);
+  group.add(eTopRail);
+  hipRoofZ(group, M.zinc, eInnerX - 0.2, x1 - 0.8, logZ0 - 0.2, logZ1 + 0.2, eastTop, 2.5);
+  addBoxCollider(eInnerX, logZ0, x1, logZ1, baseY + eastTop + 0.4);
+
+  // =========================================================================
+  // 2. SÜDFLÜGEL (South Wing, Photos 1, 2, 4):
+  //    Flanking 3-bay & 6-bay wings + central projecting 5-bay Risalit with Doric portico & Coat-of-Arms attic
+  // =========================================================================
   const southTop = 13.2;
-  mkWing(x0 + 8.5, zS - wS, cx - gateW / 2, zS, southTop, 'hipX', 4.2);
-  mkWing(cx + gateW / 2, zS - wS, x1 - wE, zS, southTop, 'hipX', 4.2);
+  const risHalf = Math.min(11.5, Math.max(8.5, (eInnerX - (x0 + 8.5)) * 0.22));
+  const rx0 = cx - risHalf, rx1 = cx + risHalf;
 
-  // Tor: Sturz + Tonnengewoelbe (exakt passend, ohne Ueberlappung)
-  const lintel = new THREE.Mesh(new THREE.BoxGeometry(gateW, southTop - 4.4, wS), M.annex);
-  lintel.position.set(cx, (southTop + 4.4) / 2, zS - wS / 2);
-  lintel.castShadow = lintel.receiveShadow = true;
-  group.add(lintel);
-  const vault = new THREE.Mesh(new THREE.CylinderGeometry(gateW / 2, gateW / 2, wS - 0.3, 14, 1, false, 0, Math.PI), M.stone);
+  // West Flank of South Wing (between Schlossturm & Risalit)
+  if (rx0 > x0 + 8.8) {
+    const flW = rx0 - (x0 + 8.5);
+    const bays = Math.max(2, Math.round(flW / 4.2));
+    mkTexturedBox(x0 + 8.5, yBot, zS - wS, rx0, southTop, zS,
+      [M.facade, M.facade, M.facade, M.facade, M.bay3Rect(bays), M.bay3Arched(bays)]);
+    hipRoofX(group, M.roof, x0 + 8.3, rx0 + 0.3, zS - wS - 0.25, zS + 0.25, southTop, 4.4);
+    addDormer(group, M, (x0 + 8.5 + rx0) / 2, southTop + 0.35, zS - 1.4, M.roof, 'z');
+    addBoxCollider(x0 + 8.5, zS - wS, rx0, zS, baseY + southTop + 0.4);
+  }
+  // East Flank of South Wing (between Risalit & SE Pavilion)
+  if (eInnerX > rx1 + 1) {
+    const flW = eInnerX - rx1;
+    const bays = Math.max(2, Math.round(flW / 4.2));
+    mkTexturedBox(rx1, yBot, zS - wS, eInnerX, southTop, zS,
+      [M.facade, M.facade, M.facade, M.facade, M.bay3Rect(bays), M.bay3Arched(bays)]);
+    hipRoofX(group, M.roof, rx1 - 0.3, eInnerX + 0.3, zS - wS - 0.25, zS + 0.25, southTop, 4.4);
+    for (let i = 0; i < 2; i++) {
+      addDormer(group, M, rx1 + flW * (0.3 + i * 0.4), southTop + 0.35, zS - 1.4, M.roof, 'z');
+    }
+    addBoxCollider(rx1, zS - wS, eInnerX, zS, baseY + southTop + 0.4);
+  }
+
+  // Central 5-bay Risalit (projects +0.55 m South!)
+  const rzS = zS + 0.55;
+  // Ground piers left & right of carriage gateway (Durchfahrt)
+  mkTexturedBox(rx0, yBot, zS - wS, cx - gateW / 2, 4.7, rzS,
+    [M.stone, M.stone, M.facade, M.facade, M.bay3Rect(2), M.bay3Arched(2)]);
+  mkTexturedBox(cx + gateW / 2, yBot, zS - wS, rx1, 4.7, rzS,
+    [M.stone, M.stone, M.facade, M.facade, M.bay3Rect(2), M.bay3Arched(2)]);
+  // Upper 2 floors across full Risalit width with South Risalit 5-bay pixel-art facade
+  mkTexturedBox(rx0, 4.7, zS - wS, rx1, southTop, rzS,
+    [M.facade, M.facade, M.facade, M.facade, M.southRisalit, M.bay3Arched(5)]);
+  // Barrel-vaulted carriage passage ceiling
+  const vault = new THREE.Mesh(new THREE.CylinderGeometry(gateW / 2, gateW / 2, wS + 0.4, 14, 1, false, 0, Math.PI), M.stone);
   vault.rotation.z = Math.PI / 2;
-  vault.position.set(cx, floorY + 2.2, zS - wS / 2);
+  vault.position.set(cx, floorY + 2.35, zS - wS / 2 + 0.2);
   group.add(vault);
+  // Doric 4-column Portico & Balcony
+  buildPortico(group, M, cx, rzS, floorY, baseY, gateW);
+  // Attic Coat-of-Arms Parapet (13.2 .. 15.6 m) + Red-Tile Roof + 2 Chimneys behind
+  const attic = new THREE.Mesh(new THREE.BoxGeometry(rx1 - rx0, 2.3, 0.55),
+    [M.facade, M.facade, M.trimLight, M.facade, M.coatOfArms, M.facade]);
+  attic.position.set(cx, southTop + 1.15, rzS - 0.25);
+  attic.castShadow = true;
+  group.add(attic);
+  gableRoofX(group, M.roof, rx0 - 0.2, rx1 + 0.2, zS - wS - 0.25, rzS - 0.4, southTop, 4.4);
+  addChimney(group, M, rx0 + 2.5, southTop + 2.4, zS - wS * 0.5);
+  addChimney(group, M, rx1 - 2.5, southTop + 2.4, zS - wS * 0.5);
+  addBoxCollider(rx0, zS - wS, cx - gateW / 2, rzS, baseY + southTop + 0.4);
+  addBoxCollider(cx + gateW / 2, zS - wS, rx1, rzS, baseY + southTop + 0.4);
 
-  // Fenster Suedfassade (2 Obergeschosse, Oberlicht ueber dem Tor)
-  for (let row = 1; row < 3; row++) {
-    const wy = floorY + 2 + row * 3.2;
-    if (wy > southTop - 1.4) break;
-    for (const [xa, xb] of [[x0 + 8.5 + 3, cx - gateW / 2 - 2], [cx + gateW / 2 + 2, x1 - wE - 3]]) {
-      if (xb - xa < 4) continue;
-      const n = Math.max(1, Math.floor((xb - xa) / 5));
-      for (let i = 0; i < n; i++) {
-        const x = xa + (xb - xa) * ((i + 0.5) / n);
-        schlossWindow(group, M, x, wy, zS + 0.12, 0, false);
-      }
-    }
+  // =========================================================================
+  // 3. WESTFLÜGEL (West Wing, Photos 4, 5, 6, 7):
+  //    NW 3-story red-hipped pavilion + 2-story middle wing w/ Löwenportal & dark balustrade + SW 3-story pavilion
+  // =========================================================================
+  const nwZ = Math.min(20, (zS - zN) * 0.28);
+  const swZ = Math.min(17, (zS - zN) * 0.22);
+  const nwEnd = zN + nwZ;
+  const swStart = zS - swZ;
+  const westMidH = 9.3;
+  const westPavH = 13.0;
+
+  // NW Corner Pavilion (3 stories, red hipped roof + 4 dormers + small NW arched porch, Photos 6 & 7)
+  mkTexturedBox(x0, yBot, zN, x0 + wW, westPavH, nwEnd,
+    [M.bay3Arched(4), M.bay3Rect(4), M.facade, M.facade, M.bay3Rect(3), M.bay3Rect(3)]);
+  hipRoofZ(group, M.roof, x0 - 0.3, x0 + wW + 0.3, zN - 0.3, nwEnd + 0.3, westPavH, 4.6);
+  for (let i = 0; i < 4; i++) {
+    addDormer(group, M, x0 + 0.9, westPavH + 0.35, zN + 3 + (nwZ - 6) * (i / 3), M.roof, 'x-');
   }
-  schlossWindow(group, M, cx, floorY + 6.6, zS + 0.12, 0, true, M.accent);
+  addChimney(group, M, x0 + wW * 0.5, westPavH + 3.0, zN + nwZ * 0.5);
+  // Small 1-story sandstone arched carriage porch at NW corner (visible in Photo 7)
+  const nwPorch = new THREE.Mesh(new THREE.BoxGeometry(5.2, 5.2, 3.2), M.stone);
+  nwPorch.position.set(x0 + 3.0, 2.6, zN - 1.6);
+  nwPorch.castShadow = true;
+  group.add(nwPorch);
+  const nwArch = new THREE.Mesh(new THREE.BoxGeometry(2.4, 3.6, 3.3), M.dark);
+  nwArch.position.set(x0 + 3.0, 1.8, zN - 1.6);
+  group.add(nwArch);
+  const nwPorchRail = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 0.85), M.lightBalustrade(2));
+  nwPorchRail.position.set(x0 + 3.0, 5.62, zN - 3.15);
+  group.add(nwPorchRail);
+  addBoxCollider(x0, zN, x0 + wW, nwEnd, baseY + westPavH + 0.4);
 
-  // Fenster Nordfluegel (Hofseite)
-  for (let row = 0; row < 3; row++) {
-    const wy = floorY + 2 + row * 3.2;
-    if (wy > northTop - 1.4) break;
-    const n = Math.max(3, Math.floor((x1 - wE - x0 - 10) / 5.2));
-    for (let i = 0; i < n; i++) {
-      const x = x0 + 5 + (x1 - wE - x0 - 10) * (i / (n - 1));
-      schlossWindow(group, M, x, wy, zN + wN + 0.1, 0, row === 0);
-    }
+  // Middle 2-Story Wing („Löwenportal“, Photos 5 & 6)
+  const midLen = swStart - nwEnd;
+  const midBays = Math.max(4, Math.round(midLen / 4.2));
+  mkTexturedBox(x0, yBot, nwEnd, x0 + wW, westMidH, swStart,
+    [M.bay2West(midBays), M.bay2West(midBays), M.facade, M.facade, M.facade, M.facade]);
+  // Dark roof balustrade along West parapet (Photo 5 & 6)
+  const midRail = new THREE.Mesh(new THREE.PlaneGeometry(midLen, 1.05), M.westBalustrade(midBays * 2));
+  midRail.rotation.y = Math.PI / 2;
+  midRail.position.set(x0 + 0.1, westMidH + 0.52, (nwEnd + swStart) / 2);
+  group.add(midRail);
+  hipRoofZ(group, M.slate, x0 + 0.2, x0 + wW - 0.2, nwEnd, swStart, westMidH, 2.3);
+  addBoxCollider(x0, nwEnd, x0 + wW, swStart, baseY + westMidH + 0.4);
+
+  // Löwenportal (centered on West middle wing, Photo 5)
+  const lpZ = (nwEnd + swStart) / 2;
+  // Dark-green double doors & carved sandstone portal arch
+  const lpFrame = new THREE.Mesh(new THREE.BoxGeometry(0.45, 4.4, 3.6), M.stone);
+  lpFrame.position.set(x0 - 0.15, floorY + 2.2, lpZ);
+  group.add(lpFrame);
+  const lpDoor = new THREE.Mesh(new THREE.BoxGeometry(0.52, 3.6, 2.5), M.greenDoor);
+  lpDoor.position.set(x0 - 0.18, floorY + 1.8, lpZ);
+  group.add(lpDoor);
+  // Projecting stone balcony above Löwenportal (y = 4.6 m)
+  const lpBalc = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.35, 9.2), M.stone);
+  lpBalc.position.set(x0 - 1.25, floorY + 4.6, lpZ);
+  lpBalc.castShadow = true;
+  group.add(lpBalc);
+  const lpRail = new THREE.Mesh(new THREE.PlaneGeometry(9.2, 0.95), M.lightBalustrade(4));
+  lpRail.rotation.y = Math.PI / 2;
+  lpRail.position.set(x0 - 2.45, floorY + 5.2, lpZ);
+  group.add(lpRail);
+  // Broad stone stairs descending West onto Burgplatz lawn + 2 Lions on pedestals!
+  const lpLanding = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.8, 7.6), M.stone);
+  lpLanding.position.set(x0 - 1.1, floorY - 0.9, lpZ);
+  group.add(lpLanding);
+  const lpStairBot = Math.min(terrainHeight(x0 - 6.8, lpZ), floorAbs - 0.35);
+  addStepRamp(group, M.stone, baseY, x0 - 6.8, x0 - 2.2, lpZ - 3.6, lpZ + 3.6, lpStairBot, floorAbs, 'x');
+  group.add(makeLionStatue(M, x0 - 2.3, floorY - 0.15, lpZ - 4.15, -1));
+  group.add(makeLionStatue(M, x0 - 2.3, floorY - 0.15, lpZ + 4.15, -1));
+
+  // SW Corner Pavilion (3 stories + dark balustrade + slate roof, Photo 5 right)
+  mkTexturedBox(x0, yBot, swStart, x0 + wW, westPavH, zS - wS,
+    [M.bay3Arched(3), M.bay3Arched(3), M.facade, M.facade, M.facade, M.facade]);
+  const swRail = new THREE.Mesh(new THREE.PlaneGeometry(zS - wS - swStart, 1.05), M.westBalustrade(6));
+  swRail.rotation.y = Math.PI / 2;
+  swRail.position.set(x0 + 0.1, westPavH + 0.52, (swStart + zS - wS) / 2);
+  group.add(swRail);
+  hipRoofZ(group, M.slate, x0 + 0.2, x0 + wW - 0.2, swStart, zS - wS, westPavH, 2.2);
+  addBoxCollider(x0, swStart, x0 + wW, zS - wS, baseY + westPavH + 0.4);
+
+  // =========================================================================
+  // 4. NORDFLÜGEL (North Wing, Photo 4):
+  //    3-story cream limestone wing + red-terracotta gable roof + dormers + courtyard museum portal
+  // =========================================================================
+  const northTop = 12.8;
+  const nLen = eInnerX - (x0 + wW);
+  const nBays = Math.max(4, Math.round(nLen / 4.2));
+  mkTexturedBox(x0 + wW, yBot, zN, eInnerX, northTop, zN + wN,
+    [M.facade, M.facade, M.facade, M.facade, M.bay3Arched(nBays), M.bay3Rect(nBays)]);
+  gableRoofX(group, M.roof, x0 + wW - 0.2, eInnerX + 0.2, zN - 0.25, zN + wN + 0.25, northTop, 6.2);
+  for (let i = 0; i < 4; i++) {
+    addDormer(group, M, x0 + wW + 4 + (nLen - 8) * (i / 3), northTop + 0.4, zN + wN - 1.3, M.roof, 'z');
+    addDormer(group, M, x0 + wW + 4 + (nLen - 8) * (i / 3), northTop + 0.4, zN + 1.3, M.roof, 'z-');
   }
-  // Fenster Ostfluegel (Hofseite + Ilmseite)
-  for (let row = 0; row < 3; row++) {
-    const wy = floorY + 2.1 + row * 3.3;
-    if (wy > eastTop - 1.5) break;
-    const arch = row === 0;
-    const n = Math.max(3, Math.floor((zS - zN - 8) / 4.6));
-    for (let i = 0; i < n; i++) {
-      const z = zN + 4 + (zS - zN - 8) * (i / (n - 1));
-      schlossWindow(group, M, x1 - wE - 0.1, wy, z, Math.PI / 2, arch);
-      schlossWindow(group, M, x1 + 0.1, wy, z, Math.PI / 2, arch);
-    }
-  }
-  // Fenster Westfluegel (Hofseite, Obergeschosse)
-  for (let row = 1; row < 3; row++) {
-    const wy = floorY + 2 + row * 3.2;
-    if (wy > westTop - 1.4) break;
-    const za = zN + wN + 3, zb = zS - wS - 3;
-    const n = Math.max(1, Math.floor((zb - za) / 5));
-    for (let i = 0; i < n; i++) {
-      const z = za + (zb - za) * ((i + 0.5) / n);
-      schlossWindow(group, M, x0 + wW + 0.1, wy, z, Math.PI, false);
-    }
-  }
+  addBoxCollider(x0 + wW, zN, eInnerX, zN + wN, baseY + northTop + 0.4);
 
-  // Arkaden: Suedfassade (Eingang), Hofseiten von Ost- und Westfluegel
-  buildArcade(group, M, zS + 0.55, x0 + 8.5 + 2, cx - gateW / 2 - 1.5, -1, 'x');
-  buildArcade(group, M, zS + 0.55, cx + gateW / 2 + 1.5, x1 - wE - 2, -1, 'x');
-  buildArcade(group, M, x1 - wE - 0.55, zN + wN + 2, zS - wS - 2, 1);
-  buildArcade(group, M, x0 + wW + 0.55, zN + wN + 2, zS - wS - 2, -1);
-
-  // Portikus mit Balkon ueber dem Suedeingang
-  buildPortico(group, M, cx, zS, floorY, baseY, gateW);
-
-  // Innenhof (Pflaster, ebenerdig, begehbar) + Tordurchfahrt
-  const court = new THREE.Mesh(new THREE.BoxGeometry(x1 - wE - (x0 + 0.2), 0.5, zS - wS - (zN + wN)), M.cobble);
-  court.position.set((x0 + 0.2 + x1 - wE) / 2, floorY - 0.25, (zN + wN + zS - wS) / 2);
+  // =========================================================================
+  // 5. INNENHOF (Courtyard Cobbles) + SÜD-DURCHFAHRT + TREPPE + SCHLOSSTURM
+  // =========================================================================
+  const court = new THREE.Mesh(new THREE.BoxGeometry(eInnerX - (x0 + wW), 0.5, zS - wS - (zN + wN)), M.cobble);
+  court.position.set((x0 + wW + eInnerX) / 2, floorY - 0.25, (zN + wN + zS - wS) / 2);
   court.receiveShadow = true;
   group.add(court);
-  addBoxCollider(x0 + 0.2, zN + wN, x1 - wE, zS - wS, floorAbs);
-  const pass = new THREE.Mesh(new THREE.BoxGeometry(gateW, 0.5, wS), M.cobble);
-  pass.position.set(cx, floorY - 0.25, zS - wS / 2);
+  addBoxCollider(x0 + wW, zN + wN, eInnerX, zS - wS, floorAbs);
+
+  const pass = new THREE.Mesh(new THREE.BoxGeometry(gateW, 0.5, wS + 0.6), M.cobble);
+  pass.position.set(cx, floorY - 0.25, zS - wS / 2 + 0.25);
   group.add(pass);
-  addBoxCollider(cx - gateW / 2, zS - wS, cx + gateW / 2, zS, floorAbs);
+  addBoxCollider(cx - gateW / 2, zS - wS, cx + gateW / 2, rzS, floorAbs);
 
-  // kurze Eingangstreppe (ebenerdiger Anschluss ans Gelaende)
-  const stairBottom = Math.min(terrainHeight(cx, zS + 7), floorAbs - 0.31);
-  addStepRamp(group, M.cobble, baseY, zS + 7, zS, cx - gateW / 2 - 0.6, cx + gateW / 2 + 0.6, stairBottom, floorAbs, 'z');
+  const stairBottom = Math.min(terrainHeight(cx, rzS + 6.5), floorAbs - 0.31);
+  addStepRamp(group, M.cobble, baseY, rzS + 6.5, rzS, cx - gateW / 2 - 0.6, cx + gateW / 2 + 0.6, stairBottom, floorAbs, 'z');
 
-  // Schlossturm: Suedwestecke, links des (von Sueden gesehenen) Tores
-  buildSchlossturm(group, M, x0 + 4.42, zS - 4.42, floorY - 5, baseY);
+  buildSchlossturm(group, M, x0 + 4.42, zS - 4.42, yBot, baseY);
+}
 
-  // Gelbe Eckquader des Torhauses (Anbau), wie am Foto
-  for (const qx of [cx - gateW / 2 - 0.55, cx + gateW / 2 + 0.55]) {
-    const quoin = new THREE.Mesh(new THREE.BoxGeometry(0.55, southTop - floorY, 0.35), M.accent);
-    quoin.position.set(qx, (southTop + floorY) / 2, zS + 0.05);
-    group.add(quoin);
+// ===========================================================================
+// BASTILLE (Torhaus + Hofdamenhaus) — oriented cleanly to real OSM footprint
+// ===========================================================================
+function footprintOrientation(ring) {
+  let bestLen = -1, angle = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], q = ring[(i + 1) % ring.length];
+    const dx = q.x - a.x, dz = -(q.y - a.y);
+    const len = Math.hypot(dx, dz);
+    if (len > bestLen) {
+      bestLen = len;
+      angle = -Math.atan2(dz, dx);
+    }
+  }
+  const bb = boundsOf(ring);
+  const cx = bb.cx, cz = -bb.cy;
+  const ca = Math.cos(angle), sa = Math.sin(angle);
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const p of ring) {
+    const vx = p.x - cx, vz = -p.y - cz;
+    const lx = vx * ca - vz * sa;
+    const lz = vx * sa + vz * ca;
+    if (lx < minX) minX = lx;
+    if (lx > maxX) maxX = lx;
+    if (lz < minZ) minZ = lz;
+    if (lz > maxZ) maxZ = lz;
+  }
+  return { cx, cz, angle, minX, maxX, minZ, maxZ, dx: maxX - minX, dy: maxZ - minZ };
+}
+
+function buildBastille(group, b, spec, fh) {
+  const M = schlossMaterials();
+  const shape = shapeFromBuilding(b);
+  const plinthDepth = Math.max(1.5, fh.avgY - fh.minY + 1.5);
+  const plinthGeo = new THREE.ExtrudeGeometry(shape, { depth: plinthDepth, bevelEnabled: false });
+  plinthGeo.rotateX(-Math.PI / 2);
+  const plinth = new THREE.Mesh(plinthGeo, M.stone);
+  plinth.position.y = -plinthDepth + 0.05;
+  group.add(plinth);
+
+  const orient = footprintOrientation(b.outer);
+  const local = new THREE.Group();
+  local.position.set((orient.minX + orient.maxX) / 2, 0, (orient.minZ + orient.maxZ) / 2);
+  const wrap = new THREE.Group();
+  wrap.position.set(orient.cx, 0, orient.cz);
+  wrap.rotation.y = orient.angle;
+  wrap.add(local);
+  group.add(wrap);
+
+  const len = Math.max(12, orient.dx);
+  const wid = Math.max(8, orient.dy);
+  const h = b.height || 11.8;
+
+  // Main 3-story blue-grey Torhaus with bright yellow Eckquader & red sash windows
+  const body = new THREE.Mesh(new THREE.BoxGeometry(len, h, wid), M.bastilleWall);
+  body.position.y = h / 2;
+  body.castShadow = body.receiveShadow = true;
+  local.add(body);
+
+  // Dark blue-grey Thuringian slate gable roof
+  const rh = 4.6;
+  gableRoofX(local, M.slate, -len / 2 - 0.25, len / 2 + 0.25, -wid / 2 - 0.25, wid / 2 + 0.25, h, rh);
+  addDormer(local, M, -len * 0.22, h + 0.4, wid / 2 - 1.1, M.slate, 'z');
+  addDormer(local, M, len * 0.22, h + 0.4, wid / 2 - 1.1, M.slate, 'z');
+  addChimney(local, M, -len * 0.15, h + 3.2, 0, 2.0);
+  addChimney(local, M, len * 0.25, h + 3.2, 0, 2.0);
+
+  // Pale cream-sandstone Stepped/Scrolled Renaissance Gables (Ziergiebel) on both ends (Photos 1 & 2)
+  for (const sx of [-1, 1]) {
+    const gz = new THREE.Mesh(new THREE.BoxGeometry(0.32, rh * 0.92, wid * 0.56), M.bastilleGable);
+    gz.position.set(sx * (len / 2 - 0.1), h + rh * 0.42, 0);
+    local.add(gz);
+    // Stepped tier crowning ornament
+    const tier1 = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.9, wid * 0.34), M.trimLight);
+    tier1.position.set(sx * (len / 2 - 0.08), h + rh * 0.9, 0);
+    local.add(tier1);
+    const tier2 = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.85, wid * 0.16), M.trimLight);
+    tier2.position.set(sx * (len / 2 - 0.08), h + rh * 1.1, 0);
+    local.add(tier2);
   }
 
-  // Dachhaeuschen: 4 Schiefer (Nord), 5 rot (West), 4 rot (Ost), 3 rot (Sued)
-  for (let i = 0; i < 4; i++) {
-    addDormer(group, M, x0 + 8 + (x1 - wE - x0 - 16) * (i / 3), northTop + 0.4, zN + wN - 1.4, M.roof, 'z');
+  // Iconic Left-Side Sandstone Arched Gateway Portal + Buttress + Saxon Coat of Arms (Photos 1 & 2)
+  for (const px of [-len / 2 - 0.15, len / 2 + 0.15]) {
+    // Only prominent on South-facing / West-facing Burgplatz side (-len/2)
+    if (px < 0) {
+      const portalBlock = new THREE.Mesh(new THREE.BoxGeometry(0.65, 5.4, wid * 0.42), M.stone);
+      portalBlock.position.set(px, 2.7, wid * 0.16);
+      portalBlock.castShadow = true;
+      local.add(portalBlock);
+      const archVoid = new THREE.Mesh(new THREE.BoxGeometry(0.75, 3.6, wid * 0.25), M.dark);
+      archVoid.position.set(px, 1.8, wid * 0.16);
+      local.add(archVoid);
+      const armsPlaque = new THREE.Mesh(new THREE.BoxGeometry(0.72, 1.2, wid * 0.28), M.trimLight);
+      armsPlaque.position.set(px, 4.45, wid * 0.16);
+      local.add(armsPlaque);
+      // Sloped sandstone buttress on the outer left corner (clearly visible in Photo 1 & 2)
+      const butt = new THREE.Mesh(new THREE.BoxGeometry(1.1, 3.4, 0.9), M.stone);
+      butt.position.set(px - 0.15, 1.7, wid * 0.44);
+      local.add(butt);
+    }
   }
-  for (let i = 0; i < 2; i++) {
-    addDormer(group, M, x0 + wW - 1.4, westTop + 0.4, zN + wN + 5 + (zS - wS - zN - wN - 10) * (i / 1), M.slate, 'x');
-  }
-  for (let i = 0; i < 3; i++) {
-    addDormer(group, M, x0 + wW - 1.4, westTop + 0.4, zN + wN + 5 + (zS - wS - zN - wN - 10) * ((i + 2) / 4), M.slate, 'x');
-  }
-  for (let i = 0; i < 4; i++) {
-    addDormer(group, M, x1 - wE + 1.0, eastTop + 0.4, zN + 6 + (zS - zN - 12) * (i / 3), M.roof, 'x-');
-  }
-  for (let i = 0; i < 3; i++) {
-    addDormer(group, M, x0 + 12 + (cx - gateW / 2 - x0 - 24) * (i / 2), southTop + 0.4, zS - 1.4, M.roof, 'z');
-  }
+}
 
+function buildHofdamenhaus(group, b, spec, fh) {
+  const M = schlossMaterials();
+  const shape = shapeFromBuilding(b);
+  const plinthDepth = Math.max(1.5, fh.avgY - fh.minY + 1.5);
+  const plinthGeo = new THREE.ExtrudeGeometry(shape, { depth: plinthDepth, bevelEnabled: false });
+  plinthGeo.rotateX(-Math.PI / 2);
+  const plinth = new THREE.Mesh(plinthGeo, M.stone);
+  plinth.position.y = -plinthDepth + 0.05;
+  group.add(plinth);
+
+  const orient = footprintOrientation(b.outer);
+  const wrap = new THREE.Group();
+  wrap.position.set(orient.cx, 0, orient.cz);
+  wrap.rotation.y = orient.angle;
+  group.add(wrap);
+
+  const len = Math.max(9, orient.dx);
+  const wid = Math.max(7, orient.dy);
+  const h = b.height || 9.6;
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(len, h, wid), M.hofdamenhaus);
+  body.position.set((orient.minX + orient.maxX) / 2, h / 2, (orient.minZ + orient.maxZ) / 2);
+  body.castShadow = body.receiveShadow = true;
+  wrap.add(body);
+
+  const cxL = (orient.minX + orient.maxX) / 2, czL = (orient.minZ + orient.maxZ) / 2;
+  // Steep hipped dark-slate roof + tall pointed slate roof pinnacle (Photos 1 & 2)
+  const rh = 4.6;
+  hipRoofX(wrap, M.slate, cxL - len / 2 - 0.3, cxL + len / 2 + 0.3, czL - wid / 2 - 0.3, czL + wid / 2 + 0.3, h, rh);
+  addDormer(wrap, M, cxL, h + 0.6, czL + wid / 2 - 0.8, M.slate, 'z');
+  const spire = new THREE.Mesh(new THREE.ConeGeometry(0.45, 2.8, 6), M.slate);
+  spire.position.set(cxL - len * 0.12, h + rh + 1.2, czL);
+  wrap.add(spire);
+
+  // Projecting 1-story oriel bay (Erker) on South face (Photo 2)
+  const oriel = new THREE.Mesh(new THREE.BoxGeometry(3.2, 3.6, 1.5), M.hofdamenhaus);
+  oriel.position.set(cxL - len * 0.15, 3.2, czL + wid / 2 + 0.7);
+  oriel.castShadow = true;
+  wrap.add(oriel);
+  const orielCap = new THREE.Mesh(new THREE.ConeGeometry(2.1, 1.2, 4), M.slate);
+  orielCap.rotation.y = Math.PI / 4;
+  orielCap.position.set(cxL - len * 0.15, 5.6, czL + wid / 2 + 0.7);
+  wrap.add(orielCap);
+}
+
+// ===========================================================================
+// GLOCKENTURM BUCHENWALD (50.7 m) & HAUPTSTAATSARCHIV (Photo 8)
+// ===========================================================================
+function buildGlockenturmBuchenwald(group, b, spec, fh) {
+  const shape = shapeFromBuilding(b);
+  const bb = boundsOf(b.outer);
+  const plinthDepth = Math.max(1.5, fh.avgY - fh.minY + 1.5);
+  const travTex = pxCanvasTex(64, 64, (ctx) => {
+    ctx.fillStyle = '#d6ceb9'; ctx.fillRect(0, 0, 64, 64);
+    for (let y = 0; y < 64; y += 8) {
+      const off = (y / 8) % 2 ? 8 : 0;
+      for (let x = -16; x < 64; x += 16) {
+        const v = (x * 3 + y * 5) % 5;
+        ctx.fillStyle = v === 0 ? '#c3baa3' : (v === 2 ? '#e3dcc9' : '#d6ceb9');
+        ctx.fillRect(x + off + 1, y + 1, 14, 6);
+      }
+    }
+  }, 2, 6);
+  const travMat = new THREE.MeshLambertMaterial({ map: travTex });
+  const darkSlot = new THREE.MeshLambertMaterial({ color: 0x26282a });
+
+  const plinthGeo = new THREE.ExtrudeGeometry(shape, { depth: plinthDepth, bevelEnabled: false });
+  plinthGeo.rotateX(-Math.PI / 2);
+  const plinth = new THREE.Mesh(plinthGeo, travMat);
+  plinth.position.y = -plinthDepth + 0.05;
+  group.add(plinth);
+
+  const w = Math.max(6.2, Math.min(bb.dx, bb.dy));
+  const h = b.height || 50.7;
+  // Stepped pedestal
+  const base = new THREE.Mesh(new THREE.BoxGeometry(w * 1.35, 3.8, w * 1.35), travMat);
+  base.position.set(bb.cx, 1.9, -bb.cy);
+  base.castShadow = base.receiveShadow = true;
+  group.add(base);
+  // Main vertical shaft
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), travMat);
+  shaft.position.set(bb.cx, h / 2, -bb.cy);
+  shaft.castShadow = shaft.receiveShadow = true;
+  group.add(shaft);
+  // Upper open belfry gallery slots
+  for (const [ox, oz, rot] of [[0, w / 2 + 0.05, 0], [0, -w / 2 - 0.05, 0], [w / 2 + 0.05, 0, Math.PI / 2], [-w / 2 - 0.05, 0, Math.PI / 2]]) {
+    for (const dx of [-w * 0.22, 0, w * 0.22]) {
+      const slot = new THREE.Mesh(new THREE.BoxGeometry(0.95, 5.2, 0.2), darkSlot);
+      slot.position.set(bb.cx + (rot ? ox : dx), h - 5.5, -bb.cy + (rot ? dx : oz));
+      slot.rotation.y = rot;
+      group.add(slot);
+    }
+  }
+}
+
+function buildHauptstaatsarchiv(group, b, spec, fh) {
+  const M = schlossMaterials();
+  const shape = shapeFromBuilding(b);
+  const plinthDepth = Math.max(1.8, fh.avgY - fh.minY + 1.8);
+  const plinthGeo = new THREE.ExtrudeGeometry(shape, { depth: plinthDepth, bevelEnabled: false });
+  plinthGeo.rotateX(-Math.PI / 2);
+  const plinth = new THREE.Mesh(plinthGeo, M.stone);
+  plinth.position.y = -plinthDepth + 0.05;
+  group.add(plinth);
+
+  const orient = footprintOrientation(b.outer);
+  const wrap = new THREE.Group();
+  wrap.position.set(orient.cx, 0, orient.cz);
+  wrap.rotation.y = orient.angle;
+  group.add(wrap);
+
+  const len = Math.max(30, orient.dx);
+  const wid = Math.max(12, orient.dy);
+  const cxL = (orient.minX + orient.maxX) / 2, czL = (orient.minZ + orient.maxZ) / 2;
+  const h = b.height || 14.0;
+
+  // Center cream wing + two projecting red-terracotta arcade Risalite (Photo 8)
+  const mid = new THREE.Mesh(new THREE.BoxGeometry(len, h, wid), M.bay3Rect(10));
+  mid.position.set(cxL, h / 2, czL);
+  mid.castShadow = mid.receiveShadow = true;
+  wrap.add(mid);
+  hipRoofX(wrap, M.slate, cxL - len / 2 - 0.3, cxL + len / 2 + 0.3, czL - wid / 2 - 0.3, czL + wid / 2 + 0.3, h, 3.6);
+
+  const risTex = pxCanvasTex(64, 96, (ctx) => {
+    ctx.fillStyle = '#d4b87c'; ctx.fillRect(0, 0, 64, 52); // ochre upper floors
+    ctx.fillStyle = '#a8675f'; ctx.fillRect(0, 52, 64, 44); // red-porphyry arcade plinth
+    for (let x = 2; x < 62; x += 20) {
+      ctx.fillStyle = '#e4c98e'; ctx.fillRect(x, 6, 3, 44);
+      ctx.fillStyle = '#8b4e47'; ctx.fillRect(x, 54, 4, 42);
+      drawPixelWindow(ctx, x + 5, 12, 12, 22, { panesY: 3, frame: '#f0dfba' });
+      drawPixelWindow(ctx, x + 5, 60, 12, 26, { panesY: 3, arch: true, glass: '#1a242c', frame: '#85463e' });
+    }
+  }, 1, 1);
+  const risMat = new THREE.MeshLambertMaterial({ map: risTex });
+  const risW = len * 0.24;
+  for (const sx of [-1, 1]) {
+    const ris = new THREE.Mesh(new THREE.BoxGeometry(risW, h + 0.6, wid + 1.8), risMat);
+    ris.position.set(cxL + sx * (len / 2 - risW * 0.55), (h + 0.6) / 2, czL);
+    ris.castShadow = ris.receiveShadow = true;
+    wrap.add(ris);
+  }
 }
 
 // Sternbruecke: einbogiger Fussweg ueber die Ilm (Ansicht Park, Foto 3).
@@ -1967,6 +2653,14 @@ function addLandmarkBuilding(b, spec) {
     buildHerderkirche(group, b, spec, wallMat, fh);
   } else if (spec.style === 'stadtschloss' || spec.feature === 'stadtschloss') {
     buildStadtschloss(group, b, spec, wallMat, fh);
+  } else if (spec.style === 'bastille' || spec.feature === 'bastille') {
+    buildBastille(group, b, spec, fh);
+  } else if (spec.style === 'hofdamenhaus' || spec.feature === 'hofdamenhaus') {
+    buildHofdamenhaus(group, b, spec, fh);
+  } else if (spec.style === 'memorialTower' || spec.feature === 'memorialTower') {
+    buildGlockenturmBuchenwald(group, b, spec, fh);
+  } else if (spec.style === 'hauptstaatsarchiv' || spec.feature === 'hauptstaatsarchiv') {
+    buildHauptstaatsarchiv(group, b, spec, fh);
   } else {
     // Generic landmark extrusion
     const shape = shapeFromBuilding(b);
@@ -2037,6 +2731,7 @@ function flushTiles() {
 }
 
 function clearWorld() {
+  schlossMats = null;
   for (const o of worldObjects) {
     scene.remove(o);
     if (genericMats && genericMats.includes(o.material)) o.geometry.dispose();
@@ -2230,7 +2925,6 @@ function buildTrees(osmTrees) {
     }
   };
 
-  // 1. Park an der Ilm (Stadtschloss -> Oberweimar)
   for (let i = 0; i < 680; i++) {
     const N = -1750 + rng() * 1900;
     const z = -N;
@@ -2244,7 +2938,6 @@ function buildTrees(osmTrees) {
     pushTree(x, z, type, h * 0.8, h);
   }
 
-  // 2. Ilm riverbanks north toward Tiefurt & south toward Taubach
   for (let N = 180; N <= 2500; N += 24) {
     const cx = ilmAxisE(N);
     for (const side of [-1, 1]) {
@@ -2257,17 +2950,11 @@ function buildTrees(osmTrees) {
     }
   }
 
-  // 3. Weimarhallenpark & Asbach-Grünzug
   fillZone(50.9822, 50.9868, 11.3175, 11.3252, 190, 0.0);
-
-  // 4. Historischer Friedhof & Poseckscher Garten
   fillZone(50.9698, 50.9748, 11.3235, 11.3288, 140, 0.08);
-
-  // 5. Jakobskirchhof & Herdergarten
   fillZone(50.9828, 50.9846, 11.3270, 11.3302, 35, 0.0);
   fillZone(50.9808, 50.9820, 11.3266, 11.3286, 22, 0.0);
 
-  // 6. Belvederer Allee (double avenue) & Schlosspark Belvedere
   for (let i = 0; i <= 55; i++) {
     const t = i / 55;
     const lat = 50.9720 + t * (50.9522 - 50.9720);
@@ -2278,20 +2965,10 @@ function buildTrees(osmTrees) {
     }
   }
   fillZone(50.9455, 50.9522, 11.3418, 11.3562, 260, 0.14);
-
-  // 7. Schlosspark Tiefurt
   fillZone(50.9918, 50.9982, 11.3570, 11.3700, 210, 0.04);
-
-  // 8. Webicht
   fillZone(50.9825, 50.9945, 11.3400, 11.3665, 620, 0.22, 15, (x, z) => x > ilmAxisE(-z) + 30);
-
-  // 9. Ettersberg & Buchenwald
   fillZone(51.0030, 51.0320, 11.2350, 11.3350, 780, 0.30, 16);
-
-  // 10. Belvederer Forst / Südwald
   fillZone(50.9350, 50.9465, 11.3260, 11.3620, 320, 0.25, 16);
-
-  // 11. Urban courtyard / garden / street trees across Weimar
   fillZone(50.9580, 50.9980, 11.2880, 11.3550, 520, 0.04, 18);
 
   const quadGeo = makeCrossedQuadGeometry();
@@ -2369,7 +3046,6 @@ function detectCurrentStreet(x, z) {
   const py = -z;
   const cx = Math.floor(x / SCELL), cy = Math.floor(py / SCELL);
 
-  // 1. Exact OSM highway centerlines if present (online Overpass)
   let bestHw = null, bestHwD2 = 34 * 34;
   for (let i = cx - 1; i <= cx + 1; i++) {
     for (let j = cy - 1; j <= cy + 1; j++) {
@@ -2381,12 +3057,10 @@ function detectCurrentStreet(x, z) {
   }
   if (bestHw) return bestHw;
 
-  // 2. Nearest open Weimar square / park if directly inside it
   for (const wz of WEIMAR_ZONES) {
     if (Math.hypot(x - wz.x, z - wz.z) <= wz.r) return wz.name;
   }
 
-  // 3. Weighted nearest addr:street from surrounding buildings (works offline)
   const scores = new Map();
   for (let i = cx - 1; i <= cx + 1; i++) {
     for (let j = cy - 1; j <= cy + 1; j++) {
@@ -2406,7 +3080,6 @@ function detectCurrentStreet(x, z) {
     if (topName) return topName;
   }
 
-  // 4. Geographic / landscape fallback
   const N = -z;
   if (N >= -1750 && N <= 250 && Math.abs(x - ilmAxisE(N)) < 165) return 'Park an der Ilm';
   if (N > 350 && N < 1550 && x > 650 && x < 2200) return 'Webicht';
@@ -2431,7 +3104,7 @@ function updateStreetBar(x, z) {
 }
 
 // ---------------------------------------------------------------------------
-// Spatial grid helpers (buildings/grid/CELL already declared above)
+// Spatial grid helpers
 // ---------------------------------------------------------------------------
 function cellKey(cx, cz) { return cx + ',' + cz; }
 function addToGrid(obj, minX, maxX, minZ, maxZ) {
@@ -2455,7 +3128,6 @@ function inRing(x, y, r) {
   return inside;
 }
 
-// höchstes Gebäude, dessen Umriss die Position enthält (Norden = -z)
 function buildingAt(x, z) {
   let hit = null;
   for (const o of grid.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) || [])
@@ -2472,7 +3144,6 @@ function blocked(x, z, feet = player.y, radius = 0.35) {
   });
 }
 
-// nach Laden/Teleport auf die nächste freie Stelle setzen
 function unstick() {
   for (let r = 0; r < 150; r += 2) for (let a = 0; a < 6.28; a += 0.3) {
     const x = player.x + Math.cos(a) * r, z = player.z + Math.sin(a) * r;
@@ -2573,7 +3244,6 @@ async function build(data) {
       } else {
         addGenericBuilding(b);
       }
-      // register AABB for collision (custom builders with noAabb register their own)
       if (!(spec && spec.noAabb)) {
         const bb = boundsOf(outer);
         const obj = { userData: { bb: { minX: bb.minX, maxX: bb.maxX, minZ: -bb.maxY, maxZ: -bb.minY }, height, outer, holes, top: footprintHeights(b).avgY + height } };
@@ -2658,37 +3328,30 @@ const greyMat = new THREE.MeshLambertMaterial({ color: 0x9a9a9a });
 
 function makePlainHumanoid(opts) {
   const g = new THREE.Group();
-  const eye = opts.eye;
 
   if (opts.wheelchair) {
-    // Seat / torso
     const torso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.55, 0.32), whiteMat);
     torso.position.set(0, 0.72, 0);
     g.add(torso);
-    // Head
     const head = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.30, 0.28), whiteMat);
     head.position.set(0, 1.12, 0);
     g.add(head);
-    // Arms
     for (const sx of [-1, 1]) {
       const arm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.40, 0.12), whiteMat);
       arm.position.set(sx * 0.30, 0.78, 0);
       g.add(arm);
     }
-    // Legs (bent / short)
     for (const sx of [-1, 1]) {
       const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.28, 0.18), whiteMat);
       leg.position.set(sx * 0.12, 0.38, 0.08);
       g.add(leg);
     }
-    // Wheelchair frame
     const seat = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.06, 0.42), greyMat);
     seat.position.set(0, 0.48, 0);
     g.add(seat);
     const back = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.45, 0.06), greyMat);
     back.position.set(0, 0.72, -0.20);
     g.add(back);
-    // Big wheels
     for (const sx of [-1, 1]) {
       const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.06, 12), darkMat);
       wheel.rotation.z = Math.PI / 2;
@@ -2699,7 +3362,6 @@ function makePlainHumanoid(opts) {
       hub.position.set(sx * 0.32, 0.32, 0.02);
       g.add(hub);
     }
-    // Small front casters
     for (const sx of [-1, 1]) {
       const caster = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.04, 8), darkMat);
       caster.rotation.z = Math.PI / 2;
@@ -2707,20 +3369,17 @@ function makePlainHumanoid(opts) {
       g.add(caster);
     }
   } else {
-    // Standing body
     const torso = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.55, 0.24), whiteMat);
     torso.position.set(0, 1.15, 0);
     g.add(torso);
     const head = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.30, 0.28), whiteMat);
     head.position.set(0, 1.58, 0);
     g.add(head);
-    // Arms
     for (const sx of [-1, 1]) {
       const arm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.55, 0.11), whiteMat);
       arm.position.set(sx * 0.28, 1.12, 0);
       g.add(arm);
     }
-    // Legs
     for (const sx of [-1, 1]) {
       const leg = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.70, 0.13), whiteMat);
       leg.position.set(sx * 0.11, 0.40, 0);
@@ -2750,11 +3409,9 @@ function applyCharacter(def) {
   playerRoot = makePlainHumanoid(def);
   scene.add(playerRoot);
 
-  // Vision overlay
   const v = $('vision20');
   if (def.vision < 0.5) {
     v.style.display = 'block';
-    // scale vignette intensity roughly to 20%
     v.style.opacity = String(1.0);
   } else {
     v.style.display = 'none';
@@ -2775,20 +3432,19 @@ function drawCharPreview(canvas, def) {
   ctx.lineWidth = 1;
   const cx = W / 2;
   if (def.wheelchair) {
-    // simple stick preview
-    ctx.fillRect(cx - 14, 28, 28, 22); // torso
-    ctx.fillRect(cx - 10, 14, 20, 16); // head
-    ctx.beginPath(); ctx.arc(cx - 18, 58, 12, 0, Math.PI * 2); ctx.fill(); // wheel L
-    ctx.beginPath(); ctx.arc(cx + 18, 58, 12, 0, Math.PI * 2); ctx.fill(); // wheel R
+    ctx.fillRect(cx - 14, 28, 28, 22);
+    ctx.fillRect(cx - 10, 14, 20, 16);
+    ctx.beginPath(); ctx.arc(cx - 18, 58, 12, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 18, 58, 12, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#888';
-    ctx.fillRect(cx - 16, 48, 32, 6); // seat
+    ctx.fillRect(cx - 16, 48, 32, 6);
   } else {
-    ctx.fillRect(cx - 12, 30, 24, 28); // torso
-    ctx.fillRect(cx - 10, 14, 20, 18); // head
-    ctx.fillRect(cx - 22, 32, 8, 26); // arm L
-    ctx.fillRect(cx + 14, 32, 8, 26); // arm R
-    ctx.fillRect(cx - 10, 56, 8, 30); // leg L
-    ctx.fillRect(cx + 2, 56, 8, 30); // leg R
+    ctx.fillRect(cx - 12, 30, 24, 28);
+    ctx.fillRect(cx - 10, 14, 20, 18);
+    ctx.fillRect(cx - 22, 32, 8, 26);
+    ctx.fillRect(cx + 14, 32, 8, 26);
+    ctx.fillRect(cx - 10, 56, 8, 30);
+    ctx.fillRect(cx + 2, 56, 8, 30);
     if (def.cane) {
       ctx.strokeStyle = '#333';
       ctx.lineWidth = 2;
@@ -2820,7 +3476,6 @@ function initCharUI() {
     grid.appendChild(card);
   });
   $('charOpen').onclick = () => { $('charModal').style.display = 'block'; };
-  // default select standing but keep modal open at start
   applyCharacter(CHAR_DEFS[0]);
   $('charModal').style.display = 'block';
 }
@@ -2829,7 +3484,7 @@ function initCharUI() {
 // Player state & controls
 // ---------------------------------------------------------------------------
 const player = {
-  x: 0, y: 0, z: 8, // start slightly south of Markt facing north
+  x: 0, y: 0, z: 8,
   yaw: 0, pitch: 0
 };
 
@@ -2855,17 +3510,15 @@ function syncCamera() {
   }
   if (playerRoot) {
     playerRoot.position.set(player.x, player.y, player.z);
-    playerRoot.rotation.y = player.yaw + Math.PI;   // Modell schaut sonst nach +Z
+    playerRoot.rotation.y = player.yaw + Math.PI;
     playerRoot.visible = thirdPerson;
   }
-  // sun follows player
   sun.position.set(player.x + sunDir[0], player.y + sunDir[1], player.z + sunDir[2]);
   sun.target.position.set(player.x, player.y, player.z);
   sun.target.updateMatrixWorld();
   sky.position.set(player.x, player.y, player.z);
 }
 
-// Pointer lock + input
 const canvas = renderer.domElement;
 canvas.addEventListener('click', () => {
   if ($('charModal').style.display === 'block' || $('ft').style.display === 'block') return;
@@ -2920,7 +3573,6 @@ $('viewBtn').onclick = () => {
     `Charakter: ${currentChar.title} · Sicht: ${Math.round(currentChar.vision * 100)} % · ${thirdPerson ? '3. Person' : '1. Person'}`;
 };
 
-// Fast travel (PLZ groups, landmark aiming)
 const FLAT_DEST = FAST_TRAVEL.flatMap(g => g.places);
 
 function toggleFastTravel(force) {
@@ -3004,10 +3656,10 @@ const compass = $('compass');
 const cctx = compass.getContext('2d');
 
 let lastMap = 0;
-const COMPASS_ARC = 150;   // sichtbarer Winkel in Grad
+const COMPASS_ARC = 150;
 function drawCompass() {
   const W = 600, pxPerDeg = (W - 40) / COMPASS_ARC;
-  const heading = ((-player.yaw * 180 / Math.PI) % 360 + 360) % 360;   // 0 = Norden, 90 = Osten
+  const heading = ((-player.yaw * 180 / Math.PI) % 360 + 360) % 360;
   const rel = bearing => ((bearing - heading + 540) % 360) - 180;
   cctx.clearRect(0, 0, W, 36);
   cctx.textAlign = 'center';
@@ -3020,7 +3672,6 @@ function drawCompass() {
     if (label) { cctx.font = 'bold 18px system-ui'; cctx.fillText(label, x, 18); }
     else cctx.fillRect(x, 8, 1, d % 45 === 0 ? 10 : 5);
   }
-  // Ortsmarker an ihrer Richtung; Name des anvisierten Ortes darunter
   let target = null;
   for (const p of FLAT_DEST) {
     const dx = (p.lon - LON) * MX - player.x, dz = -(p.lat - LAT) * MZ - player.z;
@@ -3043,13 +3694,11 @@ function drawHUD() {
   if (now - lastMap < 100) return;
   lastMap = now;
 
-  // minimap: Norden oben, 200 m Umkreis
   const R = 200, S = 120 / R, px = player.x, py = -player.z;
   const X = x => 120 + (x - px) * S, Y = y => 120 - (y - py) * S;
   mctx.fillStyle = '#8d9283';
   mctx.fillRect(0, 0, 240, 240);
 
-  // Ilm valley meadow, river channel, and 4 weirs on minimap
   mctx.save();
   mctx.beginPath();
   for (let y = py - R - 20; y <= py + R + 20; y += 10) {
@@ -3073,7 +3722,6 @@ function drawHUD() {
     }
   }
 
-  // Nearby street centerlines on minimap when highway data is loaded
   if (highwayGrid.size) {
     mctx.strokeStyle = 'rgba(255,255,255,0.28)';
     mctx.lineWidth = 1.5;
