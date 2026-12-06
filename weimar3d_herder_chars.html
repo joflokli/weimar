@@ -3948,6 +3948,7 @@ function buildRoads(roadWays) {
     scene.add(mesh);
     roadMeshes.push(mesh);
   }
+  console.info('buildRoads:', roadWays.length, 'Wege ->', roadMeshes.length, 'Strassen-Meshes,', roadDrawList.length, 'Minimap-Segmente');
 }
 
 function makeTreeTexture(variant) {
@@ -4348,7 +4349,8 @@ async function build(data) {
   const list = [];
   for (const e of data.elements || []) {
     if (e.type === 'way' && e.tags && e.tags.highway && e.geometry) {
-      const pts = e.geometry.map(project);
+      const pts = e.geometry.filter(g => g && g.lat != null && g.lon != null).map(project);
+      if (!pts.length) continue;
       roadWays.push({ tags: e.tags, pts });
       if (e.tags.name) {
         for (let i = 0; i < pts.length - 1; i++) {
@@ -4455,7 +4457,7 @@ async function build(data) {
   buildTrees(osmTrees);
   unstick();
   updateStreetBar(player.x, player.z);
-  status(`${count} Gebäude geladen · ${landmarkCount} Landmarken · Bäume aktiv. Charakter wählen oder WASD starten`);
+  status(`${count} Gebäude geladen · ${landmarkCount} Landmarken · ${roadWays.length} Wege (${roadMeshes.length} Strassen-Meshes) · Bäume aktiv. Charakter wählen oder WASD starten`);
   $('charModal').style.display = 'block';
   } finally { building = false; }
 }
