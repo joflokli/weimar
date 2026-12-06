@@ -4771,11 +4771,16 @@ function buildDNT(group, b, spec, fh) {
   // =========================================================================
   const westH = 15.2;
   const wEndX = westSplitX + 0.5;
-  const northBarEndX = wEndX - 9.0; // cut cleanly at red line (Image 3) -> clears Rewe parking lot!
-  const barW = 13.0;
+  const northBarEndX = wEndX - 9.0;
+  const barW = 12.5;
+  const westBlockD = 4.6; // flat-roofed cream-white West front block (22 Heinrich-Heine-Str., Image 2)
+  const redWestX0 = x0 + westBlockD;
+  const eastCloseW = 9.5; // red-roofed East closing bar enclosing the inner flat roof (Image 1)
+
   const westRearMat = new THREE.MeshLambertMaterial({ map: dntWestRearTex });
   const northRearMat = new THREE.MeshLambertMaterial({ map: dntSide4Tex(8) });
   const flatWellMat = new THREE.MeshLambertMaterial({ color: 0x4b5158 });
+  const flatWestRoofMat = new THREE.MeshLambertMaterial({ color: 0xbfc3c5 });
 
   // Stage Tower (Bühnenturm) at SE corner of West block
   const stX0 = wEndX - 20.5, stX1 = wEndX + 0.5;
@@ -4785,43 +4790,58 @@ function buildDNT(group, b, spec, fh) {
   mkBox(x0, yBot, z0, northBarEndX, floorY, z1, M.stone);
   mkBox(northBarEndX, yBot, stZ0, wEndX, floorY, z1, M.stone);
 
-  // Recessed dark-grey flat roof ONLY in the center of the West roof (Image 4) — cream walls on all sides!
+  // Compact dark-grey flat roof well STRICTLY enclosed on all 4 sides by red-hipped roofs!
   mkBox(
-    x0 + barW - 0.5, floorY, z0 + barW - 0.5,
-    northBarEndX - 0.4, floorY + westH - 1.2, z1 - barW + 0.5,
-    [delMat, stageSideMat, flatWellMat, M.stone, stageSideMat, delMat]
+    redWestX0 + barW - 0.5, floorY, z0 + barW - 0.5,
+    northBarEndX - eastCloseW + 0.5, floorY + westH - 1.2, z1 - barW + 0.5,
+    [stageSideMat, stageSideMat, flatWellMat, M.stone, stageSideMat, stageSideMat]
   );
 
-  // 1. West Main Bar along 22 Heinrich-Heine-Straße (Photo 6)
-  mkBox(x0, floorY, z0, x0 + barW, floorY + westH, z1,
+  // 1a. Red-roofed West Bar set back behind the flat-roofed white West front (Image 2 & Google Maps)
+  mkBox(redWestX0, floorY, z0, redWestX0 + barW, floorY + westH, z1,
     [stageSideMat, westRearMat, M.roof, M.stone, hummelMat, northRearMat]);
-  hipRoofZ(wrap, M.roof, x0 - 0.25, x0 + barW + 0.25, z0 - 0.25, z1 + 0.25, floorY + westH, 4.0);
+  hipRoofZ(wrap, M.roof, redWestX0 - 0.25, redWestX0 + barW + 0.25, z0 - 0.25, z1 + 0.25, floorY + westH, 4.0);
 
+  // 1b. Flat-roofed cream-white stepped West Front Block along 22 Heinrich-Heine-Straße (Image 2 red line!)
   const wMidZ = (z0 + z1) / 2;
+  const wfZ0 = z0 + 3.5, wfZ1 = z1 - 3.5;
+  mkBox(x0, floorY, wfZ0, redWestX0 + 0.4, floorY + westH + 0.4, wfZ1,
+    [stageSideMat, westRearMat, flatWestRoofMat, M.stone, stageSideMat, stageSideMat]);
+  // Central projecting West entrance Risalit (+1.8 m outward, matching the step in Image 2!)
+  mkBox(x0 - 1.8, floorY, wMidZ - 11.5, x0 + 0.3, floorY + westH + 0.4, wMidZ + 11.5,
+    [stageSideMat, westRearMat, flatWestRoofMat, M.stone, stageSideMat, stageSideMat]);
+  // Parapet coping edge along the flat West block roof
+  mkBox(x0 - 1.85, floorY + westH + 0.4, wMidZ - 11.55, x0 - 1.55, floorY + westH + 0.85, wMidZ + 11.55, dntStoneMat);
+
   const wCanopy = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.28, 10.0), M.frameDark);
-  wCanopy.position.set(x0 - 1.25, floorY + 3.8, wMidZ);
+  wCanopy.position.set(x0 - 3.0, floorY + 3.8, wMidZ);
   wCanopy.castShadow = true;
   wrap.add(wCanopy);
   const wSteps = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.55, 9.2), M.stone);
-  wSteps.position.set(x0 - 1.2, floorY + 0.25, wMidZ);
+  wSteps.position.set(x0 - 2.9, floorY + 0.25, wMidZ);
   wrap.add(wSteps);
 
-  // 2. North Bar trimmed to northBarEndX (leaves Rewe parking lot & delivery yard open!)
-  mkBox(x0 + barW, floorY, z0, northBarEndX, floorY + westH, z0 + barW,
+  // 2. North Bar (trimmed to northBarEndX)
+  mkBox(redWestX0 + barW, floorY, z0, northBarEndX, floorY + westH, z0 + barW,
     [delMat, stageSideMat, M.roof, M.stone, stageSideMat, northRearMat]);
-  hipRoofX(wrap, M.roof, x0 + barW - 0.25, northBarEndX + 0.25, z0 - 0.25, z0 + barW + 0.25, floorY + westH, 3.8);
+  hipRoofX(wrap, M.roof, redWestX0 + barW - 0.25, northBarEndX + 0.25, z0 - 0.25, z0 + barW + 0.25, floorY + westH, 3.8);
 
-  // 3. South Bar along 6 Hummelstraße / Dingelstedtstraße
-  mkBox(x0 + barW, floorY, z1 - barW, wEndX, floorY + westH, z1,
+  // 3. East Closing Bar connecting North Bar -> Stage Tower (closes the red roof loop around the dark well, Image 1!)
+  mkBox(northBarEndX - eastCloseW, floorY, z0 + barW, northBarEndX, floorY + westH, stZ0 + 0.5,
+    [delMat, stageSideMat, M.roof, M.stone, stageSideMat, delMat]);
+  hipRoofZ(wrap, M.roof, northBarEndX - eastCloseW - 0.25, northBarEndX + 0.25, z0 + barW - 0.25, stZ0 + 0.75, floorY + westH, 3.6);
+
+  // 4. South Bar along 6 Hummelstraße / Dingelstedtstraße
+  mkBox(redWestX0 + barW, floorY, z1 - barW, wEndX, floorY + westH, z1,
     [stageSideMat, stageSideMat, M.roof, M.stone, hummelMat, stageSideMat]);
-  hipRoofX(wrap, M.roof, x0 + barW - 0.25, wEndX + 0.25, z1 - barW - 0.25, z1 + 0.25, floorY + westH, 3.8);
+  hipRoofX(wrap, M.roof, redWestX0 + barW - 0.25, wEndX + 0.25, z1 - barW - 0.25, z1 + 0.25, floorY + westH, 3.8);
 
-  // 4. Stage Tower (Bühnenturm)
+  // 5. Stage Tower (Bühnenturm)
   mkBox(stX0, floorY, stZ0, stX1, floorY + stH, stZ1,
     [stageSideMat, stageSideMat, M.roof, M.stone, hummelMat, delMat]);
   hipRoofX(wrap, M.roof, stX0 - 0.3, stX1 + 0.3, stZ0 - 0.3, stZ1 + 0.3, floorY + stH, 5.4);
 
-  rBox(x0, z0, northBarEndX, z1, floorAbs + westH);
+  rBox(x0 - 1.8, z0, northBarEndX, z1, floorAbs + westH);
   rBox(stX0, stZ0, stX1, z1, floorAbs + stH);
 
   // Row of slender Lombardy poplars along South Hummelstraße/Dingelstedtstraße (Photo 5 & Image 2!)
