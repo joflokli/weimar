@@ -373,34 +373,53 @@ const smoothstep = t => {
 // Fallback Ilm polyline (used before Overpass finishes or if an offline JSON lacks waterway=river)
 const ILM_PATH = [
   [ 5600, -5200],
-  [ 4370, -3500],
-  [ 3520, -3060],
-  [ 2610, -2620],
-  [ 1630, -2170],
-  [ 1350, -1890],
-  [ 1060, -1605],
-  [  703, -1367],
-  [  440,  -933],
-  [  455,  -377],
-  [  325,   -55],  // swings East around Stadtschloss SE lawn
-  [  273,    96],  // Sternbrücke
+  [ 2230, -3185],  // Taubach / Ehringsdorf South edge
+  [ 2125, -2833],
+  [ 1956, -2599],
+  [ 1915, -2364],
+  [ 1798, -2159],  // Ehringsdorf East
+  [ 1635, -2000],
+  [ 1413, -1807],  // Ehringsdorf -> Oberweimar
+  [ 1261, -1631],  // Oberweimar Klostermühle
+  [ 1022, -1513],
+  [  852, -1379],  // Schaukelbrücke / Oberweimar West bend
+  [  829, -1179],
+  [  671, -1027],
+  [  502,  -851],  // Römisches Haus
+  [  420,  -733],  // Park South West loop
+  [  572,  -604],  // Sharp East bend above "Ilm" label
+  [  478,  -487],  // West dip
+  [  525,  -358],  // Goethes Gartenhaus West bank
+  [  513,  -205],
+  [  420,   -65],  // Swings East around Stadtschloss SE lawn
+  [  274,    94],  // Sternbrücke
   [  220,   271],  // Kegelbrücke
   [  215,   402],  // Goethe- & Schiller-Archiv
-  [  209,   577],  // Friedensbrücke
-  [  358,   745],
-  [  688,   846],
-  [  951,   834],  // Ilmviadukt
-  [ 1420,   740],
-  [ 1840,   700],
-  [ 2160,  1480],
-  [ 2260,  1750],
-  [ 2520,  1710],
-  [ 2680,  1430],
-  [ 2860,  1890],
-  [ 2825,  2340],
-  [ 2755,  2760],  // Kromsdorf
-  [ 3210,  3040],
-  [ 3710,  2360],  // Denstedt
+  [  209,   577],  // Friedensbrücke / B7
+  [  321,   710],  // Sharp ENE bend above B7
+  [  572,   780],
+  [  864,   839],
+  [  951,   834],  // Ilmviadukt (Sechsbogenbrücke)
+  [ 1197,   827],
+  [ 1459,   710],  // Webicht SE dip
+  [ 1635,   616],  // Bottom of Webicht dip
+  [ 1775,   733],
+  [ 1822,   968],
+  [ 1798,  1226],  // West edge of Schlosspark Tiefurt
+  [ 1898,  1402],
+  [ 2102,  1461],  // NW Tiefurt curve
+  [ 2289,  1332],
+  [ 2359,  1185],  // South tip of Tiefurt loop
+  [ 2558,  1214],
+  [ 2663,  1343],  // East bend of Tiefurt
+  [ 2540,  1566],  // North past Salonbrücke
+  [ 2347,  1789],
+  [ 2184,  1965],
+  [ 2242,  2129],  // Kromsdorf-Süd
+  [ 2487,  2165],
+  [ 2744,  2094],
+  [ 3048,  2141],
+  [ 3387,  2258],  // Denstedt
   [ 5070,  2560]
 ];
 
@@ -549,6 +568,8 @@ async function ensureIlmFromOSM() {
   if (ilmLoadPromise) return ilmLoadPromise;
   const ILM_QUERY = `[out:json][timeout:30];(way["waterway"="river"](50.93,11.24,51.03,11.43);relation["waterway"="river"](50.93,11.24,51.03,11.43););out geom;`;
   ilmLoadPromise = (async () => {
+    // Pause briefly so we don't collide with the main building Overpass request (429 rate-limit)
+    await new Promise(r => setTimeout(r, 2500));
     for (const server of SERVERS) {
       try {
         const res = await fetch(server, {
@@ -563,6 +584,7 @@ async function ensureIlmFromOSM() {
         console.warn('Ilm fetch failed', server, e);
       }
     }
+    ilmLoadPromise = null; // allow retry on next load instead of caching failure
     return false;
   })();
   return ilmLoadPromise;
