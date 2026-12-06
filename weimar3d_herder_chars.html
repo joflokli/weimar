@@ -2146,9 +2146,11 @@ function syncCamera() {
   const eye = currentChar.eye;
   if (thirdPerson) {
     const dist = 4.2;
-    const camX = player.x + Math.sin(player.yaw) * dist;
-    const camZ = player.z + Math.cos(player.yaw) * dist;
-    const camY = player.y + eye + 1.1;
+    const h = dist * Math.cos(player.pitch);
+    const camX = player.x + Math.sin(player.yaw) * h;
+    const camZ = player.z + Math.cos(player.yaw) * h;
+    let camY = player.y + eye + 1.1 - Math.sin(player.pitch) * dist;
+    camY = Math.max(camY, groundY(camX, camZ) + 0.3);
     camera.position.set(camX, camY, camZ);
     camera.lookAt(player.x, player.y + eye * 0.85, player.z);
   } else {
@@ -2178,10 +2180,8 @@ document.addEventListener('pointerlockchange', () => {});
 document.addEventListener('mousemove', e => {
   if (document.pointerLockElement !== canvas) return;
   player.yaw -= e.movementX * 0.0022;
-  if (!thirdPerson) {
-    player.pitch -= e.movementY * 0.0020;
-    player.pitch = Math.max(-1.4, Math.min(1.4, player.pitch));
-  }
+  player.pitch -= e.movementY * 0.0020;
+  player.pitch = Math.max(-1.4, Math.min(1.4, player.pitch));
 });
 let conOpen = false;
 function toggleConsole() {
