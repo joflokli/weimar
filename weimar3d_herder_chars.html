@@ -466,7 +466,7 @@ const LANDMARKS = new Map([
   [22719769, {name:'Deutsches Nationaltheater', style:'theatre', height:19, roof:'flat', roofColor:'#353b42', wall:'#d9c7a6', trim:'#f0dfc0', feature:'theatreStageTower', columns:6}],
   [27244393, {name:'Historisches Rathaus', style:'townhall', height:14, roof:'hipped', roofColor:'#282f39', wall:'#d4c09a', trim:'#f0dfc0', feature:'rathausBalcony'}],
   [148460207, {name:'Stadtkirche St. Peter und Paul (Herderkirche)', style:'herderkirche', height:15, roof:'gable', roofColor:'#2f353e', wall:'#cfd2d1', trim:'#dcdedc', feature:'herderkirche'}],
-  [1535311, {name:'Weimarer Stadtschloss', style:'palace', height:18, roof:'flat', roofColor:'#9b4635', wall:'#d7c6a9', trim:'#f0dfc5', feature:'palaceTower'}],
+  [1535311, {name:'Weimarer Stadtschloss', style:'stadtschloss', height:17, roof:'gable', roofColor:'#b0715c', wall:'#f0ebe1', trim:'#cfc4b2', feature:'stadtschloss', noAabb:true}],
   [3145143, {name:'Goethes Wohnhaus', style:'baroqueHouse', height:12, roof:'mansard', roofColor:'#343943', wall:'#d5ad59', trim:'#f0d99a', feature:'dormers'}],
   [110312548, {name:'Schillers Wohnhaus', style:'baroqueHouse', height:11, roof:'mansard', roofColor:'#343b45', wall:'#d5b44f', trim:'#e9d79b', feature:'dormers'}],
   [198265034, {name:'Wittumspalais', style:'baroquePalace', height:13, roof:'mansard', roofColor:'#343b43', wall:'#d8bd7c', trim:'#f3dfae', feature:'dormers'}],
@@ -1039,6 +1039,494 @@ function buildHerderkirche(group, b, spec, wallMat, fh) {
   addAnnex(bb.minX + tw + 4.8, zSouth + 1.9, 8.6, 5.2, 7.6);
 }
 
+// ---------------------------------------------------------------------------
+// Weimarer Stadtschloss: U-förmige Dreiflügelanlage mit begehbarem Innenhof,
+// Schlossturm, Rundturm, Rampenauffahrt, Bastei mit begehbarem Tunnel sowie
+// Sternbrücke über die Ilm. Farben direkt aus den Referenzfotos gesampelt.
+// ---------------------------------------------------------------------------
+const SCHLOSS_PAL = {
+  facade: '#f0ebe1', facadeLo: '#e3d9ca', facadeHi: '#f8f4ea',
+  stone: '#a89c90', stoneLo: '#8f8478', stoneHi: '#bdb2a6', mortar: '#7a7066',
+  roof: '#b0715c', roofLo: '#9c5f4c', roofHi: '#c68a70',
+  copper: '#4a5224', copperLo: '#3a421c', copperHi: '#5c6630',
+  cobble: '#c2b8ac', cobbleLo: '#a2988c', cobbleHi: '#d8cec2',
+  glass: '#43536b', glassHi: '#9bb7e2', frame: '#f6f2e8',
+  darkTop: '#2d3034', gold: '#d9bd77', iron: '#3a3f45'
+};
+
+function pxCanvasTex(w, h, draw) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  draw(ctx, w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.magFilter = THREE.NearestFilter;
+  t.minFilter = THREE.NearestFilter;
+  t.generateMipmaps = false;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+let schlossMats = null;
+function schlossMaterials() {
+  if (schlossMats) return schlossMats;
+  const P = SCHLOSS_PAL;
+  const facadeTex = pxCanvasTex(48, 48, (ctx, w, h) => {
+    ctx.fillStyle = P.facade; ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 130; i++) {
+      ctx.fillStyle = i % 3 === 0 ? P.facadeLo : (i % 3 === 1 ? P.facadeHi : P.facade);
+      ctx.fillRect((i * 17) % w, (i * 29) % h, 2, 1);
+    }
+    ctx.fillStyle = 'rgba(122,112,102,0.18)';
+    for (let y = 0; y < h; y += 12) ctx.fillRect(0, y, w, 1);
+  });
+  const roofTex = pxCanvasTex(48, 48, (ctx, w, h) => {
+    ctx.fillStyle = P.roof; ctx.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 6) {
+      const off = (y / 6) % 2 ? 4 : 0;
+      for (let x = -8; x < w; x += 8) {
+        ctx.fillStyle = ((x + y) / 6) % 3 === 0 ? P.roofLo : (((x + y) / 8) % 3 === 1 ? P.roofHi : P.roof);
+        ctx.fillRect(x + off, y, 7, 5);
+      }
+      ctx.fillStyle = P.roofLo; ctx.fillRect(0, y + 5, w, 1);
+    }
+  });
+  const copperTex = pxCanvasTex(32, 32, (ctx, w, h) => {
+    ctx.fillStyle = P.copper; ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 90; i++) {
+      ctx.fillStyle = i % 3 === 0 ? P.copperLo : (i % 3 === 1 ? P.copperHi : P.copper);
+      ctx.fillRect((i * 13) % w, (i * 7) % h, 2, 2);
+    }
+    ctx.fillStyle = 'rgba(58,66,28,0.5)';
+    for (let x = 4; x < w; x += 9) ctx.fillRect(x, 0, 1, h);
+  });
+  const cobbleTex = pxCanvasTex(64, 64, (ctx, w, h) => {
+    ctx.fillStyle = P.cobble; ctx.fillRect(0, 0, w, h);
+    for (let gy = 0; gy < h; gy += 8) {
+      const off = (gy / 8) % 2 ? 4 : 0;
+      for (let gx = -8; gx < w; gx += 8) {
+        const v = (gx + gy + off) % 5;
+        ctx.fillStyle = v === 0 ? P.cobbleHi : (v === 1 ? P.cobbleLo : P.cobble);
+        ctx.fillRect(gx + off + 1, gy + 1, 6, 6);
+        ctx.fillStyle = 'rgba(122,112,102,0.35)';
+        ctx.fillRect(gx + off + 1, gy + 6, 6, 1);
+      }
+    }
+  });
+  const stoneTex = pxCanvasTex(48, 48, (ctx, w, h) => {
+    ctx.fillStyle = P.mortar; ctx.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 8) {
+      const off = (y / 8) % 2 ? 8 : 0;
+      for (let x = -16; x < w; x += 16) {
+        const v = (x + y + off) % 7;
+        ctx.fillStyle = v === 0 ? P.stoneLo : (v === 3 ? P.stoneHi : P.stone);
+        ctx.fillRect(x + off + 1, y + 1, 14, 6);
+      }
+    }
+  });
+  const glassTex = pxCanvasTex(16, 16, (ctx, w, h) => {
+    ctx.fillStyle = P.glass; ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 26; i++) {
+      ctx.fillStyle = i % 4 === 0 ? P.glassHi : P.glass;
+      const x = (i * 5) % w, y = (i * 11) % h;
+      ctx.fillRect(x, y, 2, 1);
+      if (i % 4 === 0) ctx.fillRect(x + 1, y + 1, 1, 1);
+    }
+  });
+  schlossMats = {
+    facade: new THREE.MeshLambertMaterial({ map: facadeTex }),
+    roof: new THREE.MeshLambertMaterial({ map: roofTex, side: THREE.DoubleSide }),
+    copper: new THREE.MeshLambertMaterial({ map: copperTex }),
+    cobble: new THREE.MeshLambertMaterial({ map: cobbleTex }),
+    stone: new THREE.MeshLambertMaterial({ map: stoneTex }),
+    glass: new THREE.MeshLambertMaterial({ map: glassTex }),
+    frame: new THREE.MeshLambertMaterial({ color: 0xf6f2e8 }),
+    darkTop: new THREE.MeshLambertMaterial({ color: 0x2d3034 }),
+    iron: new THREE.MeshLambertMaterial({ color: 0x3a3f45 }),
+    gold: new THREE.MeshLambertMaterial({ color: 0xd9bd77 })
+  };
+  return schlossMats;
+}
+
+function addBoxCollider(x0, z0, x1, z1, top, base = -Infinity) {
+  const obj = { userData: { outer: [{ x: x0, y: -z1 }, { x: x1, y: -z1 }, { x: x1, y: -z0 }, { x: x0, y: -z0 }], holes: [], top, base } };
+  addToGrid(obj, x0, x1, z0, z1);
+}
+
+function addPolyCollider(ptsXZ, top) {
+  const ring = ptsXZ.map(p => ({ x: p[0], y: -p[1] }));
+  const xs = ring.map(p => p.x), ys = ring.map(p => p.y);
+  const obj = { userData: { outer: ring, holes: [], top } };
+  addToGrid(obj, Math.min(...xs), Math.max(...xs), -Math.max(...ys), -Math.min(...ys));
+}
+
+function addStepRamp(group, mat, baseY, xFrom, xTo, z0, z1, yBottom, yTop) {
+  const rise = yTop - yBottom;
+  if (rise < 0.3) return;
+  const n = Math.ceil(rise / 0.3);
+  for (let i = 0; i < n; i++) {
+    const xa = xFrom + (xTo - xFrom) * (i / n);
+    const xb = xFrom + (xTo - xFrom) * ((i + 1) / n);
+    const topAbs = yBottom + rise * ((i + 1) / n);
+    const h = Math.max(0.4, topAbs - yBottom + 0.6);
+    const step = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(xb - xa), h, z1 - z0), mat);
+    step.position.set((xa + xb) / 2, topAbs - h / 2 - baseY, (z0 + z1) / 2);
+    step.castShadow = step.receiveShadow = true;
+    group.add(step);
+    addBoxCollider(Math.min(xa, xb), z0, Math.max(xa, xb), z1, topAbs);
+  }
+}
+
+function gableRoofX(group, mat, x0, x1, z0, z1, y, rh) {
+  const zm = (z0 + z1) / 2;
+  addQuad(group, [[x0, y, z0], [x1, y, z0], [x1, y + rh, zm], [x0, y + rh, zm]], mat);
+  addQuad(group, [[x0, y + rh, zm], [x1, y + rh, zm], [x1, y, z1], [x0, y, z1]], mat);
+  addTriangle(group, [[x0, y, z0], [x0, y, z1], [x0, y + rh, zm]], mat);
+  addTriangle(group, [[x1, y, z0], [x1, y + rh, zm], [x1, y, z1]], mat);
+}
+
+function gableRoofZ(group, mat, x0, x1, z0, z1, y, rh) {
+  const xm = (x0 + x1) / 2;
+  addQuad(group, [[x0, y, z0], [xm, y + rh, z0], [xm, y + rh, z1], [x0, y, z1]], mat);
+  addQuad(group, [[xm, y + rh, z0], [x1, y, z0], [x1, y, z1], [xm, y + rh, z1]], mat);
+  addTriangle(group, [[x0, y, z0], [x1, y, z0], [xm, y + rh, z0]], mat);
+  addTriangle(group, [[x0, y, z1], [xm, y + rh, z1], [x1, y, z1]], mat);
+}
+
+function schlossWindow(group, M, x, y, z, rotY, arch) {
+  const gh = arch ? 2.5 : 1.75;
+  const w = new THREE.Group();
+  w.position.set(x, y, z);
+  w.rotation.y = rotY;
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(1.2, gh, 0.14), M.frame);
+  w.add(frame);
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(0.95, gh - 0.3, 0.18), M.glass);
+  w.add(glass);
+  if (arch) {
+    for (let k = 0; k < 5; k++) {
+      const a = Math.PI * (0.12 + 0.76 * k / 4);
+      const brick = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.28, 0.2), M.frame);
+      brick.position.set(Math.cos(a) * 0.55, gh / 2 + Math.sin(a) * 0.45, 0);
+      w.add(brick);
+    }
+  }
+  const sill = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.14, 0.26), M.stone);
+  sill.position.y = -gh / 2 - 0.1;
+  w.add(sill);
+  group.add(w);
+}
+
+function buildStadtschloss(group, b, spec, wallMat, fh) {
+  const M = schlossMaterials();
+  const bb = boundsOf(b.outer);
+  const baseY = fh.avgY;
+  const floorAbs = Math.max(fh.maxY, fh.avgY + 0.5);
+  const floorY = floorAbs - baseY;
+  const x0 = bb.minX, x1 = bb.maxX, cx = bb.cx;
+  const zN = -bb.maxY, zS = -bb.minY, cz = -bb.cy;
+  const wN = Math.min(13, Math.max(9, (zS - zN) * 0.2));
+  const gateW = 10;
+
+  const mkWing = (wx0, wz0, wx1, wz1, h, ridgeX, rh) => {
+    const yBot = floorY - 4, yTop = h;
+    const box = new THREE.Mesh(new THREE.BoxGeometry(wx1 - wx0, yTop - yBot, wz1 - wz0), M.facade);
+    box.position.set((wx0 + wx1) / 2, (yTop + yBot) / 2, (wz0 + wz1) / 2);
+    box.castShadow = box.receiveShadow = true;
+    group.add(box);
+    if (ridgeX) gableRoofX(group, M.roof, wx0 - 0.4, wx1 + 0.4, wz0 - 0.4, wz1 + 0.4, yTop, rh);
+    else gableRoofZ(group, M.roof, wx0 - 0.4, wx1 + 0.4, wz0 - 0.4, wz1 + 0.4, yTop, rh);
+    addBoxCollider(wx0, wz0, wx1, wz1, baseY + h + 0.4);
+    return yTop;
+  };
+
+  // Ostflügel (Corps de logis an der Ilm)
+  const eastTop = mkWing(x1 - wN, zN, x1, zS, 17, false, 5.2);
+  // Nordflügel
+  const northTop = mkWing(x0, zN, x1 - wN, zN + wN, 15, true, 4.6);
+  // Südflügel
+  const southTop = mkWing(x0, zS - wN, x1 - wN, zS, 15, true, 4.6);
+
+  // Fenster Ostflügel (Hofseite + Ilmseite, 3 Geschosse, Erdgeschoss rundbogig)
+  for (let row = 0; row < 3; row++) {
+    const wy = floorY + 1.9 + row * 3.3;
+    if (wy > eastTop - 1.4) break;
+    const arch = row === 0;
+    const n = Math.max(3, Math.floor((zS - zN - 6) / 4.5));
+    for (let i = 0; i < n; i++) {
+      const z = zN + 4 + (zS - zN - 8) * (i / (n - 1));
+      schlossWindow(group, M, x1 - wN - 0.1, wy, z, Math.PI / 2, arch);
+      schlossWindow(group, M, x1 + 0.1, wy, z, Math.PI / 2, arch);
+    }
+  }
+  // Fenster Nord-/Südflügel (Hofseiten)
+  for (const [zt, top] of [[zN + wN + 0.1, northTop], [zS - wN - 0.1, southTop]]) {
+    for (let row = 0; row < 2; row++) {
+      const wy = floorY + 1.9 + row * 3.3;
+      if (wy > top - 1.4) break;
+      const n = Math.max(2, Math.floor((x1 - wN - x0 - 6) / 5));
+      for (let i = 0; i < n; i++) {
+        const x = x0 + 4 + (x1 - wN - x0 - 8) * (i / (n - 1));
+        schlossWindow(group, M, x, wy, zt, zt > cz ? Math.PI : 0, false);
+      }
+    }
+  }
+
+  // Westwand des Hofs mit Toröffnung (Durchgang frei begehbar)
+  const wallH = 4.4;
+  for (const [za, zb] of [[zN + wN, cz - gateW / 2], [cz + gateW / 2, zS - wN]]) {
+    if (zb - za < 1) continue;
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(1.3, wallH, zb - za), M.stone);
+    wall.position.set(x0 + 0.65, wallH / 2 - 0.6, (za + zb) / 2);
+    wall.castShadow = wall.receiveShadow = true;
+    group.add(wall);
+    addBoxCollider(x0, za, x0 + 1.3, zb, baseY + wallH - 0.6);
+  }
+  const gateArch = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.2, gateW + 2), M.stone);
+  gateArch.position.set(x0 + 0.65, wallH + 0.2, cz);
+  group.add(gateArch);
+
+  // Innenhof (Kopfsteinpflaster, begehbar)
+  const court = new THREE.Mesh(new THREE.BoxGeometry(x1 - wN - (x0 + 1.3), 0.5, zS - wN - (zN + wN)), M.cobble);
+  court.position.set((x0 + 1.3 + x1 - wN) / 2, floorY - 0.25, (zN + wN + zS - wN) / 2);
+  court.receiveShadow = true;
+  group.add(court);
+  addBoxCollider(x0 + 1.3, zN + wN, x1 - wN, zS - wN, floorAbs);
+
+  // Rampenauffahrt (Schlossbrücke) vom Westen durchs Tor in den Hof
+  const rampZ0 = cz - 3, rampZ1 = cz + 3;
+  const rampStart = terrainHeight(x0 - 16, cz);
+  addStepRamp(group, M.cobble, baseY, x0 - 16, x0 + 1.5, rampZ0, rampZ1, rampStart, floorAbs);
+  // Geländer der Rampe
+  for (const side of [-1, 1]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(16, 0.9, 0.12), M.iron);
+    rail.position.set(x0 - 8, floorAbs - 1.6, cz + side * 3.1);
+    group.add(rail);
+  }
+
+  // Portalportikus an der Ostflügel-Hofseite (Säulen + Balkon)
+  const px = x1 - wN - 1.5;
+  for (let i = 0; i < 4; i++) {
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 5.4, 8), M.frame);
+    col.position.set(px, floorY + 2.7, cz - 2.4 + i * 1.6);
+    col.castShadow = true;
+    group.add(col);
+  }
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.5, 7.6), M.stone);
+  beam.position.set(px, floorY + 5.6, cz);
+  group.add(beam);
+  const balcony = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.14, 7.8), M.iron);
+  balcony.position.set(px - 0.1, floorY + 5.95, cz);
+  group.add(balcony);
+
+  // Schlossturm (Nordostecke des Hofs): Steinshaft, dunkler Aufsatz, Kupferhaube
+  const twX = x1 - wN - 4.5, twZ = zN + wN + 4.5, twH = 26;
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(8, twH, 8), M.stone);
+  shaft.position.set(twX, twH / 2, twZ);
+  shaft.castShadow = shaft.receiveShadow = true;
+  group.add(shaft);
+  const darkTop = new THREE.Mesh(new THREE.BoxGeometry(8.4, 4.2, 8.4), M.darkTop);
+  darkTop.position.set(twX, twH + 2.1, twZ);
+  group.add(darkTop);
+  addBoxCollider(twX - 4, twZ - 4, twX + 4, twZ + 4, baseY + twH + 4.2);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(4.4, 10, 7, 0, Math.PI * 2, 0, Math.PI / 2), M.copper);
+  dome.position.set(twX, twH + 4.2, twZ);
+  group.add(dome);
+  const lantern = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 2.4, 8), M.darkTop);
+  lantern.position.set(twX, twH + 6.2, twZ);
+  group.add(lantern);
+  const twCone = new THREE.Mesh(new THREE.ConeGeometry(1.3, 2.2, 8), M.copper);
+  twCone.position.set(twX, twH + 8.5, twZ);
+  group.add(twCone);
+  const orb = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), M.gold);
+  orb.position.set(twX, twH + 9.8, twZ);
+  group.add(orb);
+  const rod = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.6, 0.08), M.gold);
+  rod.position.set(twX, twH + 10.4, twZ);
+  group.add(rod);
+  for (let row = 0; row < 2; row++) {
+    const wy = floorY + 6 + row * 6;
+    for (const [ox, oz, rot] of [[0, 4.05, 0], [0, -4.05, 0], [4.05, 0, Math.PI / 2], [-4.05, 0, Math.PI / 2]]) {
+      schlossWindow(group, M, twX + ox, wy, twZ + oz, rot, false);
+    }
+  }
+
+  // Runder Turm (Südostecke)
+  const rtX = x1 - wN - 5.5, rtZ = zS - wN - 5.5, rtH = 20;
+  const rt = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 5.8, rtH, 14), M.stone);
+  rt.position.set(rtX, rtH / 2, rtZ);
+  rt.castShadow = rt.receiveShadow = true;
+  group.add(rt);
+  const rtRoof = new THREE.Mesh(new THREE.ConeGeometry(6.2, 6.5, 14), M.copper);
+  rtRoof.position.set(rtX, rtH + 3.25, rtZ);
+  group.add(rtRoof);
+  const rtOrb = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 6), M.gold);
+  rtOrb.position.set(rtX, rtH + 6.8, rtZ);
+  group.add(rtOrb);
+  addBoxCollider(rtX - 5.5, rtZ - 5.5, rtX + 5.5, rtZ + 5.5, baseY + rtH);
+
+  // Dachhäuschen (Dormer) auf Nord-/Südflügeln
+  for (const [zDorm, cnt] of [[zN + wN / 2 + 0.5, 4], [zS - wN / 2 - 0.5, 4]]) {
+    for (let i = 0; i < cnt; i++) {
+      const dx = x0 + 6 + (x1 - wN - x0 - 12) * (i / (cnt - 1));
+      const dormer = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.5, 1.1), M.facade);
+      dormer.position.set(dx, northTop && zDorm < cz ? northTop + 0.7 : southTop + 0.7, zDorm);
+      group.add(dormer);
+      const dRoof = new THREE.Mesh(new THREE.ConeGeometry(1.05, 1.0, 4), M.roof);
+      dRoof.rotation.y = Math.PI / 4;
+      dRoof.position.set(dx, (zDorm < cz ? northTop : southTop) + 1.95, zDorm);
+      group.add(dRoof);
+    }
+  }
+
+  buildBastille(group, M, baseY, bb, cz);
+}
+
+// Bastei (Bastille): geschwungene Festungsmauer südlich des Schlosses mit
+// begehbarem Tunnel (Tonnengewölbe) in der Mitte.
+function buildBastille(group, M, baseY, bb, czCastle) {
+  const cx = bb.cx;
+  const zS = -bb.minY;
+  const acX = cx, acZ = zS + 30;
+  const R = 36, TH = 2.6, H = 8.2;
+  const a0 = Math.PI * 0.62, a1 = Math.PI * 1.42;
+  const nSeg = 9;
+  const tunnelIdx = Math.floor(nSeg / 2);
+  const gapHalf = 2.3;
+
+  for (let i = 0; i < nSeg; i++) {
+    const ta = a0 + (a1 - a0) * (i / nSeg);
+    const tb = a0 + (a1 - a0) * ((i + 1) / nSeg);
+    const mid = (ta + tb) / 2;
+    const midX = acX + Math.cos(mid) * R, midZ = acZ + Math.sin(mid) * R;
+    const wallTop = terrainHeight(midX, midZ) + H;
+
+    const seg = (ta2, tb2) => {
+      const pa = [acX + Math.cos(ta2) * (R - TH / 2), acZ + Math.sin(ta2) * (R - TH / 2)];
+      const pb = [acX + Math.cos(tb2) * (R - TH / 2), acZ + Math.sin(tb2) * (R - TH / 2)];
+      const pc = [acX + Math.cos(tb2) * (R + TH / 2), acZ + Math.sin(tb2) * (R + TH / 2)];
+      const pd = [acX + Math.cos(ta2) * (R + TH / 2), acZ + Math.sin(ta2) * (R + TH / 2)];
+      const pts = [pa, pb, pc, pd];
+      const ang = Math.atan2(Math.sin(mid), Math.cos(mid));
+      const len = Math.hypot(pb[0] - pa[0], pb[1] - pa[1]);
+      const cxm = (pa[0] + pc[0]) / 2, czm = (pa[1] + pc[1]) / 2;
+      const segY = wallTop - baseY;
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(len, H, TH), M.stone);
+      mesh.position.set(cxm, segY - H / 2 + 1.2, czm);
+      mesh.rotation.y = -ang;
+      mesh.castShadow = mesh.receiveShadow = true;
+      group.add(mesh);
+      addPolyCollider(pts, wallTop);
+      const parapet = new THREE.Mesh(new THREE.BoxGeometry(len, 0.8, 0.3), M.stone);
+      parapet.position.set(cxm + Math.cos(mid) * (TH / 2 + 0.1), segY + 0.6, czm + Math.sin(mid) * (TH / 2 + 0.1));
+      parapet.rotation.y = -ang;
+      group.add(parapet);
+    };
+
+    if (i === tunnelIdx) {
+      const tMid = (ta + tb) / 2;
+      const gapAngle = gapHalf / R;
+      seg(ta, tMid - gapAngle / 2);
+      seg(tMid + gapAngle / 2, tb);
+      // Tonnengewölbe über der Tunnelöffnung
+      const gapC = [acX + Math.cos(tMid) * R, acZ + Math.sin(tMid) * R];
+      const vault = new THREE.Mesh(
+        new THREE.CylinderGeometry(gapHalf + 0.4, gapHalf + 0.4, TH + 1.2, 12, 1, false, 0, Math.PI),
+        M.stone
+      );
+      vault.position.set(gapC[0], wallTop - H + 4.6 - baseY, gapC[1]);
+      vault.rotation.z = Math.PI / 2;
+      vault.rotation.y = -tMid;
+      group.add(vault);
+      for (const s of [-1, 1]) {
+        const jam = new THREE.Mesh(new THREE.BoxGeometry(0.7, H - 0.5, TH + 0.8), M.stone);
+        const jx = acX + Math.cos(tMid + s * gapAngle / 2) * R;
+        const jz = acZ + Math.sin(tMid + s * gapAngle / 2) * R;
+        jam.position.set(jx, wallTop - H / 2 + 1.2 - baseY, jz);
+        jam.rotation.y = -tMid - Math.PI / 2;
+        group.add(jam);
+      }
+    } else {
+      seg(ta, tb);
+    }
+  }
+}
+
+// Sternbrücke: Fußweg über die Ilm bei 50.98027 N, 11.33413 O.
+function buildSternbruecke() {
+  const M = schlossMaterials();
+  const N = 86, zB = -N, xC = ilmAxisE(N);
+  const half = 27, wHalf = 2.4;
+  const yW = terrainHeight(xC - half, zB), yE = terrainHeight(xC + half, zB);
+  const deckY = Math.max(yW, yE) + 0.55;
+  const g = new THREE.Group();
+
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(half * 2, 0.5, wHalf * 2), M.cobble);
+  deck.position.set(xC, deckY - 0.25, zB);
+  deck.castShadow = deck.receiveShadow = true;
+  g.add(deck);
+
+  // Bogenfronten mit drei Bögen (beidseitig)
+  for (const side of [-1, 1]) {
+    const shape = new THREE.Shape();
+    const y0 = Math.min(yW, yE) - 2.5, y1 = deckY - 0.45;
+    shape.moveTo(-half, y0);
+    shape.lineTo(-half, y1); shape.lineTo(half, y1); shape.lineTo(half, y0);
+    shape.lineTo(-half, y0);
+    for (const ax of [-half + 7, 0, half - 7]) {
+      const r = 4.4, base = y0 + 0.4;
+      const hole = new THREE.Path();
+      hole.moveTo(ax - r, y0);
+      hole.lineTo(ax - r, base);
+      hole.absarc(ax, base, r, Math.PI, 0, true);
+      hole.lineTo(ax + r, y0);
+      hole.lineTo(ax - r, y0);
+      shape.holes.push(hole);
+    }
+    const front = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.45, bevelEnabled: false }), M.stone);
+    front.position.set(xC, 0, zB + side * (wHalf + 0.12));
+    front.castShadow = front.receiveShadow = true;
+    g.add(front);
+  }
+
+  // Pfeiler im Wasser
+  for (const px of [xC - half + 7, xC + half - 7]) {
+    const pier = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.7, 8, 10), M.stone);
+    pier.position.set(px, deckY - 4.2, zB);
+    g.add(pier);
+  }
+
+  // Geländer (beidseitig, mit Lücken an den Zugängen)
+  for (const side of [-1, 1]) {
+    const railLen = half * 2 - 5;
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(railLen, 0.09, 0.09), M.iron);
+    rail.position.set(xC, deckY + 1.05, zB + side * (wHalf - 0.1));
+    g.add(rail);
+    const mid = new THREE.Mesh(new THREE.BoxGeometry(railLen, 0.07, 0.07), M.iron);
+    mid.position.set(xC, deckY + 0.55, zB + side * (wHalf - 0.1));
+    g.add(mid);
+    const nPost = Math.floor(railLen / 3);
+    for (let i = 0; i <= nPost; i++) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.05, 0.1), M.iron);
+      post.position.set(xC - railLen / 2 + i * (railLen / nPost), deckY + 0.52, zB + side * (wHalf - 0.1));
+      g.add(post);
+    }
+  }
+
+  scene.add(g);
+  worldObjects.push(g);
+
+  // Kollision: Fahrbahn begehbar (mit Basis, damit man unten durchgehen kann),
+  // Geländer blockieren, Rampen an beiden Enden
+  addBoxCollider(xC - half, zB - wHalf, xC + half, zB + wHalf, deckY, deckY - 0.6);
+  for (const side of [-1, 1]) {
+    addBoxCollider(xC - half + 2.2, zB + side * (wHalf - 0.25) - 0.15, xC + half - 2.2, zB + side * (wHalf - 0.25) + 0.15, deckY + 1.1, deckY - 0.6);
+  }
+  addStepRamp(g, M.cobble, 0, xC - half - 9, xC - half, zB - 2, zB + 2, terrainHeight(xC - half - 9, zB), deckY);
+  addStepRamp(g, M.cobble, 0, xC + half + 9, xC + half, zB - 2, zB + 2, terrainHeight(xC + half + 9, zB), deckY);
+}
+
 function addLandmarkRoof(group, b, spec, wallMat) {
   const bb = boundsOf(b.outer);
   const roofMat = new THREE.MeshLambertMaterial({map:pixelCanvasTexture('roof',spec), color:0xffffff, side:THREE.DoubleSide});
@@ -1289,6 +1777,8 @@ function addLandmarkBuilding(b, spec) {
 
   if (spec.style === 'herderkirche' || spec.feature === 'herderkirche') {
     buildHerderkirche(group, b, spec, wallMat, fh);
+  } else if (spec.style === 'stadtschloss' || spec.feature === 'stadtschloss') {
+    buildStadtschloss(group, b, spec, wallMat, fh);
   } else {
     // Generic landmark extrusion
     const shape = shapeFromBuilding(b);
@@ -1790,7 +2280,7 @@ function buildingAt(x, z) {
 function blocked(x, z, feet = player.y, radius = 0.35) {
   return [[0,0],[radius,0],[-radius,0],[0,radius],[0,-radius]].some(([dx, dz]) => {
     const o = buildingAt(x + dx, z + dz);
-    return o && feet < o.userData.top - 0.35;
+    return o && feet < o.userData.top - 0.35 && feet + 1.8 > (o.userData.base ?? -Infinity);
   });
 }
 
@@ -1881,10 +2371,12 @@ async function build(data) {
       } else {
         addGenericBuilding(b);
       }
-      // register AABB for collision
-      const bb = boundsOf(outer);
-      const obj = { userData: { bb: { minX: bb.minX, maxX: bb.maxX, minZ: -bb.maxY, maxZ: -bb.minY }, height, outer, holes, top: footprintHeights(b).avgY + height } };
-      addToGrid(obj, bb.minX, bb.maxX, -bb.maxY, -bb.minY);
+      // register AABB for collision (custom landmark builders register their own)
+      if (!(spec && spec.noAabb)) {
+        const bb = boundsOf(outer);
+        const obj = { userData: { bb: { minX: bb.minX, maxX: bb.maxX, minZ: -bb.maxY, maxZ: -bb.minY }, height, outer, holes, top: footprintHeights(b).avgY + height } };
+        addToGrid(obj, bb.minX, bb.maxX, -bb.maxY, -bb.minY);
+      }
       buildings.push(b);
       count++;
     } catch (err) {
@@ -1901,6 +2393,7 @@ async function build(data) {
     }
   }
   flushTiles();
+  buildSternbruecke();
   buildTrees(osmTrees);
   unstick();
   updateStreetBar(player.x, player.z);
