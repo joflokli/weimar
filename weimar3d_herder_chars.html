@@ -1302,23 +1302,23 @@ let schlossMats = null;
 function schlossMaterials() {
   if (schlossMats) return schlossMats;
   const facadeTex = pxCanvasTex(48, 48, (ctx, w, h) => {
-    ctx.fillStyle = '#d9cdb8'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#e4d0a6'; ctx.fillRect(0, 0, w, h);
     for (let i = 0; i < 130; i++) {
-      ctx.fillStyle = i % 3 === 0 ? '#bfb098' : (i % 3 === 1 ? '#ece3d1' : '#d9cdb8');
+      ctx.fillStyle = i % 3 === 0 ? '#c9b287' : (i % 3 === 1 ? '#efe1bd' : '#e4d0a6');
       ctx.fillRect((i * 17) % w, (i * 29) % h, 2, 1);
     }
-    ctx.fillStyle = 'rgba(122,112,102,0.16)';
+    ctx.fillStyle = 'rgba(140,120,90,0.16)';
     for (let y = 0; y < h; y += 12) ctx.fillRect(0, y, w, 1);
   });
   const roofTex = pxCanvasTex(48, 48, (ctx, w, h) => {
-    ctx.fillStyle = '#a5604c'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#9c4a3c'; ctx.fillRect(0, 0, w, h);
     for (let y = 0; y < h; y += 6) {
       const off = (y / 6) % 2 ? 4 : 0;
       for (let x = -8; x < w; x += 8) {
-        ctx.fillStyle = ((x + y) / 6) % 3 === 0 ? '#8e4f3e' : (((x + y) / 8) % 3 === 1 ? '#bc7a63' : '#a5604c');
+        ctx.fillStyle = ((x + y) / 6) % 3 === 0 ? '#87413a' : (((x + y) / 8) % 3 === 1 ? '#b06a55' : '#9c4a3c');
         ctx.fillRect(x + off, y, 7, 5);
       }
-      ctx.fillStyle = '#7c4a3c'; ctx.fillRect(0, y + 5, w, 1);
+      ctx.fillStyle = '#7a3f34'; ctx.fillRect(0, y + 5, w, 1);
     }
   });
   const slateTex = pxCanvasTex(48, 48, (ctx, w, h) => {
@@ -1340,6 +1340,24 @@ function schlossMaterials() {
     }
     ctx.fillStyle = 'rgba(40,52,18,0.5)';
     for (let x = 4; x < w; x += 9) ctx.fillRect(x, 0, 1, h);
+  });
+  const hoodTex = pxCanvasTex(32, 32, (ctx, w, h) => {
+    ctx.fillStyle = '#2e3236'; ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 80; i++) {
+      ctx.fillStyle = i % 3 === 0 ? '#26292c' : (i % 3 === 1 ? '#3a3f43' : '#2e3236');
+      ctx.fillRect((i * 13) % w, (i * 7) % h, 2, 2);
+    }
+    ctx.fillStyle = 'rgba(16,18,20,0.4)';
+    for (let x = 4; x < w; x += 9) ctx.fillRect(x, 0, 1, h);
+  });
+  const towerTex = pxCanvasTex(48, 48, (ctx, w, h) => {
+    ctx.fillStyle = '#8a7a62'; ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 120; i++) {
+      ctx.fillStyle = i % 3 === 0 ? '#756753' : (i % 3 === 1 ? '#9c8c72' : '#8a7a62');
+      ctx.fillRect((i * 17) % w, (i * 29) % h, 2, 1);
+    }
+    ctx.fillStyle = 'rgba(90,78,60,0.2)';
+    for (let y = 0; y < h; y += 12) ctx.fillRect(0, y, w, 1);
   });
   const cobbleTex = pxCanvasTex(64, 64, (ctx, w, h) => {
     ctx.fillStyle = '#a9a29a'; ctx.fillRect(0, 0, w, h);
@@ -1395,6 +1413,11 @@ function schlossMaterials() {
     stone: new THREE.MeshLambertMaterial({ map: stoneTex }),
     glass: new THREE.MeshLambertMaterial({ map: glassTex }),
     frame: new THREE.MeshLambertMaterial({ color: 0xd9c8a9 }),
+    frameDark: new THREE.MeshLambertMaterial({ color: 0x3a4045 }),
+    hood: new THREE.MeshLambertMaterial({ map: hoodTex }),
+    tower: new THREE.MeshLambertMaterial({ map: towerTex }),
+    accent: new THREE.MeshLambertMaterial({ color: 0xe3b83a }),
+    trimLight: new THREE.MeshLambertMaterial({ color: 0xf0e7d2 }),
     white: new THREE.MeshLambertMaterial({ map: ringTex }),
     wallLight: new THREE.MeshLambertMaterial({ color: 0xb9b3ab }),
     dark: new THREE.MeshLambertMaterial({ color: 0x1c2328 }),
@@ -1473,18 +1496,19 @@ function hipRoofX(group, mat, x0, x1, z0, z1, y, rh) {
   addTriangle(group, [[x0, y, z1], [xa, y + rh, zm], [x1, y, z1]], mat);
 }
 
-function schlossWindow(group, M, x, y, z, rotY, arch) {
+function schlossWindow(group, M, x, y, z, rotY, arch, frameMat) {
   const gh = arch ? 2.5 : 1.9;
+  const fm = frameMat || M.frameDark;
   const w = new THREE.Group();
   w.position.set(x, y, z);
   w.rotation.y = rotY;
-  const frame = new THREE.Mesh(new THREE.BoxGeometry(1.25, gh, 0.14), M.frame);
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(1.25, gh, 0.14), fm);
   w.add(frame);
   const glass = new THREE.Mesh(new THREE.BoxGeometry(0.95, gh - 0.35, 0.18), M.glass);
   w.add(glass);
-  const mull = new THREE.Mesh(new THREE.BoxGeometry(0.07, gh - 0.35, 0.2), M.frame);
+  const mull = new THREE.Mesh(new THREE.BoxGeometry(0.07, gh - 0.35, 0.2), fm);
   w.add(mull);
-  const trans = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.07, 0.2), M.frame);
+  const trans = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.07, 0.2), fm);
   trans.position.y = gh * 0.18;
   w.add(trans);
   if (arch) {
@@ -1590,15 +1614,15 @@ function buildPortico(group, M, cxS, zS, floorY, baseY, gateW) {
 }
 
 function buildSchlossturm(group, M, twX, twZ, yBot, baseY) {
-  const shaftW = 8.6, shaftH = 30;
-  const shaft = new THREE.Mesh(new THREE.BoxGeometry(shaftW, shaftH - yBot, shaftW), M.stone);
+  const shaftR = 4.3, shaftH = 38;
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(shaftR, shaftR + 0.25, shaftH - yBot, 16), M.tower);
   shaft.position.set(twX, (shaftH + yBot) / 2, twZ);
   shaft.castShadow = shaft.receiveShadow = true;
   group.add(shaft);
-  addBoxCollider(twX - shaftW / 2, twZ - shaftW / 2, twX + shaftW / 2, twZ + shaftW / 2, baseY + shaftH);
+  addBoxCollider(twX - shaftR, twZ - shaftR, twX + shaftR, twZ + shaftR, baseY + shaftH);
   for (let row = 0; row < 3; row++) {
-    const wy = yBot + 6 + row * 8;
-    for (const [ox, oz, rot] of [[0, shaftW / 2 + 0.1, 0], [0, -shaftW / 2 - 0.1, Math.PI], [shaftW / 2 + 0.1, 0, Math.PI / 2], [-shaftW / 2 - 0.1, 0, -Math.PI / 2]]) {
+    const wy = yBot + 7 + row * 9.5;
+    for (const [ox, oz, rot] of [[0, shaftR + 0.1, 0], [0, -shaftR - 0.1, Math.PI], [shaftR + 0.1, 0, Math.PI / 2], [-shaftR - 0.1, 0, -Math.PI / 2]]) {
       schlossWindow(group, M, twX + ox, wy, twZ + oz, rot, true);
     }
   }
@@ -1622,7 +1646,7 @@ function buildSchlossturm(group, M, twX, twZ, yBot, baseY) {
     hand.rotation.y = rot;
     group.add(hand);
   }
-  const cornice = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 5.6, 0.5, 8), M.copper);
+  const cornice = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 5.6, 0.5, 8), M.hood);
   cornice.rotation.y = Math.PI / 8;
   cornice.position.set(twX, shaftH + drumH + 0.25, twZ);
   group.add(cornice);
@@ -1631,7 +1655,7 @@ function buildSchlossturm(group, M, twX, twZ, yBot, baseY) {
     new THREE.Vector2(4.4, 4.2), new THREE.Vector2(3.0, 5.8), new THREE.Vector2(1.7, 6.9),
     new THREE.Vector2(1.25, 7.4)
   ];
-  const dome = new THREE.Mesh(new THREE.LatheGeometry(prof, 12), M.copper);
+  const dome = new THREE.Mesh(new THREE.LatheGeometry(prof, 12), M.hood);
   dome.position.set(twX, shaftH + drumH + 0.5, twZ);
   dome.castShadow = true;
   group.add(dome);
@@ -1646,7 +1670,7 @@ function buildSchlossturm(group, M, twX, twZ, yBot, baseY) {
     arch.rotation.y = -a + Math.PI / 2;
     group.add(arch);
   }
-  const lantCap = new THREE.Mesh(new THREE.ConeGeometry(1.7, 1.6, 8), M.copper);
+  const lantCap = new THREE.Mesh(new THREE.ConeGeometry(1.7, 1.6, 8), M.hood);
   lantCap.rotation.y = Math.PI / 8;
   lantCap.position.set(twX, shaftH + drumH + 0.5 + 7.4 + 3.2, twZ);
   group.add(lantCap);
@@ -1678,6 +1702,12 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
     box.position.set((wx0 + wx1) / 2, (h + yBot) / 2, (wz0 + wz1) / 2);
     box.castShadow = box.receiveShadow = true;
     group.add(box);
+    const midBand = new THREE.Mesh(new THREE.BoxGeometry(wx1 - wx0 + 0.3, 0.3, wz1 - wz0 + 0.3), M.trimLight);
+    midBand.position.set((wx0 + wx1) / 2, floorY + 5.2, (wz0 + wz1) / 2);
+    group.add(midBand);
+    const cornice = new THREE.Mesh(new THREE.BoxGeometry(wx1 - wx0 + 0.55, 0.5, wz1 - wz0 + 0.55), M.trimLight);
+    cornice.position.set((wx0 + wx1) / 2, h - 0.1, (wz0 + wz1) / 2);
+    group.add(cornice);
     if (roofKind === 'gableX') gableRoofX(group, M.roof, wx0 - 0.25, wx1 + 0.25, wz0 - 0.25, wz1 + 0.25, h, rh);
     else if (roofKind === 'gableZ') gableRoofZ(group, M.roof, wx0 - 0.25, wx1 + 0.25, wz0 - 0.25, wz1 + 0.25, h, rh);
     else if (roofKind === 'slateX') gableRoofX(group, M.slate, wx0 - 0.25, wx1 + 0.25, wz0 - 0.25, wz1 + 0.25, h, rh);
@@ -1721,7 +1751,7 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
       }
     }
   }
-  schlossWindow(group, M, cx, floorY + 6.6, zS + 0.12, 0, true);
+  schlossWindow(group, M, cx, floorY + 6.6, zS + 0.12, 0, true, M.accent);
 
   // Fenster Nordfluegel (Hofseite)
   for (let row = 0; row < 3; row++) {
@@ -1783,6 +1813,13 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
 
   // Schlossturm: Suedwestecke, links des (von Sueden gesehenen) Tores
   buildSchlossturm(group, M, x0 + 4.42, zS - 4.42, floorY - 5, baseY);
+
+  // Gelbe Eckquader des Torhauses (Anbau), wie am Foto
+  for (const qx of [cx - gateW / 2 - 0.55, cx + gateW / 2 + 0.55]) {
+    const quoin = new THREE.Mesh(new THREE.BoxGeometry(0.55, southTop - floorY, 0.35), M.accent);
+    quoin.position.set(qx, (southTop + floorY) / 2, zS + 0.05);
+    group.add(quoin);
+  }
 
   // Dachhaeuschen: 4 Schiefer (Nord), 5 rot (West), 4 rot (Ost), 3 rot (Sued)
   for (let i = 0; i < 4; i++) {
