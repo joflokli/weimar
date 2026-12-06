@@ -806,6 +806,19 @@ function detectExtraLandmark(tags, outer) {
   if (name.includes('Torhaus') || name.includes('Bastille') || Math.hypot(bb.cx - 132, bb.cy - 79) < 14) {
     return {name: name || 'Torhaus (Bastille)', style:'bastille', height:11.8, roof:'gable', roofColor:'#323943', wall:'#7f8c94', trim:'#e3b83a', feature:'bastille'};
   }
+  const street = (tags && tags['addr:street']) || '';
+  const hnr = String((tags && tags['addr:housenumber']) || '').trim().toLowerCase();
+  const areaAbs = Math.abs(ringArea(outer));
+  if ((street === 'Gerberstraße' && (hnr === '1' || hnr === '1a')) ||
+      name.includes('Gerber 1') ||
+      (Math.hypot(bb.cx - 85, bb.cy - 296) < 18 && (areaAbs < 115 || bb.cx < 85))) {
+    return { name: name || 'Gerberstraße 1 (Haus für Soziokultur e.V.)', style: 'gerber1', height: 4.4, roof: 'gable', roofColor: '#9c4734', wall: '#202327', trim: '#c7c9cc', feature: 'gerber1' };
+  }
+  if ((street === 'Gerberstraße' && hnr === '3') ||
+      name.includes('Soziokultur') || name.includes('Gerber 3') ||
+      (Math.hypot(bb.cx - 88, bb.cy - 296) < 18 && areaAbs >= 115 && bb.cx >= 85)) {
+    return { name: name || 'Gerberstraße 3 (Haus für Soziokultur e.V.)', style: 'gerber3', height: 10.2, roof: 'gable', roofColor: '#a34c35', wall: '#cbb88c', trim: '#f0ece1', feature: 'gerber3' };
+  }
   return null;
 }
 
@@ -2860,6 +2873,304 @@ function buildHauptstaatsarchiv(group, b, spec, fh) {
   }
 }
 
+// Orientation helper ensuring local +X points East (so +Z always faces South / Marstallstr., -X faces West / Graben)
+function eastFacingOrientation(ring) {
+  let bestLen = -1, angle = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], q = ring[(i + 1) % ring.length];
+    const dx = q.x - a.x, dz = -(q.y - a.y);
+    const len = Math.hypot(dx, dz);
+    if (len > 4 && dx > 0 && Math.abs(dx) >= Math.abs(dz) * 0.6 && len > bestLen) {
+      bestLen = len;
+      angle = -Math.atan2(dz, dx);
+    }
+  }
+  const bb = boundsOf(ring);
+  const cx = bb.cx, cz = -bb.cy;
+  const ca = Math.cos(angle), sa = Math.sin(angle);
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const p of ring) {
+    const vx = p.x - cx, vz = -p.y - cz;
+    const lx = vx * ca - vz * sa, lz = vx * sa + vz * ca;
+    if (lx < minX) minX = lx; if (lx > maxX) maxX = lx;
+    if (lz < minZ) minZ = lz; if (lz > maxZ) maxZ = lz;
+  }
+  return { cx, cz, angle, minX, maxX, minZ, maxZ, dx: maxX - minX, dy: maxZ - minZ };
+}
+
+function drawPixelStar(ctx, cx, cy, rOuter, rInner, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const r = i % 2 === 0 ? rOuter : rInner;
+    const px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+function buildGerber1(group, b, spec, fh) {
+  const M = schlossMaterials();
+  const shape = shapeFromBuilding(b);
+  const plinthDepth = Math.max(1.4, fh.avgY - fh.minY + 1.4);
+  const plinthGeo = new THREE.ExtrudeGeometry(shape, { depth: plinthDepth, bevelEnabled: false });
+  plinthGeo.rotateX(-Math.PI / 2);
+  const plinth = new THREE.Mesh(plinthGeo, M.stone);
+  plinth.position.y = -plinthDepth + 0.05;
+  group.add(plinth);
+
+  const orient = eastFacingOrientation(b.outer);
+  const wrap = new THREE.Group();
+  wrap.position.set(orient.cx, 0, orient.cz);
+  wrap.rotation.y = orient.angle;
+  group.add(wrap);
+
+  const x0 = orient.minX, x1 = orient.maxX, z0 = orient.minZ, z1 = orient.maxZ;
+  const cxL = (x0 + x1) / 2, czL = (z0 + z1) / 2;
+  const len = Math.max(8, orient.dx), wid = Math.max(6, orient.dy);
+  const h = b.height || 4.4;
+
+  // 1. South Front (Marstallstraße, Images 1 & 2): charcoal upper + colorful street graffiti mural
+  const frontTex = pxCanvasTex(96, 56, (ctx) => {
+    ctx.fillStyle = '#202327'; ctx.fillRect(0, 0, 96, 56);
+    // 3 dark-framed upper windows under eaves
+    for (const wx of [12, 42, 64]) {
+      drawPixelWindow(ctx, wx, 5, 11, 13, { panesY: 2, frame: '#59554d', glass: '#181e24', sill: '#47433d' });
+    }
+    // White protest banner on left upper edge (Image 1) / memorial banner (Image 2)
+    ctx.fillStyle = '#e8e8e6'; ctx.fillRect(4, 15, 22, 11);
+    ctx.fillStyle = '#2e3236'; ctx.fillRect(6, 18, 16, 2); ctx.fillRect(6, 22, 12, 2);
+
+    // Lower explosive colorful graffiti mural across entire ground wall (Images 1 & 2)
+    ctx.fillStyle = '#14171a'; ctx.fillRect(2, 29, 11, 27); // left dark gate
+    ctx.fillStyle = '#d92b7e'; ctx.fillRect(13, 36, 24, 20); // magenta splash
+    ctx.fillStyle = '#28b4e5'; ctx.fillRect(18, 28, 22, 11); // cyan sky/clouds
+    ctx.fillStyle = '#ffd23f'; ctx.fillRect(22, 31, 14, 5);  // rainbow/gold
+    ctx.fillStyle = '#78c934'; ctx.fillRect(42, 26, 48, 24); // lime green right half
+    ctx.fillStyle = '#a83c32'; ctx.fillRect(62, 42, 32, 14); // brick base
+    // Stylized comic figure / yellow boots / blue-white shirt on right (Image 2)
+    ctx.fillStyle = '#e6c5a3'; ctx.fillRect(52, 32, 10, 16);
+    ctx.fillStyle = '#5bbce6'; ctx.fillRect(50, 29, 13, 8);
+    ctx.fillStyle = '#a66b28'; ctx.fillRect(56, 45, 7, 10);
+    ctx.fillStyle = '#1b1d20'; ctx.fillRect(63, 40, 18, 12);
+    for (let i = 0; i < 65; i++) {
+      const cols = ['#ff4b4b', '#ffd23f', '#4cd964', '#3aa8ff', '#ff5cc8'];
+      ctx.fillStyle = cols[i % cols.length];
+      ctx.fillRect(14 + (i * 13) % 78, 28 + (i * 19) % 26, 3, 2);
+    }
+  });
+
+  // 2. West Wall facing Graben (Image 3): crimson upper-right + red star + "ZONA ANTIFASCISTA"
+  const westTex = pxCanvasTex(96, 56, (ctx) => {
+    ctx.fillStyle = '#cfc6b3'; ctx.fillRect(0, 0, 96, 56);
+    // Crimson-red painted right section & dark stencil mural (Image 3)
+    ctx.fillStyle = '#b52624'; ctx.fillRect(42, 2, 52, 30);
+    ctx.fillStyle = '#1a1c1e'; ctx.fillRect(64, 8, 18, 18); // dark stencil portrait/hat
+    ctx.fillStyle = '#2c2926'; ctx.fillRect(2, 26, 92, 29); // dark lower mural field
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(4, 28, 88, 23);
+    ctx.fillStyle = '#151719'; ctx.fillRect(6, 30, 84, 19);
+    // Red 5-pointed star left of "ZONA"
+    drawPixelStar(ctx, 16, 39, 8, 3.5, '#d62828');
+    // Bold white pixel block letters "ZONA" (top row) & "ANTIFASCISTA" (bottom row)
+    ctx.fillStyle = '#f2f2f0';
+    ctx.font = 'bold 11px monospace';
+    ctx.fillText('ZONA', 27, 38);
+    ctx.font = 'bold 9px monospace';
+    ctx.fillText('ANTIFASCISTA', 8, 49);
+    // Red-black antifascist flag detail on right
+    ctx.fillStyle = '#d62828'; ctx.fillRect(66, 31, 14, 5);
+    ctx.fillStyle = '#111111'; ctx.fillRect(66, 36, 14, 3);
+  });
+
+  const darkWallMat = new THREE.MeshLambertMaterial({ color: 0x2a2e33 });
+  const frontMat = new THREE.MeshLambertMaterial({ map: frontTex });
+  const westMat = new THREE.MeshLambertMaterial({ map: westTex });
+
+  const body = new THREE.Mesh(
+    new THREE.BoxGeometry(len, h, wid),
+    [darkWallMat, westMat, M.slate, M.stone, frontMat, darkWallMat]
+  );
+  body.position.set(cxL, h / 2, czL);
+  body.castShadow = body.receiveShadow = true;
+  wrap.add(body);
+
+  // 3. Red clay-tile gable roof + West Fachwerk gable triangle with Black Star (Image 3)
+  const rh = 3.2;
+  const zm = czL;
+  addQuad(wrap, [[x0 - 0.2, h, z1 + 0.2], [x1 + 0.2, h, z1 + 0.2], [x1 + 0.2, h + rh, zm], [x0 - 0.2, h + rh, zm]], M.roof);
+  addQuad(wrap, [[x0 - 0.2, h + rh, zm], [x1 + 0.2, h + rh, zm], [x1 + 0.2, h, z0 - 0.2], [x0 - 0.2, h, z0 - 0.2]], M.roof);
+  addTriangle(wrap, [[x1, h, z1], [x1, h + rh, zm], [x1, h, z0]], darkWallMat);
+
+  // West Fachwerk gable triangle + black 5-pointed star (Image 3)
+  const fachTex = pxCanvasTex(64, 48, (ctx) => {
+    ctx.fillStyle = '#d8cdb6'; ctx.fillRect(0, 0, 64, 48);
+    ctx.fillStyle = '#6e5c47';
+    ctx.fillRect(0, 26, 64, 3); // horizontal collar beam
+    ctx.fillRect(20, 0, 3, 48);
+    ctx.fillRect(42, 0, 3, 48);
+    // Diagonal timber braces
+    ctx.strokeStyle = '#6e5c47'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(43, 46); ctx.lineTo(62, 28); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(21, 28); ctx.lineTo(42, 46); ctx.stroke();
+    // Iconic Black Star in left Fachwerk field (Image 3)
+    drawPixelStar(ctx, 14, 36, 8, 3.2, '#141618');
+  });
+  const fachMat = new THREE.MeshLambertMaterial({ map: fachTex, side: THREE.DoubleSide });
+  // Custom UVs so triangle maps cleanly to Fachwerk canvas
+  const gGeo = new THREE.BufferGeometry();
+  gGeo.setAttribute('position', new THREE.Float32BufferAttribute([x0, h, z0, x0, h, z1, x0, h + rh, zm], 3));
+  gGeo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0.5, 1], 2));
+  gGeo.setIndex([0, 1, 2]);
+  gGeo.computeVertexNormals();
+  wrap.add(new THREE.Mesh(gGeo, fachMat));
+
+  // 4. Central Front Grey-Trimmed Zwerchhaus Dormer Gable on South slope (Images 1 & 2)
+  const zwTex = pxCanvasTex(48, 48, (ctx) => {
+    ctx.fillStyle = '#bfc3c7'; ctx.fillRect(0, 0, 48, 48);
+    ctx.fillStyle = '#23272c';
+    ctx.fillRect(0, 0, 48, 4);
+    ctx.fillRect(0, 0, 3, 48);
+    ctx.fillRect(45, 0, 3, 48);
+    ctx.fillStyle = '#181d22';
+    ctx.fillRect(20, 18, 8, 12);
+  });
+  const zwMat = new THREE.MeshLambertMaterial({ map: zwTex });
+  const zw = new THREE.Mesh(new THREE.ConeGeometry(Math.min(2.6, len * 0.25), 2.4, 4), zwMat);
+  zw.rotation.y = Math.PI / 4;
+  zw.scale.set(1.1, 1.0, 0.7);
+  zw.position.set(cxL + 0.4, h + 1.0, z1 - 0.5);
+  wrap.add(zw);
+}
+
+function buildGerber3(group, b, spec, fh) {
+  const M = schlossMaterials();
+  const shape = shapeFromBuilding(b);
+  const plinthDepth = Math.max(1.5, fh.avgY - fh.minY + 1.5);
+  const plinthGeo = new THREE.ExtrudeGeometry(shape, { depth: plinthDepth, bevelEnabled: false });
+  plinthGeo.rotateX(-Math.PI / 2);
+  const plinth = new THREE.Mesh(plinthGeo, M.stone);
+  plinth.position.y = -plinthDepth + 0.05;
+  group.add(plinth);
+
+  const orient = eastFacingOrientation(b.outer);
+  const wrap = new THREE.Group();
+  wrap.position.set(orient.cx, 0, orient.cz);
+  wrap.rotation.y = orient.angle;
+  group.add(wrap);
+
+  const x0 = orient.minX, x1 = orient.maxX, z0 = orient.minZ, z1 = orient.maxZ;
+  const cxL = (x0 + x1) / 2, czL = (z0 + z1) / 2;
+  const len = Math.max(14, orient.dx), wid = Math.max(8, orient.dy);
+  const h = b.height || 10.2;
+
+  // South Front (Marstallstraße, Image 1): peeling buff-ochre upper 2 floors + pink graffiti ground floor!
+  const frontTex = pxCanvasTex(144, 96, (ctx) => {
+    // Upper 2 floors: weathered buff-ochre peeling plaster
+    ctx.fillStyle = '#cbb88c'; ctx.fillRect(0, 0, 144, 61);
+    for (let i = 0; i < 260; i++) {
+      ctx.fillStyle = i % 3 === 0 ? '#a89977' : (i % 3 === 1 ? '#d9caa4' : '#8f8572');
+      ctx.fillRect((i * 19) % 144, (i * 31) % 60, 4, 2);
+    }
+    // 6 columns x 2 rows of crisp white-framed windows
+    for (let col = 0; col < 6; col++) {
+      const wx = 8 + col * 23;
+      drawPixelWindow(ctx, wx, 9, 11, 17, { panesY: 3, frame: '#f0ece1', glass: col === 3 ? '#121518' : '#25333d' });
+      drawPixelWindow(ctx, wx, 35, 11, 17, { panesY: 3, frame: '#f0ece1', glass: col === 4 ? '#121518' : '#25333d' });
+    }
+
+    // Ground floor (y=61..95): faded coral-pink wall + "24 GERBER" + central door + portrait mural!
+    ctx.fillStyle = '#cc7c82'; ctx.fillRect(0, 61, 144, 35);
+    for (let i = 0; i < 120; i++) {
+      ctx.fillStyle = i % 2 ? '#b8686f' : '#db8e94';
+      ctx.fillRect((i * 23) % 144, 62 + (i * 17) % 33, 3, 2);
+    }
+    // Silver/blue throw-up tags along lower left & center
+    ctx.fillStyle = '#9aaec2'; ctx.fillRect(3, 76, 60, 18);
+    ctx.fillStyle = '#2d4d73'; ctx.fillRect(5, 81, 54, 9);
+    // Bold cyan-blue "24" and "GERBER" lettering (Image 1)
+    ctx.fillStyle = '#47c4f0';
+    ctx.font = 'bold 12px monospace';
+    ctx.fillText('24', 6, 74);
+    ctx.font = 'bold 11px monospace';
+    ctx.fillText('GERBER', 26, 74);
+
+    // Central entrance doorway
+    ctx.fillStyle = '#1e1916'; ctx.fillRect(67, 70, 14, 26);
+    ctx.fillStyle = '#9e5c38'; ctx.fillRect(65, 66, 18, 4);
+
+    // Famous monochrome portrait mural on the right (Image 1)
+    ctx.fillStyle = '#b4b8a4'; ctx.fillRect(96, 64, 32, 30);
+    ctx.fillStyle = '#d9dccb'; ctx.fillRect(102, 68, 20, 18); // face
+    ctx.fillStyle = '#3b4236'; ctx.fillRect(100, 65, 24, 6);  // hair
+    ctx.fillRect(102, 82, 20, 10); // beard
+    ctx.fillStyle = '#252a22'; ctx.fillRect(106, 73, 4, 2); ctx.fillRect(114, 73, 4, 2); // eyes
+    ctx.fillStyle = '#d94862'; ctx.fillRect(128, 72, 13, 18); // pink graffiti edge
+  });
+
+  const buffSideTex = pxCanvasTex(64, 96, (ctx) => {
+    ctx.fillStyle = '#c5b48a'; ctx.fillRect(0, 0, 64, 96);
+    for (let i = 0; i < 120; i++) {
+      ctx.fillStyle = i % 2 ? '#b1a079' : '#d5c69e';
+      ctx.fillRect((i * 17) % 64, (i * 29) % 96, 3, 2);
+    }
+    drawPixelWindow(ctx, 18, 12, 10, 15, { panesY: 2, frame: '#ece8dc' });
+    drawPixelWindow(ctx, 18, 38, 10, 15, { panesY: 2, frame: '#ece8dc' });
+  });
+
+  const frontMat = new THREE.MeshLambertMaterial({ map: frontTex });
+  const sideMat = new THREE.MeshLambertMaterial({ map: buffSideTex });
+
+  const body = new THREE.Mesh(
+    new THREE.BoxGeometry(len, h, wid),
+    [sideMat, sideMat, M.slate, M.stone, frontMat, sideMat]
+  );
+  body.position.set(cxL, h / 2, czL);
+  body.castShadow = body.receiveShadow = true;
+  wrap.add(body);
+
+  // Red-terracotta pitched roof
+  const rh = 4.6;
+  gableRoofX(wrap, M.roof, x0 - 0.2, x1 + 0.2, z0 - 0.2, z1 + 0.2, h, rh);
+
+  // Broad 4-window Central Zwerchhaus Gable with "NO WAR!" Banner (Image 1)
+  const zwTex = pxCanvasTex(80, 48, (ctx) => {
+    ctx.fillStyle = '#cbb88c'; ctx.fillRect(0, 0, 80, 48);
+    ctx.fillStyle = '#9c4734'; ctx.fillRect(0, 0, 80, 3);
+    for (const wx of [10, 27, 44, 61]) {
+      drawPixelWindow(ctx, wx, 10, 9, 15, { panesY: 2, frame: '#f0ece1' });
+    }
+    // Dark charcoal protest banner right under Zwerchhaus windows (Image 1)
+    ctx.fillStyle = '#1b1e21'; ctx.fillRect(10, 31, 60, 14);
+    ctx.fillStyle = '#e8e8e6';
+    ctx.font = 'bold 8px monospace';
+    ctx.fillText('NO WAR!', 20, 41);
+  });
+  const zwMat = new THREE.MeshLambertMaterial({ map: zwTex });
+  const zwW = Math.min(9.5, len * 0.48);
+  const zwBody = new THREE.Mesh(
+    new THREE.BoxGeometry(zwW, 3.0, 2.8),
+    [sideMat, sideMat, M.roof, sideMat, zwMat, sideMat]
+  );
+  zwBody.position.set(cxL, h + 1.5, z1 - 1.5);
+  zwBody.castShadow = true;
+  wrap.add(zwBody);
+
+  // Pediment roof over Zwerchhaus
+  const zwRoof = new THREE.Mesh(new THREE.ConeGeometry(zwW * 0.62, 2.1, 4), M.roof);
+  zwRoof.rotation.y = Math.PI / 4;
+  zwRoof.scale.set(1.0, 1.0, 0.45);
+  zwRoof.position.set(cxL, h + 4.0, z1 - 1.5);
+  wrap.add(zwRoof);
+
+  // Two flanking roof dormers + brick chimneys (Image 1)
+  addDormer(wrap, M, x0 + len * 0.14, h + 0.5, z1 - 1.4, M.roof, 'z');
+  addDormer(wrap, M, x1 - len * 0.14, h + 0.5, z1 - 1.4, M.roof, 'z');
+  addChimney(wrap, M, cxL - len * 0.28, h + 3.4, czL, 2.2);
+  addChimney(wrap, M, cxL + len * 0.28, h + 3.4, czL, 2.2);
+}
+
 // Sternbrücke (Photos 3, 5, 6, 7):
 // True 60 m bank-level limestone bridge over the Ilm, ~30 m of flat park forecourt
 // in front of the East Wing, and the 2 sandstone sphere pillars right at the East bank
@@ -3015,6 +3326,10 @@ function addLandmarkBuilding(b, spec) {
     buildGlockenturmBuchenwald(group, b, spec, fh);
   } else if (spec.style === 'hauptstaatsarchiv' || spec.feature === 'hauptstaatsarchiv') {
     buildHauptstaatsarchiv(group, b, spec, fh);
+  } else if (spec.style === 'gerber1') {
+    buildGerber1(group, b, spec, fh);
+  } else if (spec.style === 'gerber3') {
+    buildGerber3(group, b, spec, fh);
   } else {
     // Generic landmark extrusion
     const shape = shapeFromBuilding(b);
