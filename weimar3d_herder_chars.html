@@ -229,6 +229,7 @@ let gameHour = 12.0;   // Start um 12:00 Uhr mittags
 let timeScale = 20;    // Skyrim-Timescale: 20x Echtzeit (72 Min = 24h)
 let sunDir = [200, 280, 150];
 let moonDir = [-200, -280, 150];
+let theatreLights = [];
 
 const _cSkyDay = new THREE.Color(0xcfe4ff);
 const _cSkyGold = new THREE.Color(0xffad78);
@@ -989,7 +990,6 @@ rebuildRiverMesh();
 let buildings = [], grid = new Map(), cityMeshes = [];
 let streetGrid = new Map(), highwayGrid = new Map(), treeMeshes = [];
 let roadMeshes = [], roadDrawList = [];
-let theatreLights = [];
 const CELL = 25, SCELL = 40;
 
 const LANDMARKS = new Map([
