@@ -1310,6 +1310,17 @@ function schlossMaterials() {
     ctx.fillStyle = 'rgba(140,120,90,0.16)';
     for (let y = 0; y < h; y += 12) ctx.fillRect(0, y, w, 1);
   });
+  facadeTex.repeat.set(3, 2);
+  const annexTex = pxCanvasTex(48, 48, (ctx, w, h) => {
+    ctx.fillStyle = '#e0cba2'; ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 110; i++) {
+      ctx.fillStyle = i % 3 === 0 ? '#cdb98e' : (i % 3 === 1 ? '#ecdcb8' : '#e0cba2');
+      ctx.fillRect((i * 19) % w, (i * 31) % h, 2, 1);
+    }
+    ctx.fillStyle = 'rgba(150,128,94,0.28)';
+    for (let y = 0; y < h; y += 8) ctx.fillRect(0, y, w, 1);
+  });
+  annexTex.repeat.set(2, 2);
   const roofTex = pxCanvasTex(48, 48, (ctx, w, h) => {
     ctx.fillStyle = '#9c4a3c'; ctx.fillRect(0, 0, w, h);
     for (let y = 0; y < h; y += 6) {
@@ -1406,6 +1417,7 @@ function schlossMaterials() {
   });
   schlossMats = {
     facade: new THREE.MeshLambertMaterial({ map: facadeTex }),
+    annex: new THREE.MeshLambertMaterial({ map: annexTex }),
     roof: new THREE.MeshLambertMaterial({ map: roofTex, side: THREE.DoubleSide }),
     slate: new THREE.MeshLambertMaterial({ map: slateTex, side: THREE.DoubleSide }),
     copper: new THREE.MeshLambertMaterial({ map: copperTex }),
@@ -1730,7 +1742,7 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
   mkWing(cx + gateW / 2, zS - wS, x1 - wE, zS, southTop, 'hipX', 4.2);
 
   // Tor: Sturz + Tonnengewoelbe (exakt passend, ohne Ueberlappung)
-  const lintel = new THREE.Mesh(new THREE.BoxGeometry(gateW, southTop - 4.4, wS), M.facade);
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(gateW, southTop - 4.4, wS), M.annex);
   lintel.position.set(cx, (southTop + 4.4) / 2, zS - wS / 2);
   lintel.castShadow = lintel.receiveShadow = true;
   group.add(lintel);
