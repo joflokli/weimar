@@ -1051,9 +1051,10 @@ function detectExtraLandmark(tags, outer) {
   }
   const areaAbs = Math.abs(ringArea(outer));
 
-  // Jobcenter / Agentur für Arbeit (ONLY Eduard-Rosenthal-Straße 19 — no neighbor clones!)
-  if ((street.includes('Eduard-Rosenthal') && hnr === '19') ||
-      name.includes('Agentur für Arbeit') || name.includes('Jobcenter') || name.includes('Arbeitsagentur')) {
+  // Jobcenter / Agentur für Arbeit (Eduard-Rosenthal-Straße 43, 50.98827, 11.33738)
+  if ((street.includes('Eduard-Rosenthal') && hnr === '43') ||
+      name.includes('Agentur für Arbeit') || name.includes('Jobcenter') || name.includes('Arbeitsagentur') ||
+      (Math.hypot(bb.cx - 538, bb.cy - 976) < 35 && areaAbs > 600)) {
     return { name: name || 'Agentur für Arbeit / Jobcenter', style: 'jobcenter', height: 17.5, roof: 'flat', roofColor: '#5c6066', wall: '#777a7d', trim: '#aeb3b7', feature: 'jobcenter' };
   }
 
