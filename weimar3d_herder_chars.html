@@ -2444,6 +2444,39 @@ function inRing(x, y, r) {
   return inside;
 }
 
+// Abstand eines Punkts zum Umriss eines Schloss-Rings (in Metern)
+function distToRing(x, y, ring) {
+  let best = Infinity;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], q = ring[(i + 1) % ring.length];
+    const vx = q.x - a.x, vy = q.y - a.y;
+    const wx = x - a.x, wy = y - a.y;
+    const len2 = vx * vx + vy * vy;
+    const t = len2 > 0 ? Math.max(0, Math.min(1, (wx * vx + wy * vy) / len2)) : 0;
+    best = Math.min(best, Math.hypot(x - (a.x + vx * t), y - (a.y + vy * t)));
+  }
+  return best;
+}
+
+// Schloss-Anbauten (runde Wehrtürme, schmale Wehrmauern) in Burgplatz-Nähe ausblenden
+function isSchlossAnbau(b, ring) {
+  const bb = boundsOf(b.outer);
+  const d = distToRing(bb.cx, bb.cy, ring);
+  if (d > 60) return false;
+  const area = Math.abs(ringArea(b.outer));
+  let perim = 0;
+  for (let i = 0; i < b.outer.length; i++) {
+    const a = b.outer[i], q = b.outer[(i + 1) % b.outer.length];
+    perim += Math.hypot(q.x - a.x, q.y - a.y);
+  }
+  const meanW = perim > 0 ? 2 * area / perim : 99;
+  const dx = Math.max(bb.dx, 0.01), dy = Math.max(bb.dy, 0.01);
+  const fill = area / (dx * dy);
+  const roundTower = area < 450 && Math.max(dx, dy) < 20 && fill > 0.55 && fill < 0.93;
+  const curtainWall = meanW < 4.2 && Math.max(dx, dy) > 10;
+  return roundTower || curtainWall;
+}
+
 // höchstes Gebäude, dessen Umriss die Position enthält (Norden = -z)
 function buildingAt(x, z) {
   let hit = null;
@@ -2555,7 +2588,7 @@ async function build(data) {
     }
     const { id, outer, holes, tags, spec, height, isLandmark } = w;
     const b = { id, outer, holes, height, tags, spec };
-    if (!isLandmark && schlossRing && inRing(b.outer[0].x, b.outer[0].y, schlossRing)) continue;
+    if (!isLandmark && schlossRing && (inRing(b.outer[0].x, b.outer[0].y, schlossRing) || isSchlossAnbau(b, schlossRing))) continue;
 
     try {
       if (isLandmark) {
