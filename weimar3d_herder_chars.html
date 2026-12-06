@@ -504,6 +504,9 @@ function detectExtraLandmark(tags, outer) {
   if (name.includes('Glockenturm') && bb.cy > 2400) {
     return {name: name || 'Glockenturm Buchenwald', style:'memorialTower', height:50.7, roof:'flat', roofColor:'#c7bea8', wall:'#d8cfb8', trim:'#ede6d3', feature:'none'};
   }
+  if (Math.hypot(bb.cx - 132, bb.cy - 79) < 14) {
+    return {name: name || 'Torhaus (Bastille)', style:'bastille', height:12, roof:'gable', roofColor:'#323943', wall:'#aab3ba', trim:'#e3b83a', feature:'none'};
+  }
   return null;
 }
 
@@ -616,15 +619,16 @@ function pixelCanvasTexture(kind, spec) {
     const isRen = spec.style === 'renaissance';
     const isBau = spec.style === 'bauhausCube' || spec.style === 'bauhausMuseum';
     const isHerd = spec.style === 'herderkirche';
-    const mortar = isRen ? '#8b6558' : (isBau ? '#9a9e9f' : (isHerd ? '#bfc2c0' : '#aa987a'));
-    const light  = isRen ? '#e2b69a' : (isBau ? '#eef0ef' : (isHerd ? '#e3e5e4' : '#eadfc9'));
+    const isBas = spec.style === 'bastille';
+    const mortar = isBas ? '#8e979e' : (isRen ? '#8b6558' : (isBau ? '#9a9e9f' : (isHerd ? '#bfc2c0' : '#aa987a')));
+    const light  = isBas ? '#c5ccd1' : (isRen ? '#e2b69a' : (isBau ? '#eef0ef' : (isHerd ? '#e3e5e4' : '#eadfc9')));
     const course = isBau ? 16 : 12;
     for (let y=8; y<96; y+=course) {
       ctx.fillStyle = mortar; ctx.fillRect(0,y,96,1);
       ctx.fillStyle = light;  ctx.fillRect(0,y-1,96,1);
       const offset = (y % (course*2) === 8) ? 0 : 12;
       for (let x=offset; x<96; x+=24) {
-        ctx.fillStyle = isHerd ? 'rgba(80,86,88,.08)' : 'rgba(74,54,38,.14)'; ctx.fillRect(x,y-(course-2),1,course-3);
+        ctx.fillStyle = isBas ? 'rgba(60,70,78,.16)' : (isHerd ? 'rgba(80,86,88,.08)' : 'rgba(74,54,38,.14)'); ctx.fillRect(x,y-(course-2),1,course-3);
         ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(x+1,y-(course-2),1,course-3);
       }
     }
