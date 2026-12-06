@@ -1312,13 +1312,15 @@ function schlossMaterials() {
   });
   facadeTex.repeat.set(3, 2);
   const annexTex = pxCanvasTex(48, 48, (ctx, w, h) => {
-    ctx.fillStyle = '#e0cba2'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#b4bcc3'; ctx.fillRect(0, 0, w, h);
     for (let i = 0; i < 110; i++) {
-      ctx.fillStyle = i % 3 === 0 ? '#cdb98e' : (i % 3 === 1 ? '#ecdcb8' : '#e0cba2');
+      ctx.fillStyle = i % 3 === 0 ? '#a2abb3' : (i % 3 === 1 ? '#c3cad0' : '#b4bcc3');
       ctx.fillRect((i * 19) % w, (i * 31) % h, 2, 1);
     }
-    ctx.fillStyle = 'rgba(150,128,94,0.28)';
+    ctx.fillStyle = 'rgba(88,100,110,0.28)';
     for (let y = 0; y < h; y += 8) ctx.fillRect(0, y, w, 1);
+    ctx.fillStyle = 'rgba(120,130,138,0.35)';
+    for (let i = 0; i < 14; i++) ctx.fillRect((i * 37) % w, (i * 23) % h, 1, 4);
   });
   annexTex.repeat.set(2, 2);
   const roofTex = pxCanvasTex(48, 48, (ctx, w, h) => {
@@ -1726,6 +1728,7 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
     else if (roofKind === 'slateZ') gableRoofZ(group, M.slate, wx0 - 0.25, wx1 + 0.25, wz0 - 0.25, wz1 + 0.25, h, rh);
     else if (roofKind === 'hipZ') hipRoofZ(group, M.roof, wx0 - 0.25, wx1 + 0.25, wz0 - 0.25, wz1 + 0.25, h, rh);
     else if (roofKind === 'hipX') hipRoofX(group, M.roof, wx0 - 0.25, wx1 + 0.25, wz0 - 0.25, wz1 + 0.25, h, rh);
+    else if (roofKind === 'hipXS') hipRoofX(group, M.slate, wx0 - 0.25, wx1 + 0.25, wz0 - 0.25, wz1 + 0.25, h, rh);
     addBoxCollider(wx0, wz0, wx1, wz1, baseY + h + 0.4);
     return h;
   };
@@ -1736,9 +1739,9 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
   const northTop = mkWing(x0, zN, x1 - wE, zN + wN, 12.6, 'gableX', 7.5);
   // Westfluegel (Schieferdach, zwischen Nord- und Suedfluegel)
   const westTop = mkWing(x0, zN + wN, x0 + wW, zS - wS, 12.6, 'slateZ', 5.4);
-  // Suedfluegel (Eingangsseite) mit Torluecke
+  // Suedfluegel (Eingangsseite) mit Torluecke; Abschnitt westlich des Tores = Bastille (graue Fassade, Schieferdach)
   const southTop = 13.2;
-  mkWing(x0 + 8.5, zS - wS, cx - gateW / 2, zS, southTop, 'hipX', 4.2);
+  mkWing(x0 + 8.5, zS - wS, cx - gateW / 2, zS, southTop, 'hipXS', 4.2, M.annex);
   mkWing(cx + gateW / 2, zS - wS, x1 - wE, zS, southTop, 'hipX', 4.2);
 
   // Tor: Sturz + Tonnengewoelbe (exakt passend, ohne Ueberlappung)
@@ -1750,6 +1753,7 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
   vault.rotation.z = Math.PI / 2;
   vault.position.set(cx, floorY + 2.2, zS - wS / 2);
   group.add(vault);
+  hipRoofX(group, M.slate, cx - gateW / 2 - 0.25, cx + gateW / 2 + 0.25, zS - wS - 0.25, zS + 0.25, southTop, 2.4);
 
   // Fenster Suedfassade (2 Obergeschosse, Oberlicht ueber dem Tor)
   for (let row = 1; row < 3; row++) {
@@ -1760,11 +1764,14 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
       const n = Math.max(1, Math.floor((xb - xa) / 5));
       for (let i = 0; i < n; i++) {
         const x = xa + (xb - xa) * ((i + 0.5) / n);
-        schlossWindow(group, M, x, wy, zS + 0.12, 0, false);
+        schlossWindow(group, M, x, wy, zS + 0.12, 0, false, M.accent);
       }
     }
   }
   schlossWindow(group, M, cx, floorY + 6.6, zS + 0.12, 0, true, M.accent);
+  for (const dx of [-1.55, 1.55]) {
+    schlossWindow(group, M, cx + dx, floorY + 8.8, zS + 0.12, 0, false, M.accent);
+  }
 
   // Fenster Nordfluegel (Hofseite)
   for (let row = 0; row < 3; row++) {
@@ -1848,7 +1855,7 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
     addDormer(group, M, x1 - wE + 1.0, eastTop + 0.4, zN + 6 + (zS - zN - 12) * (i / 3), M.roof, 'x-');
   }
   for (let i = 0; i < 3; i++) {
-    addDormer(group, M, x0 + 12 + (cx - gateW / 2 - x0 - 24) * (i / 2), southTop + 0.4, zS - 1.4, M.roof, 'z');
+    addDormer(group, M, x0 + 12 + (cx - gateW / 2 - x0 - 24) * (i / 2), southTop + 0.4, zS - 1.4, M.slate, 'z');
   }
 
 }
