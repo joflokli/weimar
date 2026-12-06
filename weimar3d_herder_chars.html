@@ -1711,6 +1711,7 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
     if (roofKind === 'gableX') gableRoofX(group, M.roof, wx0 - 0.25, wx1 + 0.25, wz0 - 0.25, wz1 + 0.25, h, rh);
     else if (roofKind === 'gableZ') gableRoofZ(group, M.roof, wx0 - 0.25, wx1 + 0.25, wz0 - 0.25, wz1 + 0.25, h, rh);
     else if (roofKind === 'slateX') gableRoofX(group, M.slate, wx0 - 0.25, wx1 + 0.25, wz0 - 0.25, wz1 + 0.25, h, rh);
+    else if (roofKind === 'slateZ') gableRoofZ(group, M.slate, wx0 - 0.25, wx1 + 0.25, wz0 - 0.25, wz1 + 0.25, h, rh);
     else if (roofKind === 'hipZ') hipRoofZ(group, M.roof, wx0 - 0.25, wx1 + 0.25, wz0 - 0.25, wz1 + 0.25, h, rh);
     else if (roofKind === 'hipX') hipRoofX(group, M.roof, wx0 - 0.25, wx1 + 0.25, wz0 - 0.25, wz1 + 0.25, h, rh);
     addBoxCollider(wx0, wz0, wx1, wz1, baseY + h + 0.4);
@@ -1719,10 +1720,10 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
 
   // Ostfluegel (Ilm-Seite, durchgehend)
   const eastTop = mkWing(x1 - wE, zN, x1, zS, 13.2, 'hipZ', 5.6);
-  // Nordfluegel (Schieferdach, stoesst an Ostfluegel)
-  const northTop = mkWing(x0, zN, x1 - wE, zN + wN, 12.6, 'slateX', 7.5);
-  // Westfluegel (zwischen Nord- und Suedfluegel)
-  const westTop = mkWing(x0, zN + wN, x0 + wW, zS - wS, 12.6, 'gableZ', 5.4);
+  // Nordfluegel (Rotdach, stoesst an Ostfluegel)
+  const northTop = mkWing(x0, zN, x1 - wE, zN + wN, 12.6, 'gableX', 7.5);
+  // Westfluegel (Schieferdach, zwischen Nord- und Suedfluegel)
+  const westTop = mkWing(x0, zN + wN, x0 + wW, zS - wS, 12.6, 'slateZ', 5.4);
   // Suedfluegel (Eingangsseite) mit Torluecke
   const southTop = 13.2;
   mkWing(x0 + 8.5, zS - wS, cx - gateW / 2, zS, southTop, 'hipX', 4.2);
@@ -1823,13 +1824,13 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
 
   // Dachhaeuschen: 4 Schiefer (Nord), 5 rot (West), 4 rot (Ost), 3 rot (Sued)
   for (let i = 0; i < 4; i++) {
-    addDormer(group, M, x0 + 8 + (x1 - wE - x0 - 16) * (i / 3), northTop + 0.4, zN + wN - 1.4, M.slate, 'z');
+    addDormer(group, M, x0 + 8 + (x1 - wE - x0 - 16) * (i / 3), northTop + 0.4, zN + wN - 1.4, M.roof, 'z');
   }
   for (let i = 0; i < 2; i++) {
-    addDormer(group, M, x0 + wW - 1.4, westTop + 0.4, zN + wN + 5 + (zS - wS - zN - wN - 10) * (i / 1), M.roof, 'x');
+    addDormer(group, M, x0 + wW - 1.4, westTop + 0.4, zN + wN + 5 + (zS - wS - zN - wN - 10) * (i / 1), M.slate, 'x');
   }
   for (let i = 0; i < 3; i++) {
-    addDormer(group, M, x0 + wW - 1.4, westTop + 0.4, zN + wN + 5 + (zS - wS - zN - wN - 10) * ((i + 2) / 4), M.roof, 'x');
+    addDormer(group, M, x0 + wW - 1.4, westTop + 0.4, zN + wN + 5 + (zS - wS - zN - wN - 10) * ((i + 2) / 4), M.slate, 'x');
   }
   for (let i = 0; i < 4; i++) {
     addDormer(group, M, x1 - wE + 1.0, eastTop + 0.4, zN + 6 + (zS - zN - 12) * (i / 3), M.roof, 'x-');
@@ -1941,22 +1942,24 @@ function addGenericBuilding(b) {
   const shape = shapeFromBuilding(b);
   if (b.holes && b.holes.length) shape.holes = b.holes.map(h => new THREE.Path(h));
   const key = Math.floor(b.outer[0].x / 500) + ',' + Math.floor(b.outer[0].y / 500);
-  if (!tiles.has(key)) tiles.set(key, [{pos:[],nor:[],uv:[]}, {pos:[],nor:[],uv:[]}]);
+  if (!tiles.has(key)) tiles.set(key, [{pos:[],nor:[],uv:[],col:[]}, {pos:[],nor:[],uv:[],col:[]}]);
   const [walls, roofs] = tiles.get(key);
-  const append = (target, geo, y) => {
+  const wc = b.wallColor ? [b.wallColor.r, b.wallColor.g, b.wallColor.b] : null;
+  const append = (target, geo, y, col) => {
     const flat = geo.index ? geo.toNonIndexed() : geo;
     const P = flat.attributes.position, N = flat.attributes.normal, U = flat.attributes.uv;
     for (let i = 0; i < P.count; i++) {
       target.pos.push(P.getX(i), P.getY(i) + y, P.getZ(i));
       target.nor.push(N.getX(i), N.getY(i), N.getZ(i));
       target.uv.push(U.getX(i), U.getY(i));
+      if (col) target.col.push(col[0], col[1], col[2]);
     }
     if (flat !== geo) flat.dispose();
     geo.dispose();
   };
   const wall = new THREE.ExtrudeGeometry(shape, { depth: b.height, bevelEnabled: false });
   wall.rotateX(-Math.PI / 2);
-  append(walls, wall, fh.avgY);
+  append(walls, wall, fh.avgY, wc);
   const cap = new THREE.ShapeGeometry(shape);
   cap.rotateX(-Math.PI / 2);
   append(roofs, cap, fh.avgY + b.height + 0.05);
@@ -1964,7 +1967,7 @@ function addGenericBuilding(b) {
 
 function flushTiles() {
   genericMats ??= [
-    new THREE.MeshLambertMaterial({ map: pixelCanvasTexture('wall', { wall:'#c8b8a0', style:'masonry' }) }),
+    new THREE.MeshLambertMaterial({ map: pixelCanvasTexture('wall', { wall:'#c8b8a0', style:'masonry' }), vertexColors: true }),
     new THREE.MeshLambertMaterial({ map: pixelCanvasTexture('roof', { roofColor:'#6a4a3a' }), side: THREE.DoubleSide })
   ];
   for (const parts of tiles.values()) parts.forEach((d, i) => {
@@ -1972,6 +1975,7 @@ function flushTiles() {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(d.pos, 3));
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(d.nor, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(d.uv, 2));
+    if (d.col && d.col.length) geo.setAttribute('color', new THREE.Float32BufferAttribute(d.col, 3));
     const mesh = new THREE.Mesh(geo, genericMats[i]);
     mesh.castShadow = i === 0; mesh.receiveShadow = true;
     scene.add(mesh); worldObjects.push(mesh);
@@ -2481,6 +2485,7 @@ async function build(data) {
         id: e.id, tags: e.tags || {}, outer,
         holes: inners.filter(h => inRing(h[0].x, h[0].y, outer)),
         height: spec ? spec.height : est.height,
+        wallColor: spec ? (spec.wall ? new THREE.Color(spec.wall) : null) : est.color,
         spec, isLandmark: !!spec
       });
     }
