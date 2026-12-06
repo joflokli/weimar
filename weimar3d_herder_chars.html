@@ -1043,23 +1043,21 @@ function detectExtraLandmark(tags, outer) {
   }
   const areaAbs = Math.abs(ringArea(outer));
 
-  // Jobcenter / Agentur für Arbeit (Eduard-Rosenthal-Straße 19)
-  if ((street.includes('Eduard-Rosenthal') && (hnr === '19' || hnr === '17')) ||
-      name.includes('Agentur für Arbeit') || name.includes('Jobcenter') || name.includes('Arbeitsagentur') ||
-      (Math.hypot(bb.cx - 428, bb.cy - 1002) < 42 && areaAbs > 550)) {
+  // Jobcenter / Agentur für Arbeit (ONLY Eduard-Rosenthal-Straße 19 — no neighbor clones!)
+  if ((street.includes('Eduard-Rosenthal') && hnr === '19') ||
+      name.includes('Agentur für Arbeit') || name.includes('Jobcenter') || name.includes('Arbeitsagentur')) {
     return { name: name || 'Agentur für Arbeit / Jobcenter', style: 'jobcenter', height: 17.5, roof: 'flat', roofColor: '#5c6066', wall: '#777a7d', trim: '#aeb3b7', feature: 'jobcenter' };
   }
 
-  // Weimar Atrium (Friedensstraße 1)
-  if (name.includes('Atrium') || (street === 'Friedensstraße' && hnr === '1') ||
-      (Math.hypot(bb.cx - 55, bb.cy - 675) < 95 && areaAbs > 2200)) {
+  // Weimar Atrium (ONLY Friedensstraße 1 / Atrium — excludes Police Department!)
+  if (name.includes('Atrium') || (street === 'Friedensstraße' && hnr === '1')) {
     return { name: name || 'Weimar Atrium', style: 'weimar_atrium', height: 16.5, roof: 'flat', roofColor: '#c7cbcd', wall: '#d8dcde', trim: '#d62820', feature: 'weimar_atrium' };
   }
 
-  // Gauforum / Thüringer Landesverwaltungsamt (Jorge-Semprún-Platz)
+  // Gauforum / Thüringer Landesverwaltungsamt (ONLY the 3 monumental wings > 1400 m² around Jorge-Semprún-Platz!)
   if (name.includes('Gauforum') || name.includes('Landesverwaltungsamt') || name.includes('Mehrzweckhalle') ||
-      street === 'Jorge-Semprún-Platz' ||
-      (bb.cx > -345 && bb.cx < -80 && bb.cy > 560 && bb.cy < 835 && (bb.dx > 28 || bb.dy > 28))) {
+      (street === 'Jorge-Semprún-Platz' && areaAbs > 1000) ||
+      (bb.cx > -345 && bb.cx < -80 && bb.cy > 570 && bb.cy < 775 && areaAbs > 1400 && Math.max(bb.dx, bb.dy) > 55)) {
     const isWest = bb.cx < -265 && bb.dy > bb.dx * 0.9;
     return {
       name: name || 'Gauforum / Thüringer Landesverwaltungsamt',
@@ -1069,16 +1067,14 @@ function detectExtraLandmark(tags, outer) {
     };
   }
 
-  // Kasseturm (Goetheplatz 10)
-  if (name.includes('Kasseturm') || (street === 'Goetheplatz' && hnr === '10') ||
-      (Math.hypot(bb.cx - (-211), bb.cy - 218) < 18 && bb.dx < 22 && bb.dy < 22)) {
+  // Kasseturm (ONLY the real Goetheplatz 10 tower — removes all 5 trash clones!)
+  if (name.includes('Kasseturm') || (street === 'Goetheplatz' && hnr === '10')) {
     return { name: name || 'Kasseturm', style: 'kasseturm', height: 10.8, roof: 'cone', roofColor: '#a34c35', wall: '#e2d2a8', trim: '#9e5c4a', feature: 'kasseturm' };
   }
 
-  // mon ami (Goetheplatz 11)
+  // mon ami (ONLY the real Goetheplatz 11 building — removes wrong neighbor textures!)
   if (name.toLowerCase().includes('mon ami') || name.toLowerCase().includes('monami') ||
-      (street === 'Goetheplatz' && hnr === '11') ||
-      (Math.hypot(bb.cx - (-250), bb.cy - 245) < 35 && (bb.dx > 18 || bb.dy > 18))) {
+      (street === 'Goetheplatz' && hnr === '11')) {
     return { name: name || 'mon ami (Jugend- und Kulturzentrum)', style: 'monami', height: 12.6, roof: 'hipped', roofColor: '#4a5057', wall: '#dcded9', trim: '#a65442', feature: 'monami' };
   }
   return null;
@@ -4016,36 +4012,35 @@ function buildWeimarAtrium(group, b, spec, fh) {
   const fCx = (x0 + x1) / 2;
 
   // Iconic Friedensstraße South Facade Texture (256x112 px):
-  // Ribbed silver mesh + giant monochrome 3-figure mural + red "WEIMAR | ATRIUM" portal!
+  // Entrance shifted East along South wall, 3-figure mural cleanly framed to the right!
   const atriumSouthTex = pxCanvasTex(256, 112, (ctx) => {
     ctx.fillStyle = '#d9dddf'; ctx.fillRect(0, 0, 256, 86);
     for (let x = 0; x < 256; x += 3) {
       ctx.fillStyle = '#c8cdd0'; ctx.fillRect(x, 0, 1, 86);
       ctx.fillStyle = '#eaeeef'; ctx.fillRect(x + 1, 0, 1, 86);
     }
-    // Giant monochrome greyscale print of the 3 seated figures across center-right (Photo 3!)
-    // Figure 1 (left seated woman, pale sepia-grey)
+    // Giant monochrome greyscale print of the 3 seated figures across right half
     ctx.fillStyle = 'rgba(130,130,128,0.42)';
-    ctx.fillRect(88, 34, 24, 48);
+    ctx.fillRect(114, 34, 24, 48);
     ctx.fillStyle = 'rgba(90,90,88,0.55)';
-    ctx.beginPath(); ctx.arc(98, 28, 10, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(124, 28, 10, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = 'rgba(195,195,190,0.65)';
-    ctx.beginPath(); ctx.arc(100, 29, 7, 0, Math.PI * 2); ctx.fill();
-    // Figure 2 (center bearded gentleman in dark coat)
+    ctx.beginPath(); ctx.arc(126, 29, 7, 0, Math.PI * 2); ctx.fill();
+
     ctx.fillStyle = 'rgba(72,74,76,0.58)';
-    ctx.fillRect(112, 28, 28, 56);
-    ctx.beginPath(); ctx.arc(124, 22, 11, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(138, 28, 28, 56);
+    ctx.beginPath(); ctx.arc(150, 22, 11, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = 'rgba(190,190,185,0.72)';
-    ctx.beginPath(); ctx.arc(124, 22, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(150, 22, 7, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = 'rgba(110,112,114,0.65)';
-    ctx.fillRect(120, 25, 8, 5); // beard
-    // Figure 3 (right seated figure in dark cap/coat pointing left)
+    ctx.fillRect(146, 25, 8, 5);
+
     ctx.fillStyle = 'rgba(65,68,70,0.62)';
-    ctx.fillRect(160, 44, 34, 40);
-    ctx.fillRect(142, 46, 22, 12); // outstretched arm
-    ctx.beginPath(); ctx.arc(182, 34, 11, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(184, 44, 34, 40);
+    ctx.fillRect(166, 46, 22, 12);
+    ctx.beginPath(); ctx.arc(206, 34, 11, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = 'rgba(185,185,180,0.70)';
-    ctx.beginPath(); ctx.arc(179, 36, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(203, 36, 6, 0, Math.PI * 2); ctx.fill();
 
     // Lower translucent glass storefront strip
     ctx.fillStyle = '#e0e7ea'; ctx.fillRect(0, 86, 256, 26);
@@ -4054,15 +4049,14 @@ function buildWeimarAtrium(group, b, spec, fh) {
       ctx.fillStyle = '#c4d5dc'; ctx.fillRect(x + 1, 91, 4, 16);
     }
 
-    // Signal-Red Entrance Box on left ("WEIMAR | ATRIUM", Photos 2 & 3)
-    ctx.fillStyle = '#d62820'; ctx.fillRect(18, 60, 52, 26);
+    // Signal-Red Entrance Box shifted East ("WEIMAR | ATRIUM", centered at ~28% of wall!)
+    ctx.fillStyle = '#d62820'; ctx.fillRect(46, 60, 52, 26);
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 7px system-ui';
-    ctx.fillText('WEIMAR | ATRIUM', 21, 81);
-    // Recessed lit mall entrance doorway under red sign
-    ctx.fillStyle = '#25292d'; ctx.fillRect(20, 86, 48, 26);
-    ctx.fillStyle = '#e8d79b'; ctx.fillRect(24, 92, 40, 18); // warm interior mall glow
-    ctx.fillStyle = '#33383e'; ctx.fillRect(36, 92, 2, 18); ctx.fillRect(50, 92, 2, 18);
+    ctx.fillText('WEIMAR | ATRIUM', 49, 81);
+    ctx.fillStyle = '#25292d'; ctx.fillRect(48, 86, 48, 26);
+    ctx.fillStyle = '#e8d79b'; ctx.fillRect(52, 92, 40, 18);
+    ctx.fillStyle = '#33383e'; ctx.fillRect(64, 92, 2, 18); ctx.fillRect(78, 92, 2, 18);
   });
 
   const southPanel = new THREE.Mesh(
@@ -4072,16 +4066,16 @@ function buildWeimarAtrium(group, b, spec, fh) {
   southPanel.position.set(fCx, h / 2, z1 + 0.14);
   wrap.add(southPanel);
 
-  // Coral-red sloping entrance ramp leading out to Friedensstraße (Photo 3!)
+  // Coral-red sloping entrance ramp shifted East to match red entrance portal (28% along wall)
   const rampMat = new THREE.MeshLambertMaterial({ color: 0xd96e6a });
-  const rampX = x0 + fLen * 0.17;
+  const rampX = x0 + fLen * 0.28;
   const ramp = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.3, 12.0), rampMat);
   ramp.position.set(rampX, 0.45, z1 + 6.0);
   ramp.rotation.x = 0.06;
   ramp.receiveShadow = true;
   wrap.add(ramp);
 
-  // Iconic Tenant Billboard Pylon ("3D KINO / SATURN / INTERSPORT / ROSSMANN", Photo 2 & 3!)
+  // Tenant Billboard Pylon moved East (just West of ramp) and rotated 90 degrees!
   const pylonTex = pxCanvasTex(96, 48, (ctx) => {
     ctx.fillStyle = '#181b1e'; ctx.fillRect(0, 0, 96, 16);
     ctx.fillStyle = '#ffffff'; ctx.font = 'bold 8px system-ui'; ctx.fillText('3D KINO', 4, 11);
@@ -4093,12 +4087,13 @@ function buildWeimarAtrium(group, b, spec, fh) {
     ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 32, 96, 16);
     ctx.fillStyle = '#c81d25'; ctx.font = 'bold 10px system-ui'; ctx.fillText('ROSSMANN', 10, 44);
   });
-  const pylonX = x0 + fLen * 0.08;
+  const pylonX = x0 + fLen * 0.18;
   const post = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 7.2, 10), M.frameDark);
-  post.position.set(pylonX, 3.6, z1 + 4.2);
+  post.position.set(pylonX, 3.6, z1 + 5.2);
   wrap.add(post);
   const board = new THREE.Mesh(new THREE.BoxGeometry(10.5, 4.8, 0.7), new THREE.MeshLambertMaterial({ map: pylonTex }));
-  board.position.set(pylonX, 7.2, z1 + 4.2);
+  board.position.set(pylonX, 7.2, z1 + 5.2);
+  board.rotation.y = Math.PI / 2; // turned 90 degrees!
   board.castShadow = true;
   wrap.add(board);
 
@@ -4316,21 +4311,46 @@ function buildMonAmi(group, b, spec, fh) {
   // Slate hipped roof hugging exact OSM polygon
   addPolygonRoof(group, b.outer, h, 3.6, M.slate);
 
-  // Central 5-bay classical Risalit + Balcony + Red-Terracotta Corinthian Capitals & Pediment (Photo 6!)
-  const orient = footprintOrientation(b.outer);
+  // Orient local +X pointing NORTH (toward Kasseturm) and local +Z pointing EAST (facing Goetheplatz!)
+  let northAngle = Math.PI / 2;
+  let bestLen = -1;
+  for (let i = 0; i < b.outer.length; i++) {
+    const a = b.outer[i], q = b.outer[(i + 1) % b.outer.length];
+    const edx = q.x - a.x, edz = -(q.y - a.y);
+    const len = Math.hypot(edx, edz);
+    // Pick longest North-pointing edge (edz < 0)
+    if (len > bestLen && edz < -Math.abs(edx) * 0.5) {
+      bestLen = len;
+      northAngle = -Math.atan2(edz, edx);
+    }
+  }
+  const bb = boundsOf(b.outer);
+  const cx = bb.cx, cz = -bb.cy;
+  const ca = Math.cos(northAngle), sa = Math.sin(northAngle);
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const p of b.outer) {
+    const vx = p.x - cx, vz = -p.y - cz;
+    const lx = vx * ca - vz * sa, lz = vx * sa + vz * ca;
+    if (lx < minX) minX = lx; if (lx > maxX) maxX = lx;
+    if (lz < minZ) minZ = lz; if (lz > maxZ) maxZ = lz;
+  }
+
   const wrap = new THREE.Group();
-  wrap.position.set(orient.cx, 0, orient.cz);
-  wrap.rotation.y = orient.angle;
+  wrap.position.set(cx, 0, cz);
+  wrap.rotation.y = northAngle;
   group.add(wrap);
 
+  const midX = (minX + maxX) / 2, midZ = (minZ + maxZ) / 2;
+  const spanX = maxX - minX;
+
+  // Central 5-bay classical Risalit + Balcony + Red-Terracotta Corinthian Capitals & Pediment on EAST (Goetheplatz) face!
   const risTex = pxCanvasTex(128, 96, (ctx) => {
     ctx.fillStyle = '#e0e2dd'; ctx.fillRect(0, 0, 128, 96);
     ctx.fillStyle = '#d2d5cf'; ctx.fillRect(0, 60, 128, 36);
-    // 6 Classical pilasters with iconic terracotta-red Corinthian capitals (Photo 6!)
     for (let p = 0; p < 6; p++) {
       const px = 4 + p * 23;
       ctx.fillStyle = '#eff1ec'; ctx.fillRect(px, 14, 5, 44);
-      ctx.fillStyle = '#a84f3d'; ctx.fillRect(px - 1, 9, 7, 6); // terracotta Corinthian capital!
+      ctx.fillStyle = '#a84f3d'; ctx.fillRect(px - 1, 9, 7, 6);
       ctx.fillStyle = '#c96b57'; ctx.fillRect(px, 10, 5, 2);
     }
     ctx.fillStyle = '#eef0eb'; ctx.fillRect(0, 0, 128, 7);
@@ -4341,67 +4361,68 @@ function buildMonAmi(group, b, spec, fh) {
       drawPixelWindow(ctx, wx, 65, 11, 22, { panesY: 3, frame: '#e5e7e2' });
     }
   });
-  const risW = Math.min(16, orient.dx * 0.42);
-  const risZ = orient.maxZ + 0.35;
+  const risW = Math.min(16, spanX * 0.42);
+  const risZ = maxZ + 0.35; // East face facing Goetheplatz
   const risMesh = new THREE.Mesh(
     new THREE.BoxGeometry(risW, h + 1.2, 1.0),
     [wallMat, wallMat, M.slate, wallMat, new THREE.MeshLambertMaterial({ map: risTex }), wallMat]
   );
-  risMesh.position.set((orient.minX + orient.maxX) / 2, (h + 1.2) / 2, risZ - 0.3);
+  risMesh.position.set(midX, (h + 1.2) / 2, risZ - 0.3);
   risMesh.castShadow = true;
   wrap.add(risMesh);
 
-  // Projecting stone balcony on Risalit (Photo 6)
   const balc = new THREE.Mesh(new THREE.BoxGeometry(risW * 0.78, 0.35, 1.6), M.trimLight);
-  balc.position.set((orient.minX + orient.maxX) / 2, 4.7, risZ + 0.75);
+  balc.position.set(midX, 4.7, risZ + 0.75);
   wrap.add(balc);
   const balcRail = new THREE.Mesh(new THREE.PlaneGeometry(risW * 0.78, 0.9), M.lightBalustrade(4));
-  balcRail.position.set((orient.minX + orient.maxX) / 2, 5.3, risZ + 1.52);
+  balcRail.position.set(midX, 5.3, risZ + 1.52);
   wrap.add(balcRail);
 
-  // Classical triangular pediment with terracotta acroteria (Photo 6)
   const pedShape = new THREE.Shape();
   pedShape.moveTo(-risW / 2 - 0.3, 0);
   pedShape.lineTo(risW / 2 + 0.3, 0);
   pedShape.lineTo(0, 3.0);
   pedShape.closePath();
   const ped = new THREE.Mesh(new THREE.ExtrudeGeometry(pedShape, { depth: 0.65, bevelEnabled: false }), new THREE.MeshLambertMaterial({ color: 0xdcded9 }));
-  ped.position.set((orient.minX + orient.maxX) / 2, h + 1.15, risZ - 0.5);
+  ped.position.set(midX, h + 1.15, risZ - 0.5);
   wrap.add(ped);
-  // Red-terracotta acroteria on pediment peak & corners
   for (const [ax, ay] of [[0, 3.25], [-risW / 2, 0.35], [risW / 2, 0.35]]) {
     const acro = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.75, 0.55), M.redSandstone);
-    acro.position.set((orient.minX + orient.maxX) / 2 + ax, h + 1.15 + ay, risZ - 0.15);
+    acro.position.set(midX + ax, h + 1.15 + ay, risZ - 0.15);
     wrap.add(acro);
   }
 
-  // Side classical "mon ami" entrance pavilion porch + terracotta pilaster jambs & red-pillar colonnade (Photos 5 & 6)
-  const porchX = orient.maxX + 2.2;
-  const porch = new THREE.Mesh(new THREE.BoxGeometry(4.6, 5.2, 4.6), new THREE.MeshLambertMaterial({ color: 0xdcded9 }));
-  porch.position.set(porchX, 2.6, (orient.minZ + orient.maxZ) / 2);
-  porch.castShadow = true;
-  wrap.add(porch);
-  const porchVoid = new THREE.Mesh(new THREE.BoxGeometry(2.8, 3.8, 4.75), M.dark);
-  porchVoid.position.set(porchX, 1.9, (orient.minZ + orient.maxZ) / 2);
-  wrap.add(porchVoid);
-  for (const sx of [-1.6, 1.6]) {
-    const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.55, 3.8, 0.55), M.redSandstone);
-    jamb.position.set(porchX + sx, 1.9, (orient.minZ + orient.maxZ) / 2 + 2.35);
-    wrap.add(jamb);
-  }
-  // Red-sandstone colonnade extending toward Kasseturm (Photo 5!)
-  const colLen = 14.0;
-  const colRoof = new THREE.Mesh(new THREE.BoxGeometry(colLen, 0.45, 3.4), M.slate);
-  colRoof.position.set(porchX + colLen / 2 + 2.2, 3.9, (orient.minZ + orient.maxZ) / 2 + 0.5);
-  wrap.add(colRoof);
-  for (let i = 0; i < 5; i++) {
-    const col = new THREE.Mesh(new THREE.BoxGeometry(0.42, 3.8, 0.42), M.redSandstone);
-    col.position.set(porchX + 3.6 + i * 2.8, 1.9, (orient.minZ + orient.maxZ) / 2 + 1.9);
-    col.castShadow = true;
-    wrap.add(col);
-  }
+  // Classical arched "mon ami" Entrance Porch on BOTH North end (linking to Kasseturm) & South end (Goetheplatz)
+  const addEndPorch = (px, withColonnade) => {
+    const porch = new THREE.Mesh(new THREE.BoxGeometry(4.4, 5.2, 4.8), new THREE.MeshLambertMaterial({ color: 0xdcded9 }));
+    porch.position.set(px, 2.6, maxZ - 2.2);
+    porch.castShadow = true;
+    wrap.add(porch);
+    const porchVoid = new THREE.Mesh(new THREE.BoxGeometry(2.8, 3.8, 4.95), M.dark);
+    porchVoid.position.set(px, 1.9, maxZ - 2.2);
+    wrap.add(porchVoid);
+    for (const sx of [-1.5, 1.5]) {
+      const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.52, 3.8, 0.52), M.redSandstone);
+      jamb.position.set(px + sx, 1.9, maxZ + 0.25);
+      wrap.add(jamb);
+    }
+    if (withColonnade) {
+      // Red-sandstone colonnade connecting North end straight into Kasseturm (Photo 5!)
+      const colLen = 11.0;
+      const colRoof = new THREE.Mesh(new THREE.BoxGeometry(colLen, 0.45, 3.2), M.slate);
+      colRoof.position.set(px + colLen / 2 + 2.0, 3.9, maxZ - 1.6);
+      wrap.add(colRoof);
+      for (let i = 0; i < 4; i++) {
+        const col = new THREE.Mesh(new THREE.BoxGeometry(0.42, 3.8, 0.42), M.redSandstone);
+        col.position.set(px + 3.2 + i * 2.6, 1.9, maxZ - 0.2);
+        col.castShadow = true;
+        wrap.add(col);
+      }
+    }
+  };
+  addEndPorch(maxX + 2.0, true);   // North end -> connects to Kasseturm
+  addEndPorch(minX - 2.0, false);  // South end -> clean arched entrance (MONA SOUTHSIDE)
 }
-
 function addLandmarkBuilding(b, spec) {
   const fh = footprintHeights(b);
   const wallMat = new THREE.MeshLambertMaterial({
