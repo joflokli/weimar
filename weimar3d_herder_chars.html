@@ -1944,7 +1944,7 @@ function addGenericBuilding(b) {
   const key = Math.floor(b.outer[0].x / 500) + ',' + Math.floor(b.outer[0].y / 500);
   if (!tiles.has(key)) tiles.set(key, [{pos:[],nor:[],uv:[],col:[]}, {pos:[],nor:[],uv:[],col:[]}]);
   const [walls, roofs] = tiles.get(key);
-  const wc = b.wallColor ? [b.wallColor.r, b.wallColor.g, b.wallColor.b] : null;
+  const wc = b.wallColor ? [b.wallColor.r, b.wallColor.g, b.wallColor.b] : [1, 1, 1];
   const append = (target, geo, y, col) => {
     const flat = geo.index ? geo.toNonIndexed() : geo;
     const P = flat.attributes.position, N = flat.attributes.normal, U = flat.attributes.uv;
