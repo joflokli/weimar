@@ -596,18 +596,23 @@ async function ensureIlmFromOSM() {
   const ILM_QUERY = `[out:json][timeout:30];way["waterway"="river"]["name"="Ilm"](50.93,11.24,51.03,11.43);out geom;`;
   ilmLoadPromise = (async () => {
     await new Promise(r => setTimeout(r, 2000));
-    for (const server of SERVERS) {
-      try {
-        const res = await fetch(server, {
-          method: 'POST',
-          body: 'data=' + encodeURIComponent(ILM_QUERY),
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
-        });
-        if (!res.ok) { ilmDebugMsg = `HTTP ${res.status}`; continue; }
-        const json = await res.json();
-        if (buildIlmFromOSM(json.elements)) return true;
-      } catch (e) {
-        ilmDebugMsg = e.message || 'Fetch-Fehler';
+    for (let round = 0; round < 2; round++) {
+      if (round > 0) await new Promise(r => setTimeout(r, 6000));
+      for (const server of SERVERS) {
+        try {
+          const res = await fetch(server, {
+            method: 'POST',
+            body: 'data=' + encodeURIComponent(ILM_QUERY),
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+          });
+          if (!res.ok) { ilmDebugMsg = `HTTP ${res.status}`; continue; }
+          const txt = await res.text();
+          if (txt.trim().startsWith('<')) { ilmDebugMsg = 'Overpass-Fehlerseite (XML)'; continue; }
+          const json = JSON.parse(txt);
+          if (buildIlmFromOSM(json.elements)) return true;
+        } catch (e) {
+          ilmDebugMsg = e.message || 'Fetch-Fehler';
+        }
       }
     }
     ilmLoadPromise = null;
