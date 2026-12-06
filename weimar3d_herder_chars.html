@@ -1078,15 +1078,6 @@ function detectExtraLandmark(tags, outer) {
       (Math.hypot(bb.cx - (-255), bb.cy - 245) < 36 && bb.dy > bb.dx * 1.1 && bb.dy > 30 && areaAbs > 500)) {
     return { name: name || 'mon ami (Jugend- und Kulturzentrum)', style: 'monami', height: 12.6, roof: 'hipped', roofColor: '#4a5057', wall: '#dcded9', trim: '#a65442', feature: 'monami' };
   }
-
-  // mon ami Nord- & Südkolonnade (strictly N-S along mon ami's Goetheplatz front, excludes Scherfgasse backyards!)
-  const lvCol = tags && tags['building:levels'] ? parseFloat(String(tags['building:levels']).replace(',', '.')) : 1;
-  if (bb.cx > -285 && bb.cx < -242 && bb.cy > 185 && bb.cy < 298 && bb.dy > bb.dx * 1.15 && areaAbs < 240 && (!Number.isFinite(lvCol) || lvCol <= 1.5)) {
-    const oCol = footprintOrientation(outer);
-    if (oCol.dy < 9.5 && oCol.dx > 9.0) {
-      return { name: name || 'mon ami Kolonnade', style: 'monami_colonnade', height: 4.6, roof: 'gable', roofColor: '#333a44', wall: '#b8856b', trim: '#333a44', feature: 'monami_colonnade', noAabb: true };
-    }
-  }
   return null;
 }
 
@@ -5367,6 +5358,33 @@ async function build(data) {
     if (w.spec && w.spec.style === 'bastille') {
       const info = extractBastilleTowerArc(w.outer);
       if (info.tower) { schlossTowerPos = info.tower; break; }
+    }
+  }
+
+  // Exact geometric match for BOTH mon ami colonnades along mon ami's own N-S axis (0 backyard false positives!)
+  {
+    const mona = list.find(w => w.spec && w.spec.style === 'monami');
+    if (mona) {
+      const mO = footprintOrientation(mona.outer);
+      const ux = Math.cos(mO.angle), uz = -Math.sin(mO.angle);
+      const vx = -uz, vz = ux;
+      for (const w of list) {
+        if (w.isLandmark || w.skip) continue;
+        const areaA = Math.abs(ringArea(w.outer));
+        if (areaA >= 280) continue;
+        const wb = boundsOf(w.outer);
+        const dx = wb.cx - mO.cx, dz = -wb.cy - mO.cz;
+        const along = Math.abs(dx * ux + dz * uz);
+        const across = Math.abs(dx * vx + dz * vz);
+        if (across < 7.5 && along > 16 && along < 48) {
+          const cO = footprintOrientation(w.outer);
+          if (cO.dy < 9.5 && cO.dx > 8.5) {
+            w.spec = { name: 'mon ami Kolonnade', style: 'monami_colonnade', height: 4.6, roof: 'gable', roofColor: '#333a44', wall: '#b8856b', trim: '#333a44', feature: 'monami_colonnade', noAabb: true };
+            w.height = 4.6;
+            w.isLandmark = true;
+          }
+        }
+      }
     }
   }
 
