@@ -4392,7 +4392,7 @@ function toggleConsole() {
   if (conOpen) {
     toggleFastTravel(false);
     if (document.pointerLockElement) document.exitPointerLock();
-    setTimeout(() => { $('cmd').value = ''; $('cmd').focus(); }, 0);
+    setTimeout(() => { $('cmd').value = ''; cmdHistIdx = cmdHistory.length; $('cmd').focus(); }, 0);
   } else {
     $('cmd').blur();
   }
@@ -4787,8 +4787,32 @@ function run(line) {
   $('log').scrollTop = 1e6;
 }
 $('cmd').addEventListener('input', e => { e.target.value = e.target.value.replace(/[\^°`]/g, ''); });
+const cmdHistory = [];
+let cmdHistIdx = 0;
 $('cmd').addEventListener('keydown', e => {
-  if (e.key === 'Enter' && e.target.value.trim()) { run(e.target.value); e.target.value = ''; }
+  if (e.key === 'Enter' && e.target.value.trim()) {
+    const line = e.target.value.trim();
+    run(line);
+    if (cmdHistory[cmdHistory.length - 1] !== line) cmdHistory.push(line);
+    cmdHistIdx = cmdHistory.length;
+    e.target.value = '';
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (cmdHistIdx > 0) {
+      cmdHistIdx--;
+      e.target.value = cmdHistory[cmdHistIdx];
+      setTimeout(() => e.target.setSelectionRange(e.target.value.length, e.target.value.length), 0);
+    }
+  } else if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    if (cmdHistIdx < cmdHistory.length - 1) {
+      cmdHistIdx++;
+      e.target.value = cmdHistory[cmdHistIdx];
+    } else {
+      cmdHistIdx = cmdHistory.length;
+      e.target.value = '';
+    }
+  }
   if (e.key === 'Escape') toggleConsole();
 });
 
