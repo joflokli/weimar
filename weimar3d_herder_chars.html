@@ -95,7 +95,7 @@ import * as THREE from 'three';
 
 const LAT = 50.9795, LON = 11.3297;          // Start: Marktplatz
 const MX = 111320 * Math.cos(LAT * Math.PI / 180), MZ = 111320;
-const QUERY = `[out:json][timeout:180];area["de:amtlicher_gemeindeschluessel"="16055000"]->.a;(way["building"](area.a);relation["building"](area.a);way["highway"](area.a);way["waterway"="river"]["name"="Ilm"](area.a);node["natural"="tree"](area.a););out geom;`;
+const QUERY = `[out:json][timeout:180];area["de:amtlicher_gemeindeschluessel"="16055000"]->.a;(way["building"](area.a);relation["building"](area.a);way["highway"]["name"](area.a);way["waterway"="river"]["name"="Ilm"](50.93,11.24,51.03,11.43);node["natural"="tree"](area.a););out geom;`;
 const SERVERS = ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
 const $ = id => document.getElementById(id);
 const status = t => $('status').textContent = t;
@@ -484,68 +484,94 @@ function rebuildIlmIndexFromPts(pts) {
 
 let ilmOsmLoaded = false;
 let ilmLoadPromise = null;
+let ilmDebugMsg = '';
 
 function buildIlmFromOSM(elements) {
-  const chains = [];
-  const pushGeom = (geom) => {
-    if (!geom || geom.length < 2) return;
-    const pts = geom.map(p => [(p.lon - LON) * MX, (p.lat - LAT) * MZ]);
-    const mid = pts[Math.floor(pts.length / 2)];
-    if (Math.hypot(mid[0], mid[1]) > 14000) return;
-    chains.push(pts);
-  };
+  const seenIds = new Set();
+  let chains = [];
 
   for (const e of elements || []) {
-    if (e.type === 'way' && e.tags && e.tags.waterway === 'river' && e.geometry) {
-      if (!e.tags.name || e.tags.name === 'Ilm') pushGeom(e.geometry);
-    } else if (e.type === 'relation' && e.tags && e.tags.waterway === 'river' && e.members) {
-      if (!e.tags.name || e.tags.name === 'Ilm') {
-        for (const m of e.members) {
-          if (m.type === 'way' && m.geometry && m.role !== 'side_stream') pushGeom(m.geometry);
-        }
+    if (e.type !== 'way' || !e.tags || e.tags.waterway !== 'river' || !e.geometry || e.geometry.length < 2) continue;
+    if (e.tags.name && e.tags.name !== 'Ilm') continue;
+    if (e.id && seenIds.has(e.id)) continue;
+    if (e.id) seenIds.add(e.id);
+    const pts = e.geometry.map(p => [(p.lon - LON) * MX, (p.lat - LAT) * MZ]);
+    chains.push(pts);
+  }
+
+  if (chains.length < 3) {
+    ilmDebugMsg = `nur ${chains.length} Ilm-Ways`;
+    return false;
+  }
+
+  // Pass 1: exact forward node-to-node merge (OSM rivers are strictly directed downstream)
+  let merged = true;
+  while (merged) {
+    merged = false;
+    for (let i = 0; i < chains.length && !merged; i++) {
+      const a = chains[i], aEnd = a[a.length - 1];
+      let bestJ = -1, bestD = 3.0;
+      for (let j = 0; j < chains.length; j++) {
+        if (i === j) continue;
+        const b = chains[j];
+        const d = Math.hypot(b[0][0] - aEnd[0], b[0][1] - aEnd[1]);
+        if (d < bestD) { bestD = d; bestJ = j; }
+      }
+      if (bestJ >= 0) {
+        chains[i] = a.concat(chains[bestJ].slice(1));
+        chains.splice(bestJ, 1);
+        merged = true;
       }
     }
   }
-  if (chains.length < 3) return false;
 
-  // Start from southernmost upstream point (Taubach / Mellingen)
-  let startIdx = 0, minN = Infinity;
-  for (let i = 0; i < chains.length; i++) {
-    if (chains[i][0][1] < minN) { minN = chains[i][0][1]; startIdx = i; }
-  }
-  const used = new Array(chains.length).fill(false);
-  used[startIdx] = true;
-  const ordered = [...chains[startIdx]];
-
-  // Chain downstream segments end-to-start, skipping duplicate island side-channels
-  for (let step = 1; step < chains.length; step++) {
-    const end = ordered[ordered.length - 1];
-    let bestI = -1, bestD = 350, rev = false;
-    for (let i = 0; i < chains.length; i++) {
-      if (used[i]) continue;
-      const c = chains[i];
-      const dStart = Math.hypot(c[0][0] - end[0], c[0][1] - end[1]);
-      if (dStart < bestD) { bestD = dStart; bestI = i; rev = false; }
-      const dEnd = Math.hypot(c[c.length - 1][0] - end[0], c[c.length - 1][1] - end[1]);
-      if (dEnd < bestD * 0.65) { bestD = dEnd; bestI = i; rev = true; }
+  // Pass 2: bridge small weir/culvert gaps (< 140 m) strictly forward
+  merged = true;
+  while (merged) {
+    merged = false;
+    for (let i = 0; i < chains.length && !merged; i++) {
+      const a = chains[i], aEnd = a[a.length - 1];
+      let bestJ = -1, bestD = 140;
+      for (let j = 0; j < chains.length; j++) {
+        if (i === j) continue;
+        const b = chains[j];
+        const d = Math.hypot(b[0][0] - aEnd[0], b[0][1] - aEnd[1]);
+        if (d < bestD) { bestD = d; bestJ = j; }
+      }
+      if (bestJ >= 0) {
+        chains[i] = a.concat(chains[bestJ]);
+        chains.splice(bestJ, 1);
+        merged = true;
+      }
     }
-    if (bestI < 0) break;
-    used[bestI] = true;
-    const seg = rev ? chains[bestI].slice().reverse() : chains[bestI];
-    const segMid = seg[Math.floor(seg.length / 2)];
-    // Skip parallel island braid if midpoint is already right next to the stitched channel
-    let dup = false;
-    for (let k = Math.max(0, ordered.length - 40); k < ordered.length; k++) {
-      if (Math.hypot(ordered[k][0] - segMid[0], ordered[k][1] - segMid[1]) < 16) { dup = true; break; }
-    }
-    if (dup && Math.hypot(seg[seg.length - 1][0] - end[0], seg[seg.length - 1][1] - end[1]) < 35) continue;
-    for (let k = (bestD < 1.5 ? 1 : 0); k < seg.length; k++) ordered.push(seg[k]);
   }
-  if (ordered.length < 25) return false;
 
-  const dense = [ordered[0]];
-  for (let i = 1; i < ordered.length; i++) {
-    const a = dense[dense.length - 1], b = ordered[i];
+  // Pick the longest continuous chain that passes near Weimar (Sternbrücke ~ 273, 96)
+  const chainLen = c => {
+    let L = 0;
+    for (let i = 1; i < c.length; i++) L += Math.hypot(c[i][0] - c[i - 1][0], c[i][1] - c[i - 1][1]);
+    return L;
+  };
+  let mainChain = null, bestScore = -1;
+  for (const c of chains) {
+    let nearWeimar = false;
+    for (const p of c) {
+      if (Math.hypot(p[0] - 273, p[1] - 96) < 400) { nearWeimar = true; break; }
+    }
+    const L = chainLen(c);
+    const score = nearWeimar ? L + 100000 : L;
+    if (score > bestScore) { bestScore = score; mainChain = c; }
+  }
+
+  if (!mainChain || mainChain.length < 15) {
+    ilmDebugMsg = `Hauptkette zu kurz (${mainChain ? mainChain.length : 0})`;
+    return false;
+  }
+
+  // Resample every <= 12 m for smooth water ribbon & riverbank terrain
+  const dense = [mainChain[0]];
+  for (let i = 1; i < mainChain.length; i++) {
+    const a = dense[dense.length - 1], b = mainChain[i];
     const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (d < 1.0) continue;
     const sub = Math.max(1, Math.ceil(d / 12));
@@ -559,6 +585,7 @@ function buildIlmFromOSM(elements) {
   rebuildGroundMesh();
   rebuildRiverMesh();
   ilmOsmLoaded = true;
+  ilmDebugMsg = `OSM-Ilm (${dense.length} Pkt)`;
   if (typeof mapBaseDirty !== 'undefined') mapBaseDirty = true;
   return true;
 }
@@ -566,10 +593,9 @@ function buildIlmFromOSM(elements) {
 async function ensureIlmFromOSM() {
   if (ilmOsmLoaded) return true;
   if (ilmLoadPromise) return ilmLoadPromise;
-  const ILM_QUERY = `[out:json][timeout:30];(way["waterway"="river"](50.93,11.24,51.03,11.43);relation["waterway"="river"](50.93,11.24,51.03,11.43););out geom;`;
+  const ILM_QUERY = `[out:json][timeout:30];way["waterway"="river"]["name"="Ilm"](50.93,11.24,51.03,11.43);out geom;`;
   ilmLoadPromise = (async () => {
-    // Pause briefly so we don't collide with the main building Overpass request (429 rate-limit)
-    await new Promise(r => setTimeout(r, 2500));
+    await new Promise(r => setTimeout(r, 2000));
     for (const server of SERVERS) {
       try {
         const res = await fetch(server, {
@@ -577,14 +603,14 @@ async function ensureIlmFromOSM() {
           body: 'data=' + encodeURIComponent(ILM_QUERY),
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
         });
-        if (!res.ok) continue;
+        if (!res.ok) { ilmDebugMsg = `HTTP ${res.status}`; continue; }
         const json = await res.json();
         if (buildIlmFromOSM(json.elements)) return true;
       } catch (e) {
-        console.warn('Ilm fetch failed', server, e);
+        ilmDebugMsg = e.message || 'Fetch-Fehler';
       }
     }
-    ilmLoadPromise = null; // allow retry on next load instead of caching failure
+    ilmLoadPromise = null;
     return false;
   })();
   return ilmLoadPromise;
@@ -4703,7 +4729,7 @@ async function build(data) {
   mapBaseDirty = true;
   unstick();
   updateStreetBar(player.x, player.z);
-  status(`${count} Gebäude · ${landmarkCount} Landmarken · ${ilmFromOsm ? 'OSM-Ilm aktiv (' + ILM_LUT.length + ' Pkt)' : 'Fallback-Ilm'}`);
+  status(`${count} Gebäude · ${landmarkCount} Landmarken · ${ilmFromOsm ? ilmDebugMsg : 'Fallback-Ilm (' + ilmDebugMsg + ')'}`);
   $('charModal').style.display = 'block';
   } finally { building = false; }
 }
