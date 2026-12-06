@@ -808,15 +808,10 @@ function detectExtraLandmark(tags, outer) {
   }
   const street = (tags && tags['addr:street']) || '';
   const hnr = String((tags && tags['addr:housenumber']) || '').trim().toLowerCase();
-  const areaAbs = Math.abs(ringArea(outer));
-  if ((street === 'Gerberstraße' && (hnr === '1' || hnr === '1a')) ||
-      name.includes('Gerber 1') ||
-      (Math.hypot(bb.cx - 85, bb.cy - 296) < 18 && (areaAbs < 115 || bb.cx < 85))) {
+  if ((street === 'Gerberstraße' && (hnr === '1' || hnr === '1a')) || name.includes('Gerber 1')) {
     return { name: name || 'Gerberstraße 1 (Haus für Soziokultur e.V.)', style: 'gerber1', height: 4.4, roof: 'gable', roofColor: '#9c4734', wall: '#202327', trim: '#c7c9cc', feature: 'gerber1' };
   }
-  if ((street === 'Gerberstraße' && hnr === '3') ||
-      name.includes('Soziokultur') || name.includes('Gerber 3') ||
-      (Math.hypot(bb.cx - 88, bb.cy - 296) < 18 && areaAbs >= 115 && bb.cx >= 85)) {
+  if ((street === 'Gerberstraße' && hnr === '3') || name.includes('Soziokultur') || name.includes('Gerber 3')) {
     return { name: name || 'Gerberstraße 3 (Haus für Soziokultur e.V.)', style: 'gerber3', height: 10.2, roof: 'gable', roofColor: '#a34c35', wall: '#cbb88c', trim: '#f0ece1', feature: 'gerber3' };
   }
   return null;
@@ -3026,22 +3021,26 @@ function buildGerber1(group, b, spec, fh) {
   gGeo.computeVertexNormals();
   wrap.add(new THREE.Mesh(gGeo, fachMat));
 
-  // 4. Central Front Grey-Trimmed Zwerchhaus Dormer Gable on South slope (Images 1 & 2)
-  const zwTex = pxCanvasTex(48, 48, (ctx) => {
-    ctx.fillStyle = '#bfc3c7'; ctx.fillRect(0, 0, 48, 48);
-    ctx.fillStyle = '#23272c';
-    ctx.fillRect(0, 0, 48, 4);
-    ctx.fillRect(0, 0, 3, 48);
-    ctx.fillRect(45, 0, 3, 48);
-    ctx.fillStyle = '#181d22';
-    ctx.fillRect(20, 18, 8, 12);
-  });
-  const zwMat = new THREE.MeshLambertMaterial({ map: zwTex });
-  const zw = new THREE.Mesh(new THREE.ConeGeometry(Math.min(2.6, len * 0.25), 2.4, 4), zwMat);
-  zw.rotation.y = Math.PI / 4;
-  zw.scale.set(1.1, 1.0, 0.7);
-  zw.position.set(cxL + 0.4, h + 1.0, z1 - 0.5);
-  wrap.add(zw);
+  // 4. Central Front Grey-Trimmed Triangular Zwerchhaus Gable on South slope (Images 1 & 2)
+  const zwHalfW = Math.min(2.1, len * 0.22);
+  const zwH = 2.0, zwDepth = 2.2;
+  const zwShape = new THREE.Shape();
+  zwShape.moveTo(-zwHalfW, 0);
+  zwShape.lineTo(zwHalfW, 0);
+  zwShape.lineTo(0, zwH);
+  zwShape.closePath();
+  const zwMat = new THREE.MeshLambertMaterial({ color: 0xbfc3c7 });
+  const zwMesh = new THREE.Mesh(new THREE.ExtrudeGeometry(zwShape, { depth: zwDepth, bevelEnabled: false }), zwMat);
+  const zwX = cxL + 0.4, zwZFront = z1 + 0.05;
+  zwMesh.position.set(zwX, h, zwZFront - zwDepth);
+  zwMesh.castShadow = true;
+  wrap.add(zwMesh);
+  // Dark slate bargeboard trim + small arched attic window on the front face
+  addQuad(wrap, [[zwX - zwHalfW - 0.15, h - 0.05, zwZFront + 0.08], [zwX + 0.05, h + zwH + 0.15, zwZFront + 0.08], [zwX + 0.05, h + zwH + 0.15, zwZFront - zwDepth], [zwX - zwHalfW - 0.15, h - 0.05, zwZFront - zwDepth]], M.slate);
+  addQuad(wrap, [[zwX - 0.05, h + zwH + 0.15, zwZFront + 0.08], [zwX + zwHalfW + 0.15, h - 0.05, zwZFront + 0.08], [zwX + zwHalfW + 0.15, h - 0.05, zwZFront - zwDepth], [zwX - 0.05, h + zwH + 0.15, zwZFront - zwDepth]], M.slate);
+  const zwWin = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.85, 0.12), M.dark);
+  zwWin.position.set(zwX, h + 0.78, zwZFront + 0.02);
+  wrap.add(zwWin);
 }
 
 function buildGerber3(group, b, spec, fh) {
