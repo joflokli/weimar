@@ -2449,18 +2449,17 @@ async function build(data) {
     }
   }
 
-  // Stadtschloss: nur den größten Outer-Ring bauen (OSM-Relation hat mehrere)
-  let schlossRing = null;
+  // Stadtschloss: doppelte Outer-Ringe der OSM-Relation unterdrücken;
+  // benannte Teilgebäude (z. B. Residenz-Café) bleiben erhalten
   {
     let best = null, bestA = -1;
     for (const w of list) {
       if (w.spec && w.spec.customOnce) {
         const a = Math.abs(ringArea(w.outer));
         if (!best || a > bestA) { if (best) best.skip = true; best = w; bestA = a; }
-        else w.skip = true;
+        else if (!(w.tags && w.tags.name)) w.skip = true;
       }
     }
-    if (best) schlossRing = best.outer;
   }
 
   let count = 0, seen = 0, landmarkCount = 0;
@@ -2472,7 +2471,6 @@ async function build(data) {
     }
     const { id, outer, holes, tags, spec, height, isLandmark } = w;
     const b = { id, outer, holes, height, tags, spec };
-    if (!isLandmark && schlossRing && inRing(b.outer[0].x, b.outer[0].y, schlossRing)) continue;
 
     try {
       if (isLandmark) {
