@@ -1025,6 +1025,46 @@ function detectExtraLandmark(tags, outer) {
   if ((street === 'Gerberstraße' && hnr === '3') || name.includes('Soziokultur') || name.includes('Gerber 3')) {
     return { name: name || 'Gerberstraße 3 (Haus für Soziokultur e.V.)', style: 'gerber3', height: 10.2, roof: 'gable', roofColor: '#a34c35', wall: '#cbb88c', trim: '#f0ece1', feature: 'gerber3' };
   }
+  const areaAbs = Math.abs(ringArea(outer));
+
+  // Jobcenter / Agentur für Arbeit (Eduard-Rosenthal-Straße 19)
+  if ((street.includes('Eduard-Rosenthal') && (hnr === '19' || hnr === '17')) ||
+      name.includes('Agentur für Arbeit') || name.includes('Jobcenter') || name.includes('Arbeitsagentur') ||
+      (Math.hypot(bb.cx - 428, bb.cy - 1002) < 42 && areaAbs > 550)) {
+    return { name: name || 'Agentur für Arbeit / Jobcenter', style: 'jobcenter', height: 17.5, roof: 'flat', roofColor: '#5c6066', wall: '#777a7d', trim: '#aeb3b7', feature: 'jobcenter' };
+  }
+
+  // Weimar Atrium (Friedensstraße 1)
+  if (name.includes('Atrium') || (street === 'Friedensstraße' && hnr === '1') ||
+      (Math.hypot(bb.cx - 55, bb.cy - 675) < 95 && areaAbs > 2200)) {
+    return { name: name || 'Weimar Atrium', style: 'weimar_atrium', height: 16.5, roof: 'flat', roofColor: '#c7cbcd', wall: '#d8dcde', trim: '#d62820', feature: 'weimar_atrium' };
+  }
+
+  // Gauforum / Thüringer Landesverwaltungsamt (Jorge-Semprún-Platz)
+  if (name.includes('Gauforum') || name.includes('Landesverwaltungsamt') || name.includes('Mehrzweckhalle') ||
+      street === 'Jorge-Semprún-Platz' ||
+      (bb.cx > -345 && bb.cx < -80 && bb.cy > 560 && bb.cy < 835 && (bb.dx > 28 || bb.dy > 28))) {
+    const isWest = bb.cx < -265 && bb.dy > bb.dx * 0.9;
+    return {
+      name: name || 'Gauforum / Thüringer Landesverwaltungsamt',
+      style: isWest ? 'gauforum_west' : 'gauforum_north',
+      height: 15.5, roof: 'hipped', roofColor: '#484e56',
+      wall: isWest ? '#8f3c33' : '#d9b754', trim: '#dad4c8', feature: 'gauforum'
+    };
+  }
+
+  // Kasseturm (Goetheplatz 10)
+  if (name.includes('Kasseturm') || (street === 'Goetheplatz' && hnr === '10') ||
+      (Math.hypot(bb.cx - (-211), bb.cy - 218) < 18 && bb.dx < 22 && bb.dy < 22)) {
+    return { name: name || 'Kasseturm', style: 'kasseturm', height: 10.8, roof: 'cone', roofColor: '#a34c35', wall: '#e2d2a8', trim: '#9e5c4a', feature: 'kasseturm' };
+  }
+
+  // mon ami (Goetheplatz 11)
+  if (name.toLowerCase().includes('mon ami') || name.toLowerCase().includes('monami') ||
+      (street === 'Goetheplatz' && hnr === '11') ||
+      (Math.hypot(bb.cx - (-250), bb.cy - 245) < 35 && (bb.dx > 18 || bb.dy > 18))) {
+    return { name: name || 'mon ami (Jugend- und Kulturzentrum)', style: 'monami', height: 12.6, roof: 'hipped', roofColor: '#4a5057', wall: '#dcded9', trim: '#a65442', feature: 'monami' };
+  }
   return null;
 }
 
@@ -3793,6 +3833,558 @@ function buildSternbruecke() {
   worldObjects.push(g);
 }
 
+// ===========================================================================
+// 1. JOBCENTER / AGENTUR FÜR ARBEIT (Eduard-Rosenthal-Str. 19 — Photo 1)
+// ===========================================================================
+function buildJobcenter(group, b, spec, fh) {
+  const M = schlossMaterials();
+  const shape = shapeFromBuilding(b);
+  const h = b.height || 17.5;
+  const plinthDepth = Math.max(1.5, fh.avgY - fh.minY + 1.5);
+
+  const plinthGeo = new THREE.ExtrudeGeometry(shape, { depth: plinthDepth, bevelEnabled: false });
+  plinthGeo.rotateX(-Math.PI / 2);
+  const plinth = new THREE.Mesh(plinthGeo, M.stone);
+  plinth.position.y = -plinthDepth + 0.05;
+  group.add(plinth);
+
+  // 5-story grey textured concrete + continuous ribbon windows & Venetian blinds (Photo 1)
+  const bandTex = pxCanvasTex(64, 160, (ctx) => {
+    ctx.fillStyle = '#787b7e'; ctx.fillRect(0, 0, 64, 160);
+    for (let i = 0; i < 480; i++) {
+      ctx.fillStyle = i % 3 === 0 ? '#696c6f' : (i % 3 === 1 ? '#878a8d' : '#727578');
+      ctx.fillRect((i * 19) % 64, (i * 37) % 160, 2, 2);
+    }
+    // 5 horizontal ribbon window bands
+    for (let fl = 0; fl < 5; fl++) {
+      const y = 7 + fl * 31;
+      ctx.fillStyle = '#b4b9bd'; ctx.fillRect(0, y - 1, 64, 16); // aluminum frame
+      ctx.fillStyle = '#2d4152'; ctx.fillRect(0, y + 1, 64, 12); // dark reflective glass
+      ctx.fillStyle = '#7ea3c2'; // sky glints
+      ctx.fillRect(4, y + 3, 12, 4); ctx.fillRect(36, y + 4, 14, 5);
+      // Aluminum vertical mullions
+      ctx.fillStyle = '#aeb3b8';
+      for (let x = 0; x < 64; x += 16) ctx.fillRect(x, y, 2, 14);
+      // Partially lowered silver Venetian blinds (Jalousien, Photo 1!)
+      for (let bx = 0; bx < 4; bx++) {
+        if ((fl + bx) % 2 === 0) {
+          const bh = 6 + ((fl * 3 + bx) % 5);
+          ctx.fillStyle = '#9aa0a6'; ctx.fillRect(bx * 16 + 2, y + 1, 14, bh);
+          ctx.fillStyle = '#53585e';
+          for (let ly = y + 2; ly < y + 1 + bh; ly += 2) ctx.fillRect(bx * 16 + 2, ly, 14, 1);
+        }
+      }
+      ctx.fillStyle = '#565a5e'; ctx.fillRect(0, y + 15, 64, 1);
+    }
+  });
+
+  // Main facade with Bundesagentur logo + "Agentur für Arbeit" & "Jobcenter" signage (Photo 1)
+  const signTex = pxCanvasTex(192, 160, (ctx) => {
+    ctx.drawImage(bandTex.image, 0, 0);
+    ctx.drawImage(bandTex.image, 64, 0);
+    ctx.drawImage(bandTex.image, 128, 0);
+    // Red circular Bundesagentur für Arbeit logo + "Agentur für Arbeit" on 3rd spandrel
+    ctx.fillStyle = '#d62828';
+    ctx.beginPath(); ctx.arc(24, 92, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.moveTo(24, 87); ctx.lineTo(29, 96); ctx.lineTo(19, 96); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#25292d';
+    ctx.font = 'bold 10px system-ui';
+    ctx.fillText('Agentur für Arbeit', 36, 95);
+    // Bold dark metallic "Jobcenter" lettering on lower spandrel
+    ctx.fillStyle = '#1f2328';
+    ctx.font = 'bold 15px system-ui';
+    ctx.fillText('Jobcenter', 44, 127);
+    // Ground-floor glass entrance doors
+    ctx.fillStyle = '#1d2934'; ctx.fillRect(72, 134, 48, 26);
+    ctx.fillStyle = '#b4b9bd'; ctx.fillRect(72, 133, 48, 2); ctx.fillRect(95, 134, 2, 26);
+  });
+
+  const roofMat = new THREE.MeshLambertMaterial({ color: 0x5c6066 });
+  const sideMat = new THREE.MeshLambertMaterial({ map: bandTex });
+  const signMat = new THREE.MeshLambertMaterial({ map: signTex });
+
+  // Exact OSM polygon extrusion with 5-story ribbon windows
+  const bodyGeo = extrudePolygonWithNormalizedUV(shape, h, 8.0);
+  const body = new THREE.Mesh(bodyGeo, [roofMat, sideMat]);
+  body.castShadow = body.receiveShadow = true;
+  group.add(body);
+
+  // Attach crisp signage panel & entrance canopy onto the longest exterior front edge
+  let bestEdge = null, bestLen = -1;
+  const areaSign = ringArea(b.outer) >= 0 ? 1 : -1;
+  for (let i = 0; i < b.outer.length; i++) {
+    const a = b.outer[i], q = b.outer[(i + 1) % b.outer.length];
+    const edx = q.x - a.x, edz = -(q.y - a.y), len = Math.hypot(edx, edz);
+    if (len > bestLen) { bestLen = len; bestEdge = { a, q, edx, edz, len }; }
+  }
+  if (bestEdge && bestLen > 12) {
+    const { a, edx, edz, len } = bestEdge;
+    const nx = (areaSign > 0 ? -edz : edz) / len, nz = (areaSign > 0 ? edx : -edx) / len;
+    const ang = -Math.atan2(edz, edx) + (areaSign > 0 ? 0 : Math.PI);
+    const panelW = Math.min(24, len * 0.72);
+    const panel = new THREE.Mesh(new THREE.PlaneGeometry(panelW, h), signMat);
+    panel.position.set(a.x + edx * 0.5 + nx * 0.12, h / 2, -a.y + edz * 0.5 + nz * 0.12);
+    panel.rotation.y = ang;
+    group.add(panel);
+    // Entrance canopy + "Haupteingang" sign post (Photo 1)
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(7.0, 0.25, 2.2), M.zinc);
+    canopy.position.set(a.x + edx * 0.5 + nx * 1.1, 3.4, -a.y + edz * 0.5 + nz * 1.1);
+    canopy.rotation.y = ang;
+    group.add(canopy);
+  }
+
+  // Rooftop HVAC penthouses
+  const bb = boundsOf(b.outer);
+  const hvac = new THREE.Mesh(new THREE.BoxGeometry(Math.min(12, bb.dx * 0.3), 1.8, Math.min(8, bb.dy * 0.3)), M.zinc);
+  hvac.position.set(bb.cx, h + 0.9, -bb.cy);
+  group.add(hvac);
+}
+
+// ===========================================================================
+// 2. WEIMAR ATRIUM (Friedensstraße 1 — Photos 2, 3 & 4)
+// ===========================================================================
+function buildWeimarAtrium(group, b, spec, fh) {
+  const M = schlossMaterials();
+  const shape = shapeFromBuilding(b);
+  const h = b.height || 16.5;
+  const plinthDepth = Math.max(1.8, fh.avgY - fh.minY + 1.8);
+
+  const plinthGeo = new THREE.ExtrudeGeometry(shape, { depth: plinthDepth, bevelEnabled: false });
+  plinthGeo.rotateX(-Math.PI / 2);
+  const plinth = new THREE.Mesh(plinthGeo, M.stone);
+  plinth.position.y = -plinthDepth + 0.05;
+  group.add(plinth);
+
+  // Ribbed silver-white translucent glass-mesh exterior wall texture
+  const meshWallTex = pxCanvasTex(64, 96, (ctx) => {
+    ctx.fillStyle = '#d6dadc'; ctx.fillRect(0, 0, 64, 72);
+    for (let x = 0; x < 64; x += 4) {
+      ctx.fillStyle = '#c5cacc'; ctx.fillRect(x, 0, 1, 72);
+      ctx.fillStyle = '#e7ebed'; ctx.fillRect(x + 1, 0, 1, 72);
+    }
+    ctx.fillStyle = '#9aa1a6'; ctx.fillRect(0, 72, 64, 2);
+    // Lower glazed white/pale-blue ground storefront strip
+    ctx.fillStyle = '#dfe6e8'; ctx.fillRect(0, 74, 64, 22);
+    for (let x = 2; x < 62; x += 12) {
+      ctx.fillStyle = '#6a7f8a'; ctx.fillRect(x, 78, 9, 16);
+      ctx.fillStyle = '#b4c5cc'; ctx.fillRect(x + 1, 79, 4, 12);
+    }
+  });
+
+  // Checkered terracotta rooftop terrace texture (visible in Photo 4 foreground!)
+  const terraceTex = pxCanvasTex(64, 64, (ctx) => {
+    for (let y = 0; y < 64; y += 8) for (let x = 0; x < 64; x += 8) {
+      ctx.fillStyle = ((x + y) / 8) % 2 === 0 ? '#dfc5a8' : '#c08769';
+      ctx.fillRect(x, y, 8, 8);
+    }
+  }, 6, 6);
+
+  const meshWallMat = new THREE.MeshLambertMaterial({ map: meshWallTex });
+  const terraceMat = new THREE.MeshLambertMaterial({ map: terraceTex });
+
+  const bodyGeo = extrudePolygonWithNormalizedUV(shape, h, 10.0);
+  const body = new THREE.Mesh(bodyGeo, [terraceMat, meshWallMat]);
+  body.castShadow = body.receiveShadow = true;
+  group.add(body);
+
+  // Orient South-facing Friedensstraße facade (Photos 2 & 3!)
+  const orient = eastFacingOrientation(b.outer);
+  const wrap = new THREE.Group();
+  wrap.position.set(orient.cx, 0, orient.cz);
+  wrap.rotation.y = orient.angle;
+  group.add(wrap);
+
+  const x0 = orient.minX, x1 = orient.maxX, z1 = orient.maxZ;
+  const fLen = Math.max(40, x1 - x0);
+  const fCx = (x0 + x1) / 2;
+
+  // Iconic Friedensstraße South Facade Texture (256x112 px):
+  // Ribbed silver mesh + giant monochrome 3-figure mural + red "WEIMAR | ATRIUM" portal!
+  const atriumSouthTex = pxCanvasTex(256, 112, (ctx) => {
+    ctx.fillStyle = '#d9dddf'; ctx.fillRect(0, 0, 256, 86);
+    for (let x = 0; x < 256; x += 3) {
+      ctx.fillStyle = '#c8cdd0'; ctx.fillRect(x, 0, 1, 86);
+      ctx.fillStyle = '#eaeeef'; ctx.fillRect(x + 1, 0, 1, 86);
+    }
+    // Giant monochrome greyscale print of the 3 seated figures across center-right (Photo 3!)
+    // Figure 1 (left seated woman, pale sepia-grey)
+    ctx.fillStyle = 'rgba(130,130,128,0.42)';
+    ctx.fillRect(88, 34, 24, 48);
+    ctx.fillStyle = 'rgba(90,90,88,0.55)';
+    ctx.beginPath(); ctx.arc(98, 28, 10, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(195,195,190,0.65)';
+    ctx.beginPath(); ctx.arc(100, 29, 7, 0, Math.PI * 2); ctx.fill();
+    // Figure 2 (center bearded gentleman in dark coat)
+    ctx.fillStyle = 'rgba(72,74,76,0.58)';
+    ctx.fillRect(112, 28, 28, 56);
+    ctx.beginPath(); ctx.arc(124, 22, 11, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(190,190,185,0.72)';
+    ctx.beginPath(); ctx.arc(124, 22, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(110,112,114,0.65)';
+    ctx.fillRect(120, 25, 8, 5); // beard
+    // Figure 3 (right seated figure in dark cap/coat pointing left)
+    ctx.fillStyle = 'rgba(65,68,70,0.62)';
+    ctx.fillRect(160, 44, 34, 40);
+    ctx.fillRect(142, 46, 22, 12); // outstretched arm
+    ctx.beginPath(); ctx.arc(182, 34, 11, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(185,185,180,0.70)';
+    ctx.beginPath(); ctx.arc(179, 36, 6, 0, Math.PI * 2); ctx.fill();
+
+    // Lower translucent glass storefront strip
+    ctx.fillStyle = '#e0e7ea'; ctx.fillRect(0, 86, 256, 26);
+    for (let x = 4; x < 252; x += 14) {
+      ctx.fillStyle = '#8fa4ae'; ctx.fillRect(x, 90, 10, 20);
+      ctx.fillStyle = '#c4d5dc'; ctx.fillRect(x + 1, 91, 4, 16);
+    }
+
+    // Signal-Red Entrance Box on left ("WEIMAR | ATRIUM", Photos 2 & 3)
+    ctx.fillStyle = '#d62820'; ctx.fillRect(18, 60, 52, 26);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 7px system-ui';
+    ctx.fillText('WEIMAR | ATRIUM', 21, 81);
+    // Recessed lit mall entrance doorway under red sign
+    ctx.fillStyle = '#25292d'; ctx.fillRect(20, 86, 48, 26);
+    ctx.fillStyle = '#e8d79b'; ctx.fillRect(24, 92, 40, 18); // warm interior mall glow
+    ctx.fillStyle = '#33383e'; ctx.fillRect(36, 92, 2, 18); ctx.fillRect(50, 92, 2, 18);
+  });
+
+  const southPanel = new THREE.Mesh(
+    new THREE.PlaneGeometry(fLen, h),
+    new THREE.MeshLambertMaterial({ map: atriumSouthTex })
+  );
+  southPanel.position.set(fCx, h / 2, z1 + 0.14);
+  wrap.add(southPanel);
+
+  // Coral-red sloping entrance ramp leading out to Friedensstraße (Photo 3!)
+  const rampMat = new THREE.MeshLambertMaterial({ color: 0xd96e6a });
+  const rampX = x0 + fLen * 0.17;
+  const ramp = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.3, 12.0), rampMat);
+  ramp.position.set(rampX, 0.45, z1 + 6.0);
+  ramp.rotation.x = 0.06;
+  ramp.receiveShadow = true;
+  wrap.add(ramp);
+
+  // Iconic Tenant Billboard Pylon ("3D KINO / SATURN / INTERSPORT / ROSSMANN", Photo 2 & 3!)
+  const pylonTex = pxCanvasTex(96, 48, (ctx) => {
+    ctx.fillStyle = '#181b1e'; ctx.fillRect(0, 0, 96, 16);
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 8px system-ui'; ctx.fillText('3D KINO', 4, 11);
+    ctx.fillStyle = '#f26522'; ctx.fillText('SATURN', 52, 11);
+    ctx.fillStyle = '#f5f5f3'; ctx.fillRect(0, 16, 96, 16);
+    ctx.fillStyle = '#1d56a5'; ctx.font = 'bold 7px system-ui'; ctx.fillText('INTERSPORT', 4, 27);
+    ctx.fillStyle = '#ffd500'; ctx.fillRect(54, 18, 38, 12);
+    ctx.fillStyle = '#d62820'; ctx.fillText('EDEKA', 60, 27);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 32, 96, 16);
+    ctx.fillStyle = '#c81d25'; ctx.font = 'bold 10px system-ui'; ctx.fillText('ROSSMANN', 10, 44);
+  });
+  const pylonX = x0 + fLen * 0.08;
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 7.2, 10), M.frameDark);
+  post.position.set(pylonX, 3.6, z1 + 4.2);
+  wrap.add(post);
+  const board = new THREE.Mesh(new THREE.BoxGeometry(10.5, 4.8, 0.7), new THREE.MeshLambertMaterial({ map: pylonTex }));
+  board.position.set(pylonX, 7.2, z1 + 4.2);
+  board.castShadow = true;
+  wrap.add(board);
+
+  // Curved silver roof vents / skylights along the top parapet (Photo 3!)
+  for (let i = 0; i < 6; i++) {
+    const vx = x0 + fLen * (0.22 + i * 0.12);
+    const vent = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 2.6, 10, 1, false, 0, Math.PI), M.zinc);
+    vent.rotation.z = Math.PI / 2;
+    vent.position.set(vx, h + 0.1, z1 - 3.5);
+    wrap.add(vent);
+  }
+}
+
+// ===========================================================================
+// 3. GAUFORUM / THÜRINGER LANDESVERWALTUNGSAMT (Jorge-Semprún-Platz — Photo 4)
+// ===========================================================================
+function buildGauforum(group, b, spec, fh) {
+  const M = schlossMaterials();
+  const shape = shapeFromBuilding(b);
+  const h = b.height || 15.5;
+  const isWest = spec.style === 'gauforum_west';
+  const plinthDepth = Math.max(1.6, fh.avgY - fh.minY + 1.6);
+
+  const plinthGeo = new THREE.ExtrudeGeometry(shape, { depth: plinthDepth, bevelEnabled: false });
+  plinthGeo.rotateX(-Math.PI / 2);
+  const plinth = new THREE.Mesh(plinthGeo, M.stone);
+  plinth.position.y = -plinthDepth + 0.05;
+  group.add(plinth);
+
+  // North/South Wing (Photo 4 right): pale limestone monumental ground arcade + ochre-yellow upper 2 floors!
+  const gauNorthTex = pxCanvasTex(32, 96, (ctx) => {
+    // Upper 2 floors: warm ochre-yellow stucco
+    ctx.fillStyle = '#d9b754'; ctx.fillRect(0, 0, 32, 60);
+    for (let i = 0; i < 90; i++) {
+      ctx.fillStyle = i % 2 ? '#cca946' : '#e5c668';
+      ctx.fillRect((i * 17) % 32, (i * 29) % 58, 2, 1);
+    }
+    ctx.fillStyle = '#e5dfd1'; ctx.fillRect(0, 0, 32, 4); // heavy neoclassical stone cornice
+    ctx.fillStyle = '#9c9586'; ctx.fillRect(0, 4, 32, 1);
+    drawPixelWindow(ctx, 10, 10, 12, 16, { panesY: 3, frame: '#efeae0', glass: '#25333f' });
+    drawPixelWindow(ctx, 10, 35, 12, 18, { panesY: 3, frame: '#efeae0', glass: '#25333f' });
+
+    // Ground floor: continuous monumental pale-limestone arcade with deep shadowed arches (Photo 4!)
+    ctx.fillStyle = '#dad4c7'; ctx.fillRect(0, 60, 32, 36);
+    ctx.fillStyle = '#c5bfb2'; ctx.fillRect(0, 60, 32, 2);
+    // Tall dark round arch opening
+    ctx.fillStyle = '#24292e';
+    ctx.fillRect(6, 72, 20, 24);
+    ctx.beginPath(); ctx.arc(16, 72, 10, Math.PI, 0); ctx.fill();
+    // Ashlar stone pier joints
+    ctx.fillStyle = '#b5afa2';
+    for (let y = 66; y < 96; y += 6) { ctx.fillRect(0, y, 6, 1); ctx.fillRect(26, y, 6, 1); }
+  });
+
+  // West Wing (Photo 4 back): deep terracotta-red flanking walls with crisp white-framed windows!
+  const gauWestTex = pxCanvasTex(32, 96, (ctx) => {
+    ctx.fillStyle = '#8e3c34'; ctx.fillRect(0, 0, 32, 96);
+    for (let i = 0; i < 110; i++) {
+      ctx.fillStyle = i % 2 ? '#7c322b' : '#9f473e';
+      ctx.fillRect((i * 19) % 32, (i * 31) % 96, 2, 1);
+    }
+    ctx.fillStyle = '#dcd6c8'; ctx.fillRect(0, 0, 32, 4);
+    ctx.fillStyle = '#c9c2b4'; ctx.fillRect(0, 88, 32, 8); // pale travertine plinth
+    drawPixelWindow(ctx, 10, 10, 12, 16, { panesY: 3, frame: '#f0ece1', glass: '#222d38' });
+    drawPixelWindow(ctx, 10, 36, 12, 18, { panesY: 3, frame: '#f0ece1', glass: '#222d38' });
+    drawPixelWindow(ctx, 10, 64, 12, 18, { panesY: 3, frame: '#f0ece1', glass: '#222d38' });
+  });
+
+  const wallMat = new THREE.MeshLambertMaterial({ map: isWest ? gauWestTex : gauNorthTex });
+  const bodyGeo = extrudePolygonWithNormalizedUV(shape, h, 4.4);
+  const body = new THREE.Mesh(bodyGeo, [M.slate, wallMat]);
+  body.castShadow = body.receiveShadow = true;
+  group.add(body);
+
+  // Monumental dark-slate hipped roof matching exact polygon
+  addPolygonRoof(group, b.outer, h, 4.6, M.slate);
+
+  // Central pale-travertine neoclassical Risalit on the West Wing (clearly visible in Photo 4 back!)
+  if (isWest) {
+    const orient = footprintOrientation(b.outer);
+    const risTex = pxCanvasTex(64, 96, (ctx) => {
+      ctx.fillStyle = '#d3cdc0'; ctx.fillRect(0, 0, 64, 96);
+      for (let x = 2; x < 62; x += 12) {
+        ctx.fillStyle = '#e5dfd2'; ctx.fillRect(x, 4, 4, 88);
+        ctx.fillStyle = '#a8a295'; ctx.fillRect(x + 4, 4, 1, 88);
+      }
+      for (let col = 0; col < 4; col++) {
+        const wx = 8 + col * 13;
+        drawPixelWindow(ctx, wx, 12, 7, 14, { panesY: 2, frame: '#ece7db' });
+        drawPixelWindow(ctx, wx, 36, 7, 18, { panesY: 3, frame: '#ece7db' });
+        drawPixelWindow(ctx, wx, 64, 7, 22, { panesY: 3, frame: '#ece7db' });
+      }
+    });
+    const risMat = new THREE.MeshLambertMaterial({ map: risTex });
+    const ris = new THREE.Mesh(new THREE.BoxGeometry(Math.min(18, orient.dx * 0.25), h + 0.6, orient.dy + 1.4), risMat);
+    ris.position.set(orient.cx, (h + 0.6) / 2, orient.cz);
+    ris.rotation.y = orient.angle;
+    ris.castShadow = true;
+    group.add(ris);
+  }
+}
+
+// ===========================================================================
+// 4. KASSETURM (Goetheplatz 10 — Photo 5 left)
+// ===========================================================================
+function buildKasseturm(group, b, spec, fh) {
+  const M = schlossMaterials();
+  const bb = boundsOf(b.outer);
+  const h = b.height || 10.8;
+  const r = Math.max(5.5, Math.min(8.2, Math.max(bb.dx, bb.dy) * 0.5));
+  const plinthDepth = Math.max(1.5, fh.avgY - fh.minY + 1.5);
+
+  // Warm cream-ochre medieval cylindrical tower plaster + upper ring of dark-wood windows (Photo 5!)
+  const kasseTex = pxCanvasTex(128, 96, (ctx) => {
+    ctx.fillStyle = '#e2d2a8'; ctx.fillRect(0, 0, 128, 96);
+    for (let i = 0; i < 320; i++) {
+      ctx.fillStyle = i % 3 === 0 ? '#d2c093' : (i % 3 === 1 ? '#ecdeb8' : '#dac89b');
+      ctx.fillRect((i * 23) % 128, (i * 41) % 96, 3, 2);
+    }
+    // Red-sandstone top cornice ring
+    ctx.fillStyle = '#9e5846'; ctx.fillRect(0, 0, 128, 4);
+    ctx.fillStyle = '#b56c58'; ctx.fillRect(0, 4, 128, 2);
+    // Stone base band
+    ctx.fillStyle = '#c4b89c'; ctx.fillRect(0, 84, 128, 12);
+    // Ring of upper rectangular club/tower windows
+    for (let x = 8; x < 120; x += 20) {
+      drawPixelWindow(ctx, x, 11, 9, 15, { panesY: 3, frame: '#8a6f52', glass: '#262b30', sash: '#6e523a' });
+    }
+    // Iconic small arched barred ground window (Photo 5)
+    drawPixelWindow(ctx, 56, 56, 11, 14, { panesY: 3, arch: true, frame: '#b56c58', glass: '#1c2024', sash: '#5a4a3f' });
+  });
+
+  const cylMat = new THREE.MeshLambertMaterial({ map: kasseTex });
+  const cyl = new THREE.Mesh(new THREE.CylinderGeometry(r, r + 0.15, h + plinthDepth, 24), cylMat);
+  cyl.position.set(bb.cx, (h - plinthDepth) / 2, -bb.cy);
+  cyl.castShadow = cyl.receiveShadow = true;
+  group.add(cyl);
+
+  // Red-sandstone moulded cornice ring
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(r + 0.35, r + 0.25, 0.5, 24), M.redSandstone);
+  ring.position.set(bb.cx, h - 0.1, -bb.cy);
+  group.add(ring);
+
+  // Steep conical red-terracotta clay-tile roof + iron weathervane (Photo 5!)
+  const coneH = 7.4;
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(r + 0.55, coneH, 24), M.roof);
+  roof.position.set(bb.cx, h + coneH / 2, -bb.cy);
+  roof.castShadow = true;
+  group.add(roof);
+
+  const vane = new THREE.Mesh(new THREE.BoxGeometry(0.10, 2.0, 0.10), M.frameDark);
+  vane.position.set(bb.cx, h + coneH + 0.9, -bb.cy);
+  group.add(vane);
+  const arrow = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.18, 0.08), M.frameDark);
+  arrow.position.set(bb.cx, h + coneH + 1.4, -bb.cy);
+  group.add(arrow);
+
+  // 3 projecting stone corbel brackets (visible on right side of tower in Photo 5!)
+  for (let i = 0; i < 3; i++) {
+    const a = -0.3 + i * 0.22;
+    const corb = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.45, 1.1), M.trimLight);
+    corb.position.set(bb.cx + Math.cos(a) * (r + 0.2), h * 0.62, -bb.cy + Math.sin(a) * (r + 0.2));
+    corb.rotation.y = -a + Math.PI / 2;
+    group.add(corb);
+  }
+}
+
+// ===========================================================================
+// 5. MON AMI (Goetheplatz 11 — Photos 5 right & 6)
+// ===========================================================================
+function buildMonAmi(group, b, spec, fh) {
+  const M = schlossMaterials();
+  const shape = shapeFromBuilding(b);
+  const h = b.height || 12.6;
+  const plinthDepth = Math.max(1.5, fh.avgY - fh.minY + 1.5);
+
+  const plinthGeo = new THREE.ExtrudeGeometry(shape, { depth: plinthDepth, bevelEnabled: false });
+  plinthGeo.rotateX(-Math.PI / 2);
+  const plinth = new THREE.Mesh(plinthGeo, M.stone);
+  plinth.position.y = -plinthDepth + 0.05;
+  group.add(plinth);
+
+  // Pearl-white classical/historicism 2.5-story bay (ground rustication + piano nobile + mezzanine attic, Photo 6!)
+  const monBayTex = pxCanvasTex(32, 96, (ctx) => {
+    ctx.fillStyle = '#dcded9'; ctx.fillRect(0, 0, 32, 96);
+    // Rusticated ground floor (y=58..96)
+    ctx.fillStyle = '#d1d4ce'; ctx.fillRect(0, 58, 32, 38);
+    for (let y = 60; y < 96; y += 5) {
+      ctx.fillStyle = '#b7bab4'; ctx.fillRect(0, y, 32, 1);
+      ctx.fillStyle = '#eaede8'; ctx.fillRect(0, y + 1, 32, 1);
+    }
+    // Bold classical dentil cornice at eaves
+    ctx.fillStyle = '#eceee9'; ctx.fillRect(0, 0, 32, 5);
+    for (let x = 0; x < 32; x += 4) { ctx.fillStyle = '#9ea19b'; ctx.fillRect(x, 4, 2, 2); }
+    // Stringcourses
+    ctx.fillStyle = '#eef0eb'; ctx.fillRect(0, 21, 32, 2);
+    ctx.fillStyle = '#eef0eb'; ctx.fillRect(0, 55, 32, 3);
+    ctx.fillStyle = '#a4a7a1'; ctx.fillRect(0, 58, 32, 1);
+
+    // Mezzanine paired small square windows (Photo 6!)
+    drawPixelWindow(ctx, 6, 8, 8, 9, { panesY: 2, frame: '#c9ccc6', glass: '#283238' });
+    drawPixelWindow(ctx, 18, 8, 8, 9, { panesY: 2, frame: '#c9ccc6', glass: '#283238' });
+    // Piano nobile tall window with projecting horizontal cornice hood
+    drawPixelWindow(ctx, 9, 28, 14, 22, { panesY: 3, pediment: true, frame: '#e5e7e2', glass: '#222b32' });
+    // Ground floor tall rectangular window
+    drawPixelWindow(ctx, 9, 64, 14, 22, { panesY: 3, frame: '#e5e7e2', glass: '#252e34' });
+  });
+
+  const wallMat = new THREE.MeshLambertMaterial({ map: monBayTex });
+  const bodyGeo = extrudePolygonWithNormalizedUV(shape, h, 4.0);
+  const body = new THREE.Mesh(bodyGeo, [M.slate, wallMat]);
+  body.castShadow = body.receiveShadow = true;
+  group.add(body);
+
+  // Slate hipped roof hugging exact OSM polygon
+  addPolygonRoof(group, b.outer, h, 3.6, M.slate);
+
+  // Central 5-bay classical Risalit + Balcony + Red-Terracotta Corinthian Capitals & Pediment (Photo 6!)
+  const orient = footprintOrientation(b.outer);
+  const wrap = new THREE.Group();
+  wrap.position.set(orient.cx, 0, orient.cz);
+  wrap.rotation.y = orient.angle;
+  group.add(wrap);
+
+  const risTex = pxCanvasTex(128, 96, (ctx) => {
+    ctx.fillStyle = '#e0e2dd'; ctx.fillRect(0, 0, 128, 96);
+    ctx.fillStyle = '#d2d5cf'; ctx.fillRect(0, 60, 128, 36);
+    // 6 Classical pilasters with iconic terracotta-red Corinthian capitals (Photo 6!)
+    for (let p = 0; p < 6; p++) {
+      const px = 4 + p * 23;
+      ctx.fillStyle = '#eff1ec'; ctx.fillRect(px, 14, 5, 44);
+      ctx.fillStyle = '#a84f3d'; ctx.fillRect(px - 1, 9, 7, 6); // terracotta Corinthian capital!
+      ctx.fillStyle = '#c96b57'; ctx.fillRect(px, 10, 5, 2);
+    }
+    ctx.fillStyle = '#eef0eb'; ctx.fillRect(0, 0, 128, 7);
+    for (let bIdx = 0; bIdx < 5; bIdx++) {
+      const wx = 11 + bIdx * 23;
+      drawPixelWindow(ctx, wx, 14, 11, 11, { panesY: 2, frame: '#e8eae5' });
+      drawPixelWindow(ctx, wx, 32, 11, 24, { panesY: 3, arch: true, frame: '#eceee9' });
+      drawPixelWindow(ctx, wx, 65, 11, 22, { panesY: 3, frame: '#e5e7e2' });
+    }
+  });
+  const risW = Math.min(16, orient.dx * 0.42);
+  const risZ = orient.maxZ + 0.35;
+  const risMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(risW, h + 1.2, 1.0),
+    [wallMat, wallMat, M.slate, wallMat, new THREE.MeshLambertMaterial({ map: risTex }), wallMat]
+  );
+  risMesh.position.set((orient.minX + orient.maxX) / 2, (h + 1.2) / 2, risZ - 0.3);
+  risMesh.castShadow = true;
+  wrap.add(risMesh);
+
+  // Projecting stone balcony on Risalit (Photo 6)
+  const balc = new THREE.Mesh(new THREE.BoxGeometry(risW * 0.78, 0.35, 1.6), M.trimLight);
+  balc.position.set((orient.minX + orient.maxX) / 2, 4.7, risZ + 0.75);
+  wrap.add(balc);
+  const balcRail = new THREE.Mesh(new THREE.PlaneGeometry(risW * 0.78, 0.9), M.lightBalustrade(4));
+  balcRail.position.set((orient.minX + orient.maxX) / 2, 5.3, risZ + 1.52);
+  wrap.add(balcRail);
+
+  // Classical triangular pediment with terracotta acroteria (Photo 6)
+  const pedShape = new THREE.Shape();
+  pedShape.moveTo(-risW / 2 - 0.3, 0);
+  pedShape.lineTo(risW / 2 + 0.3, 0);
+  pedShape.lineTo(0, 3.0);
+  pedShape.closePath();
+  const ped = new THREE.Mesh(new THREE.ExtrudeGeometry(pedShape, { depth: 0.65, bevelEnabled: false }), new THREE.MeshLambertMaterial({ color: 0xdcded9 }));
+  ped.position.set((orient.minX + orient.maxX) / 2, h + 1.15, risZ - 0.5);
+  wrap.add(ped);
+  // Red-terracotta acroteria on pediment peak & corners
+  for (const [ax, ay] of [[0, 3.25], [-risW / 2, 0.35], [risW / 2, 0.35]]) {
+    const acro = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.75, 0.55), M.redSandstone);
+    acro.position.set((orient.minX + orient.maxX) / 2 + ax, h + 1.15 + ay, risZ - 0.15);
+    wrap.add(acro);
+  }
+
+  // Side classical "mon ami" entrance pavilion porch + terracotta pilaster jambs & red-pillar colonnade (Photos 5 & 6)
+  const porchX = orient.maxX + 2.2;
+  const porch = new THREE.Mesh(new THREE.BoxGeometry(4.6, 5.2, 4.6), new THREE.MeshLambertMaterial({ color: 0xdcded9 }));
+  porch.position.set(porchX, 2.6, (orient.minZ + orient.maxZ) / 2);
+  porch.castShadow = true;
+  wrap.add(porch);
+  const porchVoid = new THREE.Mesh(new THREE.BoxGeometry(2.8, 3.8, 4.75), M.dark);
+  porchVoid.position.set(porchX, 1.9, (orient.minZ + orient.maxZ) / 2);
+  wrap.add(porchVoid);
+  for (const sx of [-1.6, 1.6]) {
+    const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.55, 3.8, 0.55), M.redSandstone);
+    jamb.position.set(porchX + sx, 1.9, (orient.minZ + orient.maxZ) / 2 + 2.35);
+    wrap.add(jamb);
+  }
+  // Red-sandstone colonnade extending toward Kasseturm (Photo 5!)
+  const colLen = 14.0;
+  const colRoof = new THREE.Mesh(new THREE.BoxGeometry(colLen, 0.45, 3.4), M.slate);
+  colRoof.position.set(porchX + colLen / 2 + 2.2, 3.9, (orient.minZ + orient.maxZ) / 2 + 0.5);
+  wrap.add(colRoof);
+  for (let i = 0; i < 5; i++) {
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.42, 3.8, 0.42), M.redSandstone);
+    col.position.set(porchX + 3.6 + i * 2.8, 1.9, (orient.minZ + orient.maxZ) / 2 + 1.9);
+    col.castShadow = true;
+    wrap.add(col);
+  }
+}
 
 function addLandmarkBuilding(b, spec) {
   const fh = footprintHeights(b);
@@ -3819,7 +4411,16 @@ function addLandmarkBuilding(b, spec) {
     buildGerber1(group, b, spec, fh);
   } else if (spec.style === 'gerber3') {
     buildGerber3(group, b, spec, fh);
-  } else {
+  } else if (spec.style === 'jobcenter') {
+    buildJobcenter(group, b, spec, fh);
+  } else if (spec.style === 'weimar_atrium') {
+    buildWeimarAtrium(group, b, spec, fh);
+  } else if (spec.style === 'gauforum_north' || spec.style === 'gauforum_west') {
+    buildGauforum(group, b, spec, fh);
+  } else if (spec.style === 'kasseturm') {
+    buildKasseturm(group, b, spec, fh);
+  } else if (spec.style === 'monami') {
+    buildMonAmi(group, b, spec, fh);  } else {
     // Generic landmark extrusion
     const shape = shapeFromBuilding(b);
     const geo = new THREE.ExtrudeGeometry(shape, { depth: b.height, bevelEnabled: false });
