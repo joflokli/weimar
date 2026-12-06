@@ -149,7 +149,7 @@ const ILM_CTRL = [
   [ -377,  455],  // Goethes Gartenhaus am Osthang (50.97611, 11.33689) – Fluss westlich davon
   [   90,  274],  // Sternbrücke (50.98031, 11.33361), westlichste Ausdehnung des Parks
   [  271,  252],  // Kegelbrücke (50.98193, 11.33283), Burgmühle/Ilmwehr
-  [  402,  298],  // Fuß des Goethe- und Schiller-Archivs reicht an die Ilm (50.98311, 11.33380)
+  [  402,  222],  // Ilm westlich des Goethe- und Schiller-Archivs (50.98311, 11.33380) – der Archivpark reicht hinab, das Gebäude steht auf dem Osthang
   [  577,  209],  // Friedensbrücke B7 (50.98469, 11.33268) – Biegung der Ilm um das Horn
   [  700,  430],  // Ilmknie am Kirschberg, Übergang ins Webicht
   [  834,  951],  // Ilmviadukt (50.98699, 11.34327)
@@ -249,6 +249,9 @@ function terrainHeight(x, z) {
       h = platY;
     }
   }
+
+  const archivHill = 0.15 * Math.max(0, Math.min(dIlm, 120) - 14) * smoothstep((N - 280) / 160) * smoothstep((620 - N) / 220);
+  h += archivHill;
 
   const coreFlat = smoothstep((Math.hypot(E, N) - 280) / 500);
   h += 0.25 * coreFlat * Math.sin(E * 0.008) * Math.cos(N * 0.007);
