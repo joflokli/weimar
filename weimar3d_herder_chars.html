@@ -1072,9 +1072,10 @@ function detectExtraLandmark(tags, outer) {
     return { name: name || 'Kasseturm', style: 'kasseturm', height: 10.8, roof: 'cone', roofColor: '#a34c35', wall: '#e2d2a8', trim: '#9e5c4a', feature: 'kasseturm' };
   }
 
-  // mon ami (ONLY the real Goetheplatz 11 building — removes wrong neighbor textures!)
+  // mon ami (Goetheplatz 11: strictly the N-S elongated building beside Kasseturm, excludes E-W neighbor!)
   if (name.toLowerCase().includes('mon ami') || name.toLowerCase().includes('monami') ||
-      (street === 'Goetheplatz' && hnr === '11')) {
+      (street === 'Goetheplatz' && hnr === '11') ||
+      (Math.hypot(bb.cx - (-255), bb.cy - 245) < 36 && bb.dy > bb.dx * 1.1 && bb.dy > 20)) {
     return { name: name || 'mon ami (Jugend- und Kulturzentrum)', style: 'monami', height: 12.6, roof: 'hipped', roofColor: '#4a5057', wall: '#dcded9', trim: '#a65442', feature: 'monami' };
   }
   return null;
