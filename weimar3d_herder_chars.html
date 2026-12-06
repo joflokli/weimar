@@ -804,7 +804,7 @@ function detectExtraLandmark(tags, outer) {
     return {name: name || 'Hofdamenhaus (Bastille)', style:'hofdamenhaus', height:9.6, roof:'hipped', roofColor:'#323943', wall:'#b7bcc0', trim:'#e3b83a', feature:'hofdamenhaus'};
   }
   if (name.includes('Torhaus') || name.includes('Bastille') || Math.hypot(bb.cx - 132, bb.cy - 79) < 14) {
-    return {name: name || 'Torhaus (Bastille)', style:'bastille', height:11.8, roof:'gable', roofColor:'#323943', wall:'#7f8c94', trim:'#e3b83a', feature:'bastille', noAabb:true};
+    return {name: name || 'Torhaus (Bastille)', style:'bastille', height:11.8, roof:'gable', roofColor:'#323943', wall:'#7f8c94', trim:'#e3b83a', feature:'bastille'};
   }
   const street = (tags && tags['addr:street']) || '';
   const hnr = String((tags && tags['addr:housenumber']) || '').trim().toLowerCase();
@@ -2773,199 +2773,71 @@ function addPolygonRoof(group, ring, h, rh, mat) {
 
 function buildBastille(group, b, spec, fh) {
   const M = schlossMaterials();
+  const shape = shapeFromBuilding(b);
   const h = b.height || 11.8;
+
+  const plinthDepth = Math.max(1.5, fh.avgY - fh.minY + 1.5);
+  const plinthGeo = new THREE.ExtrudeGeometry(shape, { depth: plinthDepth, bevelEnabled: false });
+  plinthGeo.rotateX(-Math.PI / 2);
+  const plinth = new THREE.Mesh(plinthGeo, M.stone);
+  plinth.position.y = -plinthDepth + 0.05;
+  group.add(plinth);
+
   const info = extractBastilleTowerArc(b.outer);
 
-  // Align local +X from Burgplatz (-X) straight through Bastille toward the Castle Forecourt (+X)
-  const orient = eastFacingOrientation(info.roofRing);
-  const ca = Math.cos(orient.angle), sa = Math.sin(orient.angle);
-  const ux = ca, uz = -sa;
-  const vx = sa, vz = ca;
-  const toWorld = (lx, lz) => ({
-    x: orient.cx + lx * ux + lz * vx,
-    z: orient.cz + lx * uz + lz * vz
-  });
-  const rBox = (lx0, lz0, lx1, lz1, top, base = -Infinity) =>
-    addRotatedBoxCollider(orient.cx, orient.cz, ux, uz, lx0, lx1, lz0, lz1, top, base);
+  const bodyGeo = extrudePolygonWithNormalizedUV(shape, h, 4.2);
+  const body = new THREE.Mesh(bodyGeo, [M.slate, M.bastillePlaster]);
+  body.castShadow = body.receiveShadow = true;
+  group.add(body);
 
-  const wrap = new THREE.Group();
-  wrap.position.set(orient.cx, 0, orient.cz);
-  wrap.rotation.y = orient.angle;
-  group.add(wrap);
-
-  const x0 = orient.minX, x1 = orient.maxX;
-  const z0 = orient.minZ, z1 = orient.maxZ;
-  const len = Math.max(10, x1 - x0);
-  const wid = Math.max(7.5, z1 - z0);
-  const baseY = fh.avgY;
-  const yBot = -(Math.max(1.5, fh.avgY - fh.minY + 1.5));
-
-  // Keep tunnel clear of the Schlossturm round tower base on the NE/North side
-  let tunW = Math.min(3.5, wid * 0.34);
-  let tunZ0 = z0 + Math.min(1.8, wid * 0.16);
-  let tunZ1 = tunZ0 + tunW;
-  if (schlossTowerPos) {
-    const dxT = schlossTowerPos.x - orient.cx, dzT = schlossTowerPos.z - orient.cz;
-    const tzL = dxT * sa + dzT * ca;
-    if (Math.abs(tzL - (tunZ0 + tunZ1) / 2) < 4.5 && tzL < (z0 + z1) / 2) {
-      tunZ0 = Math.max(z0 + 1.2, Math.min(z1 - tunW - 3.6, tzL + 4.3));
-      tunZ1 = tunZ0 + tunW;
-    }
-  }
-  const tunMidZ = (tunZ0 + tunZ1) / 2;
-  const tunR = tunW / 2;
-  const tunSpringY = 2.8;
-  const tunCrownY = tunSpringY + tunR; // ~4.55 m arch crown
-
-  // Pixel-art textures specific to the 4 Burgpl. portal facade & upper tunnel stories
-  const upper2Tex = pxCanvasTex(32, 64, (ctx) => {
-    ctx.fillStyle = '#7e8b94'; ctx.fillRect(0, 0, 32, 64);
-    ctx.fillStyle = '#5c666e'; ctx.fillRect(0, 0, 32, 3);
-    for (const [ry, rh] of [[9, 17], [36, 18]]) {
-      ctx.fillStyle = '#e3b538'; ctx.fillRect(8, ry - 2, 16, rh + 4);
-      ctx.fillStyle = '#8c2a22'; ctx.fillRect(10, ry, 12, rh);
-      ctx.fillStyle = '#1c2833'; ctx.fillRect(12, ry + 2, 8, rh - 4);
-      ctx.fillStyle = '#a3372e'; ctx.fillRect(15, ry + 1, 2, rh - 2);
-      ctx.fillRect(11, ry + Math.floor(rh / 2), 10, 2);
-    }
-  });
-  const upper2Mat = new THREE.MeshLambertMaterial({ map: upper2Tex });
-  const plainPlaster = new THREE.MeshLambertMaterial({ color: 0x7e8b94 });
-
-  const makeBox = (ax0, ay0, az0, ax1, ay1, az1, mats) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(ax1 - ax0, ay1 - ay0, az1 - az0), mats);
-    m.position.set((ax0 + ax1) / 2, (ay0 + ay1) / 2, (az0 + az1) / 2);
-    m.castShadow = m.receiveShadow = true;
-    wrap.add(m);
-    return m;
-  };
-
-  // 1. Left pier (z0 .. tunZ0) + Right 2-bay Torhaus section (tunZ1 .. z1)
-  const sideMatL = new THREE.MeshLambertMaterial({ map: M.bastillePlaster.map.clone() });
-  sideMatL.map.needsUpdate = true;
-  sideMatL.map.repeat.set(Math.max(1, Math.round(len / 4.2)), 1);
-
-  const rightMatFront = new THREE.MeshLambertMaterial({ map: M.bastillePlaster.map.clone() });
-  rightMatFront.map.needsUpdate = true;
-  rightMatFront.map.repeat.set(Math.max(1, Math.round((z1 - tunZ1) / 3.4)), 1);
-
-  // Left pier (solid wall left of tunnel)
-  makeBox(x0, yBot, z0, x1, 0.05, tunZ0, M.stone);
-  makeBox(x0, 0, z0, x1, h, tunZ0, [plainPlaster, plainPlaster, M.slate, M.stone, M.stone, sideMatL]);
-  rBox(x0, z0, x1, tunZ0, baseY + h);
-
-  // Right 2-bay wing (solid wall right of tunnel)
-  makeBox(x0, yBot, tunZ1, x1, 0.05, z1, M.stone);
-  makeBox(x0, 0, tunZ1, x1, h, z1, [rightMatFront, rightMatFront, M.slate, M.stone, sideMatL, M.stone]);
-  rBox(x0, tunZ1, x1, z1, baseY + h);
-
-  // 2. Upper 2 stories spanning OVER the tunnel (tunCrownY .. h) — walkable underneath!
-  makeBox(x0, tunCrownY, tunZ0, x1, h, tunZ1, [upper2Mat, upper2Mat, M.slate, M.stone, plainPlaster, plainPlaster]);
-  rBox(x0, tunZ0, x1, tunZ1, baseY + h, baseY + tunCrownY);
-
-  // 3. Semicircular sandstone arch portals at BOTH tunnel mouths + barrel vault ceiling inside
-  const archShape = new THREE.Shape();
-  archShape.moveTo(-tunR, 0);
-  archShape.lineTo(-tunR, tunCrownY);
-  archShape.lineTo(tunR, tunCrownY);
-  archShape.lineTo(tunR, 0);
-  archShape.lineTo(tunR, tunSpringY);
-  archShape.absarc(0, tunSpringY, tunR, 0, Math.PI, false);
-  archShape.lineTo(-tunR, 0);
-
-  const portalDepth = 0.55;
-  const archGeo = new THREE.ExtrudeGeometry(archShape, { depth: portalDepth, bevelEnabled: false });
-  archGeo.rotateY(Math.PI / 2);
-
-  for (const px of [x0 - 0.15, x1 - portalDepth + 0.15]) {
-    const portalArch = new THREE.Mesh(archGeo, M.stone);
-    portalArch.position.set(px, 0, tunMidZ);
-    portalArch.castShadow = portalArch.receiveShadow = true;
-    wrap.add(portalArch);
-  }
-
-  // Barrel vault ceiling running full length of tunnel
-  const vault = new THREE.Mesh(
-    new THREE.CylinderGeometry(tunR, tunR, len, 14, 1, true, 0, Math.PI),
-    new THREE.MeshLambertMaterial({ map: M.stone.map, side: THREE.DoubleSide })
-  );
-  vault.rotation.z = Math.PI / 2;
-  vault.position.set((x0 + x1) / 2, tunSpringY, tunMidZ);
-  wrap.add(vault);
-
-  // 4. Burgplatz Entrance Details (matching 4 Burgpl. Street View photo):
-  //    - Carved Sandstone Coat-of-Arms pediment plaque above the arch
-  const reliefTex = pxCanvasTex(48, 24, (ctx) => {
-    ctx.fillStyle = '#d4cab5'; ctx.fillRect(0, 0, 48, 24);
-    ctx.fillStyle = '#a89d87'; ctx.strokeStyle = '#8d826d'; ctx.lineWidth = 1;
-    ctx.strokeRect(2, 3, 44, 19);
-    ctx.fillStyle = '#e3d9c5'; ctx.fillRect(15, 2, 18, 18);
-    ctx.fillStyle = '#b5943c'; ctx.fillRect(19, 6, 10, 10); // Saxon coat of arms
-    ctx.fillStyle = '#263829'; ctx.fillRect(21, 8, 6, 4);
-  });
-  const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.35, tunW + 0.5), new THREE.MeshLambertMaterial({ map: reliefTex }));
-  plaque.position.set(x0 - 0.18, tunCrownY + 0.45, tunMidZ);
-  wrap.add(plaque);
-
-  //    - Sloped sandstone corner buttress on the far left of Burgplatz facade (4 Burgpl.)
-  const buttShape = new THREE.Shape();
-  buttShape.moveTo(0, 0);
-  buttShape.lineTo(1.5, 0);
-  buttShape.lineTo(1.5, 5.2);
-  buttShape.lineTo(0.85, 5.2);
-  buttShape.closePath();
-  const buttGeo = new THREE.ExtrudeGeometry(buttShape, { depth: 0.9, bevelEnabled: false });
-  const butt = new THREE.Mesh(buttGeo, M.stone);
-  butt.position.set(x0 - 1.45, 0, z0 - 0.05);
-  butt.castShadow = true;
-  wrap.add(butt);
-
-  //    - Yellow Eckquader quoins at the 4 sharp Torhaus corners
-  for (const [qx, qz] of [[x0, z0], [x0, z1], [x1, z0], [x1, z1]]) {
+  // Yellow Eckquader ONLY at sharp building corners (never around the round tower base!)
+  const n = b.outer.length;
+  for (let i = 0; i < n; i++) {
+    if (info.arcSet.has(i)) continue;
+    const prev = b.outer[(i - 1 + n) % n], p = b.outer[i], next = b.outer[(i + 1) % n];
+    const d1 = Math.hypot(p.x - prev.x, p.y - prev.y);
+    const d2 = Math.hypot(next.x - p.x, next.y - p.y);
+    if (d1 < 3.4 || d2 < 3.4) continue;
     const quoin = new THREE.Mesh(new THREE.BoxGeometry(0.46, h, 0.46), M.bastilleQuoin);
-    quoin.position.set(qx, h / 2, qz);
+    quoin.position.set(p.x, h / 2, -p.y);
     quoin.castShadow = true;
-    wrap.add(quoin);
+    group.add(quoin);
   }
 
-  //    - Dark-slate gable roof & white scrolled Renaissance Ziergiebel on Burgplatz end (4 Burgpl.)
+  // Exact polygon-hugging slate roof (fits underlying walls 1:1, skips the round tower base!)
   const rh = 4.2;
-  gableRoofX(wrap, M.slate, x0 - 0.2, x1 + 0.2, z0 - 0.2, z1 + 0.2, h, rh);
-  const zier = new THREE.Mesh(new THREE.BoxGeometry(0.28, rh * 0.85, wid * 0.62), M.bastilleGable);
-  zier.position.set(x0 - 0.05, h + rh * 0.42, (z0 + z1) / 2);
-  wrap.add(zier);
-  const crest = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.9, wid * 0.26), M.trimLight);
-  crest.position.set(x0 - 0.05, h + rh * 0.9, (z0 + z1) / 2);
-  wrap.add(crest);
+  addPolygonRoof(group, info.roofRing, h, rh, M.slate);
 
-  // 5. Cobblestone road leading from Burgplatz -> through tunnel -> out toward Stadtschloss Main Gate!
-  const roadStart = x0 - 9.0;
-  const roadEnd = x1 + 14.0;
-  const roadSegs = Math.ceil((roadEnd - roadStart) / 2.0);
-  const dxR = (roadEnd - roadStart) / roadSegs;
-  for (let i = 0; i < roadSegs; i++) {
-    const ua = roadStart + i * dxR, ub = ua + dxR, um = (ua + ub) / 2;
-    const wPt = toWorld(um, tunMidZ);
-    const roadY = terrainHeight(wPt.x, wPt.z) + 0.12;
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(dxR + 0.15, 0.36, tunW + 0.3), M.cobble);
-    pad.position.set(um, roadY - baseY - 0.16, tunMidZ);
-    pad.receiveShadow = true;
-    wrap.add(pad);
-    rBox(ua, tunZ0, ub, tunZ1, roadY, roadY - 0.6);
+  // Find longest South/Burgplatz-facing wall edge for Sandstone Gateway Portal & Ziergiebel
+  let bestEdge = null, bestLen = -1;
+  for (let i = 0; i < info.roofRing.length; i++) {
+    const a = info.roofRing[i], q = info.roofRing[(i + 1) % info.roofRing.length];
+    const edx = q.x - a.x, edz = -(q.y - a.y);
+    const len = Math.hypot(edx, edz);
+    if (len > bestLen && (-a.y > -boundsOf(info.roofRing).cy || edx < 0)) {
+      bestLen = len; bestEdge = { a, q, edx, edz, len };
+    }
   }
-
-  // 6. Round stone tower base at exact OSM Schlossturm position
-  if (schlossTowerPos) {
-    const baseCyl = new THREE.Mesh(
-      new THREE.CylinderGeometry(schlossTowerPos.r, schlossTowerPos.r + 0.25, h - yBot, 16),
-      M.tower
-    );
-    baseCyl.position.set(schlossTowerPos.x - orient.cx, (h + yBot) / 2, schlossTowerPos.z - orient.cz);
-    // Keep world-aligned in group directly instead of wrap rotation
-    wrap.remove(baseCyl);
-    baseCyl.position.set(schlossTowerPos.x, (h + yBot) / 2, schlossTowerPos.z);
-    baseCyl.castShadow = baseCyl.receiveShadow = true;
-    group.add(baseCyl);
+  if (bestEdge) {
+    const { a, edx, edz, len } = bestEdge;
+    const ang = -Math.atan2(edz, edx);
+    const ex = a.x + edx * 0.25, ez = -a.y + edz * 0.25;
+    const pGroup = new THREE.Group();
+    pGroup.position.set(ex, 0, ez);
+    pGroup.rotation.y = ang;
+    const portal = new THREE.Mesh(new THREE.BoxGeometry(3.4, 5.0, 0.46), M.stone);
+    portal.position.set(0, 2.5, 0.16);
+    pGroup.add(portal);
+    const archVoid = new THREE.Mesh(new THREE.BoxGeometry(1.9, 3.5, 0.52), M.dark);
+    archVoid.position.set(0, 1.75, 0.16);
+    pGroup.add(archVoid);
+    const arms = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.0, 0.52), M.trimLight);
+    arms.position.set(0, 4.25, 0.16);
+    pGroup.add(arms);
+    const zier = new THREE.Mesh(new THREE.BoxGeometry(Math.min(6.4, len * 0.5), rh * 0.8, 0.28), M.bastilleGable);
+    zier.position.set(len * 0.22, h + rh * 0.4, 0.12);
+    pGroup.add(zier);
+    group.add(pGroup);
   }
 }
 
