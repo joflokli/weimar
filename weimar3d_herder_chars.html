@@ -1,0 +1,2566 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Weimar 3D – Herderkirche &amp; 3 Spieler-Charaktere</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;font:14px system-ui,sans-serif}
+#ui{position:fixed;left:10px;top:10px;background:#000a;color:#fff;padding:10px 12px;border-radius:8px;max-width:350px;z-index:3}
+#ui button,#ui input{margin-top:6px}
+#osm{position:fixed;right:8px;bottom:6px;font-size:12px;background:#fffc;padding:2px 6px;z-index:3}
+#compass{position:fixed;top:8px;left:50%;transform:translateX(-50%);background:#000a;border-radius:6px;z-index:3}
+#mini{position:fixed;right:10px;top:52px;border:2px solid #000a;border-radius:8px;background:#8d9283;z-index:3}
+#streetbar{position:fixed;right:10px;top:298px;width:244px;box-sizing:border-box;background:#000c;color:#fff;border:2px solid #000a;border-radius:8px;padding:6px 10px;font-size:13px;display:flex;align-items:center;gap:6px;z-index:3;transition:border-color .45s,background .45s}
+#streetbar .tag{color:#ffd54a;font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.4px;flex-shrink:0}
+#streetbar .name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+#streetbar.flash{border-color:#ffd54a;background:#1f2833ee}
+#vision20{position:fixed;inset:0;pointer-events:none;display:none;z-index:1;
+  background:radial-gradient(circle at 50% 50%,
+    rgba(12,14,18,0.14) 0%,
+    rgba(10,12,16,0.44) 14%,
+    rgba(5,7,10,0.88) 25%,
+    rgba(2,3,5,0.985) 40%,
+    rgba(0,0,0,0.996) 100%);
+  backdrop-filter:blur(2.5px) contrast(0.86) brightness(0.78)}
+#con{position:fixed;left:0;right:0;bottom:0;background:#000d;color:#9f9;font:14px monospace;padding:8px;display:none;z-index:6}
+#con input{width:100%;background:#111;color:#9f9;border:1px solid #363;font:inherit;padding:4px}
+#log{white-space:pre-wrap;max-height:160px;overflow:auto}
+#ft,#charModal{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#11161df2;color:#fff;border:1px solid #ffffff33;border-radius:12px;padding:16px 18px;width:min(700px,92vw);max-height:84vh;overflow:auto;z-index:7;box-shadow:0 16px 46px #000b}
+#ft{display:none}
+#ft h3,#charModal h3{margin:0 0 10px;display:flex;justify-content:space-between;align-items:center;font-size:16px}
+#ft .grid,#charModal .cgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:10px}
+#ft .plz{background:#ffffff0d;border:1px solid #ffffff1c;border-radius:8px;padding:8px}
+#ft .plz-title{font-weight:700;color:#ffd54a;margin-bottom:6px;font-size:13px;letter-spacing:.3px}
+#ft .dest{display:block;width:100%;text-align:left;background:#26323e;color:#f3f5f7;border:1px solid #ffffff22;border-radius:6px;padding:6px 8px;margin-top:5px;cursor:pointer;font-size:13px}
+#ft .dest:hover{background:#384b5e;border-color:#ffd54a}
+#ft .close{background:#333;color:#fff;border:1px solid #666;border-radius:6px;padding:3px 9px;cursor:pointer}
+.ccard{background:#1b232c;border:2px solid #ffffff26;border-radius:10px;padding:12px;text-align:center;cursor:pointer;color:#fff;display:flex;flex-direction:column;align-items:center;gap:8px;transition:border-color .2s,transform .15s,background .2s}
+.ccard:hover,.ccard.active{border-color:#ffd54a;background:#24313f;transform:translateY(-2px)}
+.ccard canvas{background:#0f141a;border-radius:8px;border:1px solid #ffffff1a}
+.ccard .ctitle{font-weight:700;font-size:15px}
+.ccard .cdesc{font-size:12px;opacity:.82;line-height:1.35}
+body.nohud #ui,body.nohud #compass,body.nohud #mini,body.nohud #streetbar{display:none}
+</style>
+</head>
+<body>
+<div id="vision20"></div>
+<div id="ui">
+  <div id="status">Lade Three.js …</div>
+  <div id="charInfo" style="font-size:12px;color:#ffd54a;margin-top:3px">Charakter: Aufrechtstehender · Sicht: 100 % · 3. Person</div>
+  <div>Klick ins Bild: Maus steuern · Esc: lösen<br>WASD bewegen · Shift schnell · V 1./3. Person<br>F fliegen/laufen · Leertaste springen/steigen · C sinken<br>T Schnellreise (PLZ) · ^ Konsole</div>
+  <button id="retry">OSM neu laden</button>
+  <button id="ftOpen">Schnellreise (T)</button>
+  <button id="charOpen">Charakter</button>
+  <button id="viewBtn">Perspektive (V)</button><br>
+  Oder gespeicherte Overpass-JSON-Datei:<br><input type="file" id="file" accept=".json">
+</div>
+<div id="charModal">
+  <h3><span>Spieler-Charakter wählen (Plain White)</span></h3>
+  <div class="cgrid" id="charGrid"></div>
+</div>
+<div id="ft">
+  <h3><span>Schnellreise nach Postleitzahl (Weimar)</span><button class="close" id="ftClose">Schließen (T/Esc)</button></h3>
+  <div class="grid" id="ftGrid"></div>
+</div>
+<canvas id="compass" width="600" height="36"></canvas>
+<canvas id="mini" width="240" height="240"></canvas>
+<div id="streetbar"><span class="tag">Ort</span><span class="name" id="streetName">Marktplatz</span></div>
+<div id="con"><div id="log">Befehle: tm · tfc · set time night|morning|day · tp &lt;Ort|list&gt; · char · help</div><input id="cmd" autocomplete="off" spellcheck="false"></div>
+<div id="osm">Gebäude/Straßen © OSM (ODbL) · Höhen/Wehre: Stat. Jahrbuch Weimar &amp; TLUBN</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+
+const LAT = 50.9795, LON = 11.3297;          // Start: Marktplatz
+const MX = 111320 * Math.cos(LAT * Math.PI / 180), MZ = 111320;
+const QUERY = `[out:json][timeout:180];area["de:amtlicher_gemeindeschluessel"="16055000"]->.a;(way["building"](area.a);relation["building"](area.a);way["highway"]["name"](area.a);node["natural"="tree"](area.a););out geom;`;
+const SERVERS = ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+const $ = id => document.getElementById(id);
+const status = t => $('status').textContent = t;
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(70, innerWidth/innerHeight, 0.25, 30000);
+camera.rotation.order = 'YXZ';
+
+// Himmel: erzeugte Textur mit Verlauf und Wolken
+const TIMES = {
+  day:    {top:'#2f6fc4', low:'#cfe4f5', cloud:'255,255,255', alpha:.28, stars:0,   hemi:1.4, sun:2.2, color:0xfff1d6, dir:[200,280,150]},
+  morning:{top:'#5a6fae', low:'#ffc08a', cloud:'255,200,180', alpha:.25, stars:0,   hemi:0.9, sun:1.8, color:0xffb070, dir:[320,110,60]},
+  night:  {top:'#02040d', low:'#16223d', cloud:'90,100,130',  alpha:.10, stars:900, hemi:0.35,sun:0.35,color:0x9db4ff, dir:[-150,260,-100]},
+};
+const cv = document.createElement('canvas'); cv.width = 2048; cv.height = 1024;
+const g = cv.getContext('2d');
+const skyTex = new THREE.CanvasTexture(cv); skyTex.colorSpace = THREE.SRGBColorSpace;
+function paintSky(t){
+  const grad = g.createLinearGradient(0,0,0,512);
+  grad.addColorStop(0,t.top); grad.addColorStop(1,t.low);
+  g.fillStyle = grad; g.fillRect(0,0,2048,1024);
+  g.fillStyle = '#fff';
+  for (let i=0;i<t.stars;i++) g.fillRect(Math.random()*2048, Math.random()*480, 1.5, 1.5);
+  for (let i=0;i<90;i++){
+    const x = Math.random()*1900+70, y = 150+Math.random()*300;
+    for (let j=0;j<14;j++){
+      const px = x+(Math.random()-.5)*120, py = y+(Math.random()-.5)*25, r = 15+Math.random()*30;
+      const c = g.createRadialGradient(px,py,0,px,py,r);
+      c.addColorStop(0,`rgba(${t.cloud},${t.alpha})`); c.addColorStop(1,`rgba(${t.cloud},0)`);
+      g.fillStyle = c; g.fillRect(px-r,py-r,2*r,2*r);
+    }
+  }
+  skyTex.needsUpdate = true;
+}
+const sky = new THREE.Mesh(new THREE.SphereGeometry(3000,48,24),
+  new THREE.MeshBasicMaterial({map:skyTex, side:THREE.BackSide, depthWrite:false, depthTest:false}));
+sky.renderOrder = -1; sky.frustumCulled = false;
+scene.add(sky);
+
+const hemi = new THREE.HemisphereLight(0xcfe4ff, 0x6b6255, 1.4); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff1d6, 2.2);
+sun.castShadow = true;
+sun.shadow.mapSize.set(4096,4096);
+Object.assign(sun.shadow.camera, {left:-220,right:220,top:220,bottom:-220,near:1,far:1000});
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.5;
+scene.add(sun, sun.target);
+let sunDir = TIMES.day.dir;
+function setTime(name){
+  const t = TIMES[name];
+  paintSky(t); hemi.intensity = t.hemi; sun.intensity = t.sun; sun.color.set(t.color); sunDir = t.dir;
+}
+setTime('day');
+
+const smoothstep = t => {
+  const c = Math.max(0, Math.min(1, t));
+  return c * c * (3 - 2 * c);
+};
+
+// Real-world Ilm course through Weimar: [N (m north of Markt), E (m east of Markt)]
+const ILM_CTRL = [
+  [-5000, 3200],
+  [-2000, 1250],
+  [-813,   545],  // east of Römisches Haus
+  [-434,   460],  // west of Goethes Gartenhaus
+  [-110,   336],  // right along the eastern edge of Reithaus
+  [  86,   310],  // Sternbrücke (50.98027, 11.33413)
+  [ 187,   334],  // Kegelbrücke (50.98118, 11.33447)
+  [ 550,   420],  // Brühl / Friedensbrücke
+  [ 834,   951],  // Ilmviadukt (50.98699, 11.34327)
+  [1220,  1420],  // Webicht / Karolinenpromenade
+  [1510,  1960],  // north-west edge of Tiefurt
+  [1675,  2380],  // north of Schloss Tiefurt (50.99389, 11.36361)
+  [1950,  2950],  // Kromsdorf bend
+  [4000,  5500]
+];
+function ilmAxisE(N) {
+  if (N <= ILM_CTRL[0][0]) return ILM_CTRL[0][1];
+  const last = ILM_CTRL.length - 1;
+  if (N >= ILM_CTRL[last][0]) return ILM_CTRL[last][1];
+  let i = 0;
+  while (i < last - 1 && N > ILM_CTRL[i + 1][0]) i++;
+  const p0 = ILM_CTRL[Math.max(0, i - 1)][1];
+  const p1 = ILM_CTRL[i][1];
+  const p2 = ILM_CTRL[i + 1][1];
+  const p3 = ILM_CTRL[Math.min(last, i + 2)][1];
+  const t = (N - ILM_CTRL[i][0]) / (ILM_CTRL[i + 1][0] - ILM_CTRL[i][0]);
+  const t2 = t * t, t3 = t2 * t;
+  return 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+}
+
+function ilmClosest(x, z) {
+  let n = -z;
+  for (let it = 0; it < 3; it++) {
+    const e = ilmAxisE(n);
+    const de = (ilmAxisE(n + 2) - ilmAxisE(n - 2)) * 0.25;
+    const err = (e - x) * de + (n + z);
+    n -= err / (de * de + 1);
+  }
+  const e = ilmAxisE(n);
+  const dx = x - e;
+  const dn = -z - n;
+  const dist = Math.hypot(dx, dn);
+  const de = (ilmAxisE(n + 2) - ilmAxisE(n - 2)) * 0.25;
+  const sign = (dx - de * dn) >= 0 ? 1 : -1;
+  return { n, e, dist, signedDist: sign * dist };
+}
+
+// 4 real Ilm weirs / waterfalls in Weimar (upstream south -> downstream north)
+const ILM_WEIRS = [
+  { N: -1445, drop: 1.2, name: 'Wehr Klostermühle (Oberweimar)' },
+  { N:  -590, drop: 1.4, name: 'Wehr Sägemühle (Park an der Ilm)' },
+  { N:   334, drop: 1.4, name: 'Burgmühlenwehr (Kegelbrücke / Stadtschloss)' },
+  { N:   700, drop: 1.2, name: 'Wehr Karlsmühle (Brühl)' }
+];
+
+function ilmWaterLevel(N) {
+  let y = -4.9 - 0.0020 * N;
+  for (const w of ILM_WEIRS) {
+    y -= w.drop * smoothstep((N - (w.N - 4)) / 8);
+  }
+  return y;
+}
+
+function plateauHeight(E, N, dPerp) {
+  const westRise  = 0.024  * Math.max(0, -E - 180) * smoothstep((-E - 120) / 300);
+  const northRise = 0.021  * Math.max(0,  N - 450) * smoothstep((N - 400) / 400);
+  const southRise = 0.0325 * Math.max(0, -N - 600) * smoothstep((-N - 500) / 500);
+  const eastSlope = dPerp > 115
+    ? 0.048 * Math.min(950, dPerp - 115) + 0.008 * Math.max(0, dPerp - 1065)
+    : 0;
+  return westRise + northRise + southRise + eastSlope;
+}
+
+function terrainHeight(x, z) {
+  const N = -z;
+  const E = x;
+  const ic = ilmClosest(x, z);
+  const dIlm = ic.signedDist;
+  const waterY = ilmWaterLevel(ic.n);
+  const platY = plateauHeight(E, N, dIlm);
+
+  const southValley = N < -900 ? Math.min(8, (-N - 900) * 0.003) : 0;
+  const floodY = Math.max(waterY + 2.6, Math.min(platY, waterY + 5.8 + southValley));
+
+  let h;
+  if (ic.dist <= 11.0) {
+    h = waterY - 1.1;
+  } else if (dIlm < 0) {
+    const d = -dIlm;
+    if (d < 36) {
+      h = (waterY - 1.1) + (platY - (waterY - 1.1)) * smoothstep((d - 11.0) / 25.0);
+    } else {
+      h = platY;
+    }
+  } else {
+    if (dIlm < 26) {
+      h = (waterY - 1.1) + ((waterY + 2.6) - (waterY - 1.1)) * smoothstep((dIlm - 11.0) / 15.0);
+    } else if (dIlm < 115) {
+      h = (waterY + 2.6) + (floodY - (waterY + 2.6)) * smoothstep((dIlm - 26) / 89);
+    } else if (dIlm < 260) {
+      h = floodY + (platY - floodY) * smoothstep((dIlm - 115) / 145);
+    } else {
+      h = platY;
+    }
+  }
+
+  const coreFlat = smoothstep((Math.hypot(E, N) - 280) / 500);
+  h += 0.25 * coreFlat * Math.sin(E * 0.008) * Math.cos(N * 0.007);
+  return Math.max(-20, Math.min(260, h));
+}
+
+function makeGroundTexture() {
+  const c = document.createElement('canvas');
+  c.width = 96; c.height = 96;
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = '#ebebeb';
+  ctx.fillRect(0, 0, 96, 96);
+  for (let i = 0; i < 420; i++) {
+    const x = (i * 37 + 13) % 96;
+    const y = (i * 59 + 7) % 96;
+    ctx.fillStyle = i % 3 === 0 ? '#dcdcdc' : (i % 3 === 1 ? '#f7f7f7' : '#d0d0d0');
+    ctx.fillRect(x, y, (i % 2) + 1, 1);
+  }
+  ctx.fillStyle = 'rgba(0,0,0,0.04)';
+  for (let y = 0; y < 96; y += 12) ctx.fillRect(0, y, 96, 1);
+  for (let x = 0; x < 96; x += 12) ctx.fillRect(x, 0, 1, 96);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+{
+  const segs = 360;
+  const cols = segs + 1;
+  const geo = new THREE.PlaneGeometry(2, 2, segs, segs);
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position;
+  const uv = geo.attributes.uv;
+  const colors = new Float32Array(pos.count * 3);
+
+  const warp = u => 2600 * u + 7400 * u * u * u * u * u;
+  for (let i = 0; i < pos.count; i++) {
+    pos.setX(i, warp(pos.getX(i)));
+    pos.setZ(i, warp(pos.getZ(i)));
+  }
+
+  for (let r = 0; r < cols; r++) {
+    const rowBase = r * cols;
+    const N = -pos.getZ(rowBase);
+    if (Math.abs(N) > 4500) continue;
+    const ilmE = ilmAxisE(N);
+    let bestC = 0, bestDist = Infinity;
+    for (let c = 2; c < cols - 2; c++) {
+      const d = Math.abs(pos.getX(rowBase + c) - ilmE);
+      if (d < bestDist) { bestDist = d; bestC = c; }
+    }
+    pos.setX(rowBase + bestC, ilmE);
+    if (pos.getX(rowBase + bestC - 1) > ilmE - 10) pos.setX(rowBase + bestC - 1, ilmE - 10);
+    if (pos.getX(rowBase + bestC + 1) < ilmE + 10) pos.setX(rowBase + bestC + 1, ilmE + 10);
+  }
+
+  const cRiverBed = new THREE.Color('#3c686f');
+  const cBankGrass = new THREE.Color('#5c894b');
+  const cPark = new THREE.Color('#6f9656');
+  const cUrban = new THREE.Color('#979484');
+  const cField = new THREE.Color('#7a915a');
+  const cHill = new THREE.Color('#5a7545');
+  const cSlope = new THREE.Color('#726c56');
+  const tmp = new THREE.Color();
+
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    const y = terrainHeight(x, z);
+    pos.setY(i, y);
+    uv.setXY(i, x / 18, z / 18);
+
+    const N = -z, E = x;
+    const ic = ilmClosest(x, z);
+    const dIlmSigned = ic.signedDist;
+    const dIlm = ic.dist;
+    const slope = Math.hypot(
+      (terrainHeight(x + 5, z) - terrainHeight(x - 5, z)) / 10,
+      (terrainHeight(x, z + 5) - terrainHeight(x, z - 5)) / 10
+    );
+    const distCore = Math.hypot(E, N);
+
+    if (y < -1.0) {
+      const t = Math.min(1, Math.max(0, (-y - 1.0) / 6.0));
+      tmp.copy(cPark).lerp(cBankGrass, t);
+    } else if (y < 15.0) {
+      const t = Math.min(1, Math.max(0, (y + 1.0) / 16.0));
+      tmp.copy(cPark).lerp(cField, t);
+    } else {
+      const t = Math.min(1, Math.max(0, (y - 15.0) / 60.0));
+      tmp.copy(cField).lerp(cHill, t);
+    }
+
+    const urbanWeight = Math.max(0, 1 - distCore / 1200) * Math.min(1, Math.max(0, (y + 2.5) / 3.0));
+    tmp.lerp(cUrban, urbanWeight * 0.72);
+
+    if (Math.abs(N) < 4800) {
+      if (dIlm < 14) {
+        tmp.copy(cRiverBed).lerp(cBankGrass, Math.max(0, (dIlm - 7) / 7));
+      } else if (dIlmSigned < 0 && dIlm < 38) {
+        tmp.lerp(cBankGrass, 1 - (dIlm - 14) / 24);
+      } else if (dIlmSigned >= 0 && dIlm < 145) {
+        const parkW = 1 - (dIlm - 14) / 131;
+        tmp.lerp(cPark, parkW * 0.78);
+      }
+    }
+
+    const slopeW = Math.min(0.52, Math.max(0, (slope - 0.06) * 2.0));
+    tmp.lerp(cSlope, slopeW);
+    tmp.multiplyScalar(0.96 + 0.04 * Math.sin(y * 1.4));
+
+    colors[i * 3] = tmp.r;
+    colors[i * 3 + 1] = tmp.g;
+    colors[i * 3 + 2] = tmp.b;
+  }
+
+  pos.needsUpdate = true;
+  uv.needsUpdate = true;
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+
+  const ground = new THREE.Mesh(
+    geo,
+    new THREE.MeshLambertMaterial({ map: makeGroundTexture(), vertexColors: true })
+  );
+  ground.receiveShadow = true;
+  scene.add(ground);
+}
+
+// Smooth Ilm river ribbon mesh (6 m steps) + 4 weir cascades & stone weir sills
+{
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, 64, 64);
+  for (let i = 0; i < 160; i++) {
+    ctx.fillStyle = i % 2 ? '#e8f4fa' : '#d2e9f5';
+    ctx.fillRect((i * 19) % 60, (i * 31) % 62, 4, 2);
+  }
+  const waterTex = new THREE.CanvasTexture(c);
+  waterTex.colorSpace = THREE.SRGBColorSpace;
+  waterTex.magFilter = THREE.NearestFilter;
+  waterTex.minFilter = THREE.NearestFilter;
+  waterTex.generateMipmaps = false;
+  waterTex.wrapS = waterTex.wrapT = THREE.RepeatWrapping;
+
+  const positions = [], uvs = [], rColors = [], indices = [];
+  const cWater = new THREE.Color('#36708e');
+  const cFoam = new THREE.Color('#dff5ff');
+  const tmp = new THREE.Color();
+  const halfW = 7.4;
+  let step = 0;
+
+  for (let N = -4500; N <= 4500; N += 6) {
+    const cx = ilmAxisE(N);
+    const cz = -N;
+    const tx = ilmAxisE(N + 3) - ilmAxisE(N - 3);
+    const tz = -6;
+    const len = Math.hypot(tx, tz) || 1;
+    const nx = -tz / len, nz = tx / len;
+    const lx = cx - nx * halfW, lz = cz - nz * halfW;
+    const rx = cx + nx * halfW, rz = cz + nz * halfW;
+
+    const y = ilmWaterLevel(N);
+    const grad = Math.abs(ilmWaterLevel(N + 2) - ilmWaterLevel(N - 2)) / 4;
+    const foam = Math.min(1, Math.max(0, (grad - 0.02) * 8));
+    tmp.copy(cWater).lerp(cFoam, foam);
+
+    positions.push(lx, y, lz, rx, y, rz);
+    uvs.push(0, step * 0.2, 1, step * 0.2);
+    rColors.push(tmp.r, tmp.g, tmp.b, tmp.r, tmp.g, tmp.b);
+    if (step > 0) {
+      const a = (step - 1) * 2, b = a + 1, c2 = step * 2, d = c2 + 1;
+      indices.push(a, b, c2, b, d, c2);
+    }
+    step++;
+  }
+  const rGeo = new THREE.BufferGeometry();
+  rGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  rGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  rGeo.setAttribute('color', new THREE.Float32BufferAttribute(rColors, 3));
+  rGeo.setIndex(indices);
+  rGeo.computeVertexNormals();
+  const river = new THREE.Mesh(
+    rGeo,
+    new THREE.MeshLambertMaterial({ map: waterTex, vertexColors: true, side: THREE.DoubleSide })
+  );
+  river.receiveShadow = true;
+  scene.add(river);
+
+  const weirMat = new THREE.MeshLambertMaterial({ color: 0x736c61 });
+  for (const w of ILM_WEIRS) {
+    const cx = ilmAxisE(w.N), cz = -w.N;
+    const tx = ilmAxisE(w.N + 5) - ilmAxisE(w.N - 5);
+    const angle = Math.atan2(tx, 10);
+    const wy = ilmWaterLevel(w.N - 4);
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(17, w.drop + 0.6, 2.2), weirMat);
+    sill.position.set(cx, wy - w.drop * 0.5 - 0.15, cz);
+    sill.rotation.y = angle;
+    sill.castShadow = sill.receiveShadow = true;
+    scene.add(sill);
+  }
+}
+
+let buildings = [], grid = new Map(), cityMeshes = [];
+let streetGrid = new Map(), highwayGrid = new Map(), treeMeshes = [];
+const CELL = 25, SCELL = 40;
+
+const LANDMARKS = new Map([
+  [22719769, {name:'Deutsches Nationaltheater', style:'theatre', height:19, roof:'flat', roofColor:'#353b42', wall:'#d9c7a6', trim:'#f0dfc0', feature:'theatreStageTower', columns:6}],
+  [27244393, {name:'Historisches Rathaus', style:'townhall', height:14, roof:'hipped', roofColor:'#282f39', wall:'#d4c09a', trim:'#f0dfc0', feature:'rathausBalcony'}],
+  [148460207, {name:'Stadtkirche St. Peter und Paul (Herderkirche)', style:'herderkirche', height:15, roof:'gable', roofColor:'#2f353e', wall:'#cfd2d1', trim:'#dcdedc', feature:'herderkirche'}],
+  [1535311, {name:'Weimarer Stadtschloss', style:'palace', height:18, roof:'flat', roofColor:'#9b4635', wall:'#d7c6a9', trim:'#f0dfc5', feature:'palaceTower'}],
+  [3145143, {name:'Goethes Wohnhaus', style:'baroqueHouse', height:12, roof:'mansard', roofColor:'#343943', wall:'#d5ad59', trim:'#f0d99a', feature:'dormers'}],
+  [110312548, {name:'Schillers Wohnhaus', style:'baroqueHouse', height:11, roof:'mansard', roofColor:'#343b45', wall:'#d5b44f', trim:'#e9d79b', feature:'dormers'}],
+  [198265034, {name:'Wittumspalais', style:'baroquePalace', height:13, roof:'mansard', roofColor:'#343b43', wall:'#d8bd7c', trim:'#f3dfae', feature:'dormers'}],
+  [110288867, {name:'Van-de-Velde-Bau (Bauhaus-Universität)', style:'artNouveau', height:14, roof:'mansard', roofColor:'#655344', wall:'#c9a56d', trim:'#e5cb9a', feature:'artNouveau'}],
+  [35984274, {name:'Haus am Horn', style:'bauhausCube', height:4.8, roof:'flat', roofColor:'#7b7c78', wall:'#e3e1d7', trim:'#faf7e9', feature:'modernist'}],
+  [141360790, {name:'Museum Neues Weimar', style:'museum', height:14, roof:'hipped', roofColor:'#4b4540', wall:'#a77c53', trim:'#d7b58d', feature:'museumEntry'}],
+  [54150890, {name:'Fürstenhaus (Hochschule für Musik FRANZ LISZT)', style:'baroquePalace', height:15, roof:'mansard', roofColor:'#874c36', wall:'#d6b66e', trim:'#f1dba0', feature:'columns', columns:5}],
+  [148460305, {name:'Marstall', style:'stable', height:11, roof:'hipped', roofColor:'#51483d', wall:'#d0c0a3', trim:'#e6d9c0', feature:'stableGate'}],
+  [148460213, {name:'Jakobskirche', style:'baroqueChurch', height:14, roof:'gable', roofColor:'#48434a', wall:'#cdbb9a', trim:'#e7d8bd', feature:'onionSpire'}],
+  [123475058, {name:'Liszt-Haus', style:'villa', height:9, roof:'hipped', roofColor:'#65584b', wall:'#d4c3a2', trim:'#eee0c8', feature:'villaEntry'}],
+  [29463016, {name:'Goethes Gartenhaus', style:'gardenCottage', height:6.5, roof:'hipped', roofColor:'#3d4143', wall:'#e1dfd0', trim:'#f7f1df', feature:'cottage'}],
+  [52329494, {name:'Römisches Haus', style:'neoclassical', height:10, roof:'gable', roofColor:'#77766d', wall:'#d7c8ae', trim:'#f2e7d1', feature:'templePortico', columns:6}],
+  [180361739, {name:'Schloss Belvedere', style:'belvedere', height:15.5, roof:'mansard', roofColor:'#3f4146', wall:'#d9b64d', trim:'#f1df9b', feature:'belvedereTower'}],
+  [64220359, {name:'Schloss Tiefurt', style:'tiefurt', height:9.5, roof:'hipped', roofColor:'#a34f34', wall:'#e0d1a7', trim:'#f5e8ca', feature:'latticeBalcony'}],
+  [54149561, {name:'Herzogin Anna Amalia Bibliothek (Grünes Schloss)', style:'library', height:14, roof:'mansard', roofColor:'#343943', wall:'#ddcfaa', trim:'#f4e8ce', feature:'libraryTower', tower:{round:true}}],
+  [1376683297, {name:'Cranach-Haus', style:'renaissance', height:12, roof:'gable', roofColor:'#4c4140', wall:'#c98b70', trim:'#e9c2a4', feature:'steppedGable'}]
+]);
+
+function detectExtraLandmark(tags, outer) {
+  const name = (tags && tags.name) || '';
+  const bb = boundsOf(outer);
+  if (name.includes('Bauhaus-Museum') || name.includes('bauhaus museum') ||
+      (Math.hypot(bb.cx - (-388), bb.cy - 612) < 42 && bb.dx > 20 && bb.dy > 20)) {
+    return {name: name || 'Bauhaus-Museum Weimar', style:'bauhausMuseum', height:21, roof:'flat', roofColor:'#b9bdbe', wall:'#cfd2d1', trim:'#8a9295', feature:'bauhausMuseumLines'};
+  }
+  if (name === 'Reithaus' || name.includes('Reithaus') ||
+      (Math.hypot(bb.cx - 273, bb.cy - (-111)) < 38 && bb.dx > 18)) {
+    return {name: name || 'Reithaus im Park an der Ilm', style:'neoclassical', height:11, roof:'hipped', roofColor:'#484c52', wall:'#dfd1b4', trim:'#f3ead4', feature:'reithausArches'};
+  }
+  if (name.includes('Glockenturm') && bb.cy > 2400) {
+    return {name: name || 'Glockenturm Buchenwald', style:'memorialTower', height:50.7, roof:'flat', roofColor:'#c7bea8', wall:'#d8cfb8', trim:'#ede6d3', feature:'none'};
+  }
+  return null;
+}
+
+function estimateOsmBuilding(tags, id, outer) {
+  const t = tags || {};
+  let h = null;
+  if (t.height) {
+    const parsed = parseFloat(String(t.height).replace(',', '.'));
+    if (Number.isFinite(parsed) && parsed > 1 && parsed < 140) h = parsed;
+  }
+  if (h === null && t['building:levels']) {
+    const lv = parseFloat(String(t['building:levels']).replace(',', '.'));
+    const rlv = t['roof:levels'] ? parseFloat(String(t['roof:levels']).replace(',', '.')) || 0 : 0;
+    if (Number.isFinite(lv) && lv > 0 && lv < 40) h = lv * 3.15 + rlv * 2.0 + 0.8;
+  }
+
+  const bt = (t.building || '').toLowerCase();
+  if (h === null) {
+    if (['garage','garages','shed','hut','carport','greenhouse','kiosk','cabin','roof','allotment_house'].includes(bt)) {
+      h = 2.9 + (id % 2) * 0.6;
+    } else if (['house','detached','semidetached_house','bungalow','farm'].includes(bt)) {
+      h = 6.8 + (id % 3) * 0.9;
+    } else if (['terrace','apartments','residential'].includes(bt)) {
+      h = 10.5 + (id % 3) * 1.6;
+    } else if (['industrial','warehouse','retail','supermarket','hangar'].includes(bt)) {
+      h = 6.5 + (id % 3) * 1.4;
+    } else if (['church','cathedral','chapel'].includes(bt)) {
+      h = 15.0;
+    } else if (['public','civic','university','school','hospital','museum','hotel','office','train_station'].includes(bt)) {
+      h = 13.5 + (id % 3) * 1.8;
+    } else {
+      const bb = boundsOf(outer);
+      const area = Math.abs(ringArea(outer));
+      if (area < 45) h = 3.2;
+      else if (area < 140 && Math.max(bb.dx, bb.dy) < 16) h = 7.5 + (id % 3) * 0.9;
+      else h = 10.0 + (id % 3) * 2.0;
+    }
+  }
+
+  let wallHex;
+  if (['church','cathedral','chapel'].includes(bt)) wallHex = 0xcbbba0;
+  else if (['garage','garages','shed','hut','carport'].includes(bt)) wallHex = 0xb9b4ab;
+  else if (['industrial','warehouse','supermarket','retail'].includes(bt)) wallHex = 0xc2c5c8;
+  else {
+    const pal = [0xdad2c3, 0xd1c1a9, 0xc8c5be, 0xd8c9ae, 0xc4c7ca];
+    wallHex = pal[id % pal.length];
+  }
+  return { height: h, color: new THREE.Color(wallHex) };
+}
+
+const FAST_TRAVEL = [
+  {
+    plz: '99423',
+    label: '99423 · Altstadt & Zentrum',
+    places: [
+      { id:'markt', name:'Marktplatz & Rathaus', lat:50.9795, lon:11.3297, landmarkId:27244393 },
+      { id:'dnt', name:'Deutsches Nationaltheater', lat:50.9795, lon:11.3245, landmarkId:22719769 },
+      { id:'schloss', name:'Stadtschloss & Herderkirche', lat:50.9806, lon:11.3316, landmarkId:1535311 },
+      { id:'goethe', name:'Goethes Wohnhaus (Frauenplan)', lat:50.9776, lon:11.3287, landmarkId:3145143 }
+    ]
+  },
+  {
+    plz: '99425',
+    label: '99425 · Park, Ost & Schlösser',
+    places: [
+      { id:'horn', name:'Haus am Horn', lat:50.9735, lon:11.3395, landmarkId:35984274 },
+      { id:'belvedere', name:'Schloss Belvedere', lat:50.9491, lon:11.3489, landmarkId:180361739 },
+      { id:'tiefurt', name:'Schloss Tiefurt', lat:50.9942, lon:11.3638, landmarkId:64220359 },
+      { id:'oberweimar', name:'Oberweimar (Klosterkirche)', lat:50.9618, lon:11.3490 }
+    ]
+  },
+  {
+    plz: '99427',
+    label: '99427 · West, Nord & Ortsteile',
+    places: [
+      { id:'west', name:'Weimar-West (Warschauer Str.)', lat:50.9795, lon:11.2980 },
+      { id:'schoendorf', name:'Schöndorf (Weimar-Nord)', lat:51.0085, lon:11.3415 },
+      { id:'gaberndorf', name:'Gaberndorf', lat:50.9885, lon:11.2735 },
+      { id:'gelmeroda', name:'Gelmeroda (Feininger-Kirche)', lat:50.9495, lon:11.2925 }
+    ]
+  }
+];
+
+function pixelCanvasTexture(kind, spec) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 96; canvas.height = 96;
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  const wall = spec.wall || '#d5c5a5';
+  const trim = spec.trim || '#eee0c5';
+  const roof = spec.roofColor || '#45464a';
+
+  if (kind === 'roof') {
+    ctx.fillStyle = roof; ctx.fillRect(0,0,96,96);
+    const isRed = ['belvedere','tiefurt','baroqueChurch'].includes(spec.style) ||
+                  (roof && (roof.includes('8c3d') || roof.includes('a34f') || roof.includes('9b46')));
+    const tile = isRed ? '#9a4935' : (spec.style === 'herderkirche' ? '#363c45' : '#666a70');
+    const tileHi = isRed ? '#b35a42' : (spec.style === 'herderkirche' ? '#48505c' : '#7a7e84');
+    for (let y=0; y<96; y+=8) {
+      ctx.fillStyle = y%16===0 ? tile : roof;
+      ctx.fillRect(0,y,96,1);
+      for (let x=(y/8%2)*8; x<96; x+=16) {
+        ctx.fillStyle = tile; ctx.fillRect(x,y+1,14,6);
+        ctx.fillStyle = tileHi; ctx.fillRect(x,y+1,14,1);
+        ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.fillRect(x,y+6,14,1);
+      }
+    }
+  } else {
+    ctx.fillStyle = wall; ctx.fillRect(0,0,96,96);
+    const isRen = spec.style === 'renaissance';
+    const isBau = spec.style === 'bauhausCube' || spec.style === 'bauhausMuseum';
+    const isHerd = spec.style === 'herderkirche';
+    const mortar = isRen ? '#8b6558' : (isBau ? '#9a9e9f' : (isHerd ? '#bfc2c0' : '#aa987a'));
+    const light  = isRen ? '#e2b69a' : (isBau ? '#eef0ef' : (isHerd ? '#e3e5e4' : '#eadfc9'));
+    const course = isBau ? 16 : 12;
+    for (let y=8; y<96; y+=course) {
+      ctx.fillStyle = mortar; ctx.fillRect(0,y,96,1);
+      ctx.fillStyle = light;  ctx.fillRect(0,y-1,96,1);
+      const offset = (y % (course*2) === 8) ? 0 : 12;
+      for (let x=offset; x<96; x+=24) {
+        ctx.fillStyle = isHerd ? 'rgba(80,86,88,.08)' : 'rgba(74,54,38,.14)'; ctx.fillRect(x,y-(course-2),1,course-3);
+        ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(x+1,y-(course-2),1,course-3);
+      }
+    }
+    if (['theatre','baroquePalace','library','belvedere','neoclassical','townhall','palace'].includes(spec.style)) {
+      ctx.fillStyle = trim;
+      ctx.fillRect(0,4,96,3); ctx.fillRect(0,88,96,3);
+      for (let x=4; x<96; x+=24) {
+        ctx.fillStyle = trim; ctx.fillRect(x,0,3,96);
+        ctx.fillStyle = 'rgba(70,50,35,.12)'; ctx.fillRect(x+3,0,1,96);
+      }
+    } else if (['artNouveau','renaissance'].includes(spec.style)) {
+      ctx.fillStyle = 'rgba(65,49,39,.22)';
+      for (let x=0; x<96; x+=16) ctx.fillRect(x,0,1,96);
+      if (isRen) {
+        ctx.fillStyle = 'rgba(120,80,60,.25)';
+        for (let y=20; y<80; y+=28) ctx.fillRect(0,y,96,2);
+      }
+    } else if (spec.style === 'bauhausCube') {
+      ctx.fillStyle = '#5d686b'; ctx.fillRect(0,70,96,5);
+      ctx.fillStyle = '#f6f3e8'; ctx.fillRect(0,76,96,20);
+    } else if (spec.style === 'bauhausMuseum') {
+      ctx.fillStyle = '#7b8588';
+      for (let y = 2; y < 96; y += 8) ctx.fillRect(0, y, 96, 1);
+    }
+    for (let i=0;i<42;i++) {
+      const x=(i*37+11)%96, y=(i*53+7)%96;
+      ctx.fillStyle = i%2 ? 'rgba(255,255,255,.09)' : 'rgba(70,50,35,.07)';
+      ctx.fillRect(x,y,2,1);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(kind === 'roof' ? 2.5 : 1, kind === 'roof' ? 2.5 : 1);
+  return tex;
+}
+function disposeObject(root) {
+  const geometries = new Set(), materials = new Set(), textures = new Set();
+  root.traverse(o => {
+    if (o.geometry) geometries.add(o.geometry);
+    if (o.material) for (const m of (Array.isArray(o.material) ? o.material : [o.material])) {
+      materials.add(m);
+      if (m.map) textures.add(m.map);
+    }
+  });
+  geometries.forEach(g => g.dispose());
+  materials.forEach(m => m.dispose());
+  textures.forEach(t => t.dispose());
+}
+
+function ringArea(r) {
+  let a = 0;
+  for (let i=0; i<r.length; i++) {
+    const p=r[i], q=r[(i+1)%r.length];
+    a += p.x*q.y-q.x*p.y;
+  }
+  return a/2;
+}
+
+function shapeFromBuilding(b) {
+  const shape = new THREE.Shape(b.outer);
+  shape.holes = b.holes.map(h => new THREE.Path(h));
+  return shape;
+}
+
+function boundsOf(ring) {
+  const xs=ring.map(p=>p.x), ys=ring.map(p=>p.y);
+  const minX=Math.min(...xs), maxX=Math.max(...xs);
+  const minY=Math.min(...ys), maxY=Math.max(...ys);
+  return {minX,maxX,minY,maxY,cx:(minX+maxX)/2,cy:(minY+maxY)/2,dx:maxX-minX,dy:maxY-minY};
+}
+
+function footprintHeights(b) {
+  let minY = Infinity, maxY = -Infinity, sumY = 0, count = 0;
+  const sample = (x, y) => {
+    const h = terrainHeight(x, -y);
+    if (h < minY) minY = h;
+    if (h > maxY) maxY = h;
+    sumY += h; count++;
+  };
+  const r = b.outer;
+  for (let i = 0; i < r.length; i++) {
+    const a = r[i], q = r[(i + 1) % r.length];
+    sample(a.x, a.y);
+    if (Math.hypot(q.x - a.x, q.y - a.y) > 10) sample((a.x + q.x) * 0.5, (a.y + q.y) * 0.5);
+  }
+  const bb = boundsOf(r);
+  sample(bb.cx, bb.cy);
+  const centerY = terrainHeight(bb.cx, -bb.cy);
+  return { minY, maxY, avgY: sumY / count, centerY };
+}
+
+function addQuad(group, pts, material) {
+  const pos = [];
+  for (const p of pts) pos.push(p[0],p[1],p[2]);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos,3));
+  geo.setIndex([0,1,2,0,2,3]);
+  geo.computeVertexNormals();
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute([0,0,1,0,1,1,0,1],2));
+  group.add(new THREE.Mesh(geo,material));
+}
+
+function addTriangle(group, pts, material) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pts.flat(),3));
+  geo.setIndex([0,1,2]);
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute([0,0,1,0,.5,1],2));
+  geo.computeVertexNormals();
+  group.add(new THREE.Mesh(geo,material));
+}
+
+// ---------------------------------------------------------------------------
+// Refined Herderkirche (St. Peter und Paul) matching the 2 clear front photos:
+// 5 bays, 4 interior stepped buttresses, cream vertical window bands,
+// 3x3 centered dormers on steep slate roof (east Krüppelwalm), centered
+// West Tower with pointed-arch belfry, East Dachreiter, Choir, SE/SW Annexes,
+// and Herder bronze statue in front of center Bay 3.
+// ---------------------------------------------------------------------------
+function buildHerderkirche(group, b, spec, wallMat, fh) {
+  const bb = boundsOf(b.outer);
+  const roofMat = new THREE.MeshLambertMaterial({ map: pixelCanvasTexture('roof', spec), color: 0xffffff, side: THREE.DoubleSide });
+  const slateMat = new THREE.MeshLambertMaterial({ color: 0x30363f, side: THREE.DoubleSide });
+  const trimMat = new THREE.MeshLambertMaterial({ color: 0xdedfde });       // buttresses & cornices
+  const bandMat = new THREE.MeshLambertMaterial({ color: 0xf2ede0 });       // cream vertical window bands & portals
+  const glassMat = new THREE.MeshLambertMaterial({ color: 0x263842 });
+  const doorMat = new THREE.MeshLambertMaterial({ color: 0x2e6440 });       // iconic green double doors
+  const goldMat = new THREE.MeshLambertMaterial({ color: 0xd9bd77 });
+  const bronzeMat = new THREE.MeshLambertMaterial({ color: 0x354239 });
+  const ironMat = new THREE.MeshLambertMaterial({ color: 0x222629 });
+
+  const naveYs = [];
+  for (let i = 0; i < b.outer.length; i++) {
+    const a = b.outer[i], q = b.outer[(i + 1) % b.outer.length];
+    if ((a.x <= bb.cx && q.x >= bb.cx) || (q.x <= bb.cx && a.x >= bb.cx)) {
+      if (Math.abs(q.x - a.x) > 1e-4) {
+        const t = (bb.cx - a.x) / (q.x - a.x);
+        naveYs.push(a.y + t * (q.y - a.y));
+      }
+    }
+  }
+  const nMinY = naveYs.length >= 2 ? Math.min(...naveYs) : bb.minY + bb.dy * 0.1;
+  const nMaxY = naveYs.length >= 2 ? Math.max(...naveYs) : bb.maxY - bb.dy * 0.1;
+  const nCy = (nMinY + nMaxY) / 2;
+  const nDy = Math.max(18, nMaxY - nMinY);
+  const zSouth = -nMinY, zNorth = -nMaxY, zMid = -nCy;
+
+  const shape = shapeFromBuilding(b);
+  const baseGeo = new THREE.ExtrudeGeometry(shape, { depth: 7.8, bevelEnabled: false, steps: 1, material: 0, extrudeMaterial: 1 });
+  const buv = baseGeo.attributes.uv;
+  for (let i = 0; i < buv.count; i++) buv.setXY(i, buv.getX(i) / 9, buv.getY(i) / 9);
+  buv.needsUpdate = true;
+  baseGeo.rotateX(-Math.PI / 2);
+  group.add(new THREE.Mesh(baseGeo, [slateMat, wallMat]));
+
+  const streetY = fh.avgY;
+  const plinthDepth = Math.max(1.2, streetY - fh.minY + 1.2);
+  const plinthGeo = new THREE.ExtrudeGeometry(shape, { depth: plinthDepth, bevelEnabled: false });
+  plinthGeo.rotateX(-Math.PI / 2);
+  const plinth = new THREE.Mesh(plinthGeo, new THREE.MeshLambertMaterial({ color: 0xc2c3bf }));
+  plinth.position.y = -plinthDepth + 0.05;
+  group.add(plinth);
+
+  const tw = Math.min(10.2, Math.max(7.8, nDy * 0.36));
+  const choirLen = Math.min(12.5, Math.max(8.5, bb.dx * 0.21));
+  const naveX0 = bb.minX + tw * 0.68;
+  const naveX1 = bb.maxX - choirLen;
+  const naveLen = Math.max(24, naveX1 - naveX0);
+  const naveH = 15.0;
+  const ridgeH = 15.6; // steep dark-slate roof -> ridge at 30.6 m
+
+  // 1. Main Nave
+  const naveMesh = new THREE.Mesh(new THREE.BoxGeometry(naveLen, naveH, nDy), wallMat);
+  naveMesh.position.set((naveX0 + naveX1) / 2, naveH / 2, zMid);
+  group.add(naveMesh);
+  const cornice = new THREE.Mesh(new THREE.BoxGeometry(naveLen + 0.4, 0.36, nDy + 0.4), trimMat);
+  cornice.position.set((naveX0 + naveX1) / 2, naveH - 0.1, zMid);
+  group.add(cornice);
+
+  // 2. Steep dark-slate gable roof with slight east Krüppelwalm bevel (matches photos)
+  const ridgeX1 = naveX1 - 3.6;
+  addQuad(group, [[naveX0 - 0.3, naveH, zSouth + 0.3], [naveX1 + 0.3, naveH, zSouth + 0.3], [ridgeX1, naveH + ridgeH, zMid], [naveX0 - 0.3, naveH + ridgeH, zMid]], roofMat);
+  addQuad(group, [[naveX0 - 0.3, naveH + ridgeH, zMid], [ridgeX1, naveH + ridgeH, zMid], [naveX1 + 0.3, naveH, zNorth - 0.3], [naveX0 - 0.3, naveH, zNorth - 0.3]], roofMat);
+  addTriangle(group, [[naveX0, naveH, zSouth], [naveX0, naveH, zNorth], [naveX0, naveH + ridgeH, zMid]], wallMat);
+  addTriangle(group, [[naveX1 + 0.3, naveH, zSouth + 0.3], [ridgeX1, naveH + ridgeH, zMid], [naveX1 + 0.3, naveH, zNorth - 0.3]], roofMat);
+  addTriangle(group, [[naveX1, naveH, zSouth], [naveX1, naveH + ridgeH * 0.65, zMid], [naveX1, naveH, zNorth]], wallMat);
+
+  // Exact 3x3 dormer grid aligned over center bays 2, 3, 4 + right-side chimney
+  const bays = 5;
+  for (const bIdx of [1, 2, 3]) {
+    const x = naveX0 + naveLen * ((bIdx + 0.5) / bays);
+    for (const [tSlope, size] of [[0.16, 1.25], [0.42, 0.98], [0.64, 0.92]]) {
+      for (const side of [1, -1]) {
+        const y = naveH + tSlope * ridgeH;
+        const z = side > 0 ? zMid + (1 - tSlope) * (zSouth - zMid) : zMid + (1 - tSlope) * (zNorth - zMid);
+        const body = new THREE.Mesh(new THREE.BoxGeometry(size, size * 0.92, size * 1.15), slateMat);
+        body.position.set(x, y, z);
+        group.add(body);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(size * 0.72, size * 0.65, 4), slateMat);
+        cap.rotation.y = Math.PI / 4;
+        cap.position.set(x, y + size * 0.72, z);
+        group.add(cap);
+        const win = new THREE.Mesh(new THREE.BoxGeometry(size * 0.54, size * 0.54, 0.14), glassMat);
+        win.position.set(x, y, z + side * (size * 0.56));
+        group.add(win);
+      }
+    }
+  }
+  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.95, 3.6, 0.95), slateMat);
+  chimney.position.set(naveX1 - naveLen * 0.18, naveH + ridgeH * 0.68, zMid + 3.4);
+  group.add(chimney);
+
+  // 3. 4 Interior Stepped Buttresses + 2 Corner Pilasters + 5 Bays (cream vertical strips + 3-tier windows + 2 green portals)
+  for (let i = 0; i <= bays; i++) {
+    const bx = naveX0 + 0.9 + (naveLen - 1.8) * (i / bays);
+    const isCorner = (i === 0 || i === bays);
+    for (const side of [1, -1]) {
+      const bzBase = side > 0 ? zSouth : zNorth;
+      if (isCorner) {
+        const pil = new THREE.Mesh(new THREE.BoxGeometry(1.0, naveH - 0.2, 0.55), trimMat);
+        pil.position.set(bx, (naveH - 0.2) / 2, bzBase + side * 0.22);
+        group.add(pil);
+      } else {
+        const lowB = new THREE.Mesh(new THREE.BoxGeometry(1.18, 9.2, 1.55), trimMat);
+        lowB.position.set(bx, 4.6, bzBase + side * 0.74);
+        group.add(lowB);
+        const upB = new THREE.Mesh(new THREE.BoxGeometry(0.95, 5.2, 0.95), trimMat);
+        upB.position.set(bx, 11.4, bzBase + side * 0.44);
+        group.add(upB);
+        const cap1 = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.36, 1.62), trimMat);
+        cap1.position.set(bx, 9.3, bzBase + side * 0.76);
+        cap1.rotation.x = side * 0.38;
+        group.add(cap1);
+      }
+    }
+  }
+
+  for (let bIdx = 0; bIdx < bays; bIdx++) {
+    const x = naveX0 + 0.9 + (naveLen - 1.8) * ((bIdx + 0.5) / bays);
+    for (const side of [1, -1]) {
+      const wz = (side > 0 ? zSouth : zNorth) + side * 0.05;
+      const isPortalBay = side > 0 && (bIdx === 1 || bIdx === 3);
+
+      // Cream vertical recessed panel band behind the 3-tier window stack (clearly visible in photos)
+      const bandH = isPortalBay ? 9.4 : 12.2;
+      const bandY = isPortalBay ? 9.1 : 7.8;
+      const band = new THREE.Mesh(new THREE.BoxGeometry(2.55, bandH, 0.08), bandMat);
+      band.position.set(x, bandY, wz);
+      group.add(band);
+
+      // Top tier: Round oculus window
+      const oculusFrame = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.14, 14), trimMat);
+      oculusFrame.rotation.x = Math.PI / 2;
+      oculusFrame.position.set(x, 12.55, wz + side * 0.03);
+      group.add(oculusFrame);
+      const oculusGlass = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.82, 0.18, 14), glassMat);
+      oculusGlass.rotation.x = Math.PI / 2;
+      oculusGlass.position.set(x, 12.55, wz + side * 0.05);
+      group.add(oculusGlass);
+
+      // Middle tier: Arched window (shorter above the portals in bays 2 & 4, tall in bays 1, 3, 5)
+      const midH = isPortalBay ? 2.8 : 4.4;
+      const midY = isPortalBay ? 9.0 : 8.5;
+      const midFrame = new THREE.Mesh(new THREE.BoxGeometry(1.85, midH, 0.12), trimMat);
+      midFrame.position.set(x, midY, wz + side * 0.03);
+      group.add(midFrame);
+      const midGlass = new THREE.Mesh(new THREE.BoxGeometry(1.45, midH - 0.45, 0.16), glassMat);
+      midGlass.position.set(x, midY, wz + side * 0.05);
+      group.add(midGlass);
+      const midMullion = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.09, 0.19), bandMat);
+      midMullion.position.set(x, midY, wz + side * 0.06);
+      group.add(midMullion);
+
+      // Bottom tier: Green double portal + stone steps (bays 2 & 4) or small arched window
+      if (isPortalBay) {
+        const surround = new THREE.Mesh(new THREE.BoxGeometry(3.2, 4.4, 0.36), bandMat);
+        surround.position.set(x, 2.35, wz + side * 0.14);
+        group.add(surround);
+        const pediment = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.42, 0.50), bandMat);
+        pediment.position.set(x, 4.65, wz + side * 0.18);
+        group.add(pediment);
+        const door = new THREE.Mesh(new THREE.BoxGeometry(2.0, 3.6, 0.42), doorMat);
+        door.position.set(x, 1.95, wz + side * 0.16);
+        group.add(door);
+        const steps = new THREE.Mesh(new THREE.BoxGeometry(3.7, 0.45, 1.15), trimMat);
+        steps.position.set(x, 0.22, wz + side * 0.58);
+        group.add(steps);
+      } else {
+        const lowFrame = new THREE.Mesh(new THREE.BoxGeometry(1.68, 2.05, 0.12), trimMat);
+        lowFrame.position.set(x, 3.1, wz + side * 0.03);
+        group.add(lowFrame);
+        const lowGlass = new THREE.Mesh(new THREE.BoxGeometry(1.28, 1.65, 0.16), glassMat);
+        lowGlass.position.set(x, 3.1, wz + side * 0.05);
+        group.add(lowGlass);
+      }
+    }
+  }
+
+  // Herder Bronze Statue on Stone Pedestal with Iron Railing in front of center Bay 3
+  {
+    const hx = naveX0 + 0.9 + (naveLen - 1.8) * (2.5 / bays);
+    const hz = zSouth + 5.2;
+    const ped = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.1, 1.8), trimMat);
+    ped.position.set(hx, 1.05, hz);
+    group.add(ped);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.44, 1.85, 8), bronzeMat);
+    body.position.set(hx, 3.0, hz);
+    group.add(body);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), bronzeMat);
+    head.position.set(hx, 4.1, hz);
+    group.add(head);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.7, 3.2), ironMat);
+    rail.position.set(hx, 0.35, hz);
+    group.add(rail);
+  }
+
+  // 4. Centered West Tower (~58 m) with Gothic pointed-arch belfry & octagonal slate spire
+  const tx = bb.minX + tw * 0.5;
+  const towerShaftH = 30.5;
+  const towerShaft = new THREE.Mesh(new THREE.BoxGeometry(tw, towerShaftH, tw), wallMat);
+  towerShaft.position.set(tx, towerShaftH / 2, zMid);
+  group.add(towerShaft);
+  const towerCornice = new THREE.Mesh(new THREE.BoxGeometry(tw + 0.35, 0.35, tw + 0.35), trimMat);
+  towerCornice.position.set(tx, towerShaftH - 0.15, zMid);
+  group.add(towerCornice);
+
+  for (const [ox, oz, rot] of [[0, tw / 2 + 0.05, 0], [0, -tw / 2 - 0.05, 0], [tw / 2 + 0.05, 0, Math.PI / 2], [-tw / 2 - 0.05, 0, Math.PI / 2]]) {
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(2.5, 4.8, 0.12), bandMat);
+    frame.position.set(tx + ox, 26.2, zMid + oz);
+    frame.rotation.y = rot;
+    group.add(frame);
+    const belfry = new THREE.Mesh(new THREE.BoxGeometry(1.9, 4.1, 0.16), glassMat);
+    belfry.position.set(tx + ox * 1.01, 26.2, zMid + oz * 1.01);
+    belfry.rotation.y = rot;
+    group.add(belfry);
+  }
+
+  const spireH = 26.8;
+  const spire = new THREE.Mesh(new THREE.ConeGeometry(tw * 0.58, spireH, 8), slateMat);
+  spire.position.set(tx, towerShaftH + spireH / 2, zMid);
+  group.add(spire);
+  const spireDormer = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.3, 1.4), slateMat);
+  spireDormer.position.set(tx, towerShaftH + 1.5, zMid + tw * 0.45);
+  group.add(spireDormer);
+  const westOrb = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), goldMat);
+  westOrb.position.set(tx, towerShaftH + spireH + 0.2, zMid);
+  group.add(westOrb);
+  const westRod = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.2, 0.08), goldMat);
+  westRod.position.set(tx, towerShaftH + spireH + 1.3, zMid);
+  group.add(westRod);
+
+  // 5. Eastern Ridge Turret (Dachreiter, ~46 m) on the East peak of the main ridge
+  const drX = ridgeX1 - 0.6;
+  const drBaseY = naveH + ridgeH - 0.8;
+  const drBase = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.8, 2.2), slateMat);
+  drBase.position.set(drX, drBaseY + 1.4, zMid);
+  group.add(drBase);
+  const drLantern = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.1, 3.6, 8), slateMat);
+  drLantern.position.set(drX, drBaseY + 4.6, zMid);
+  group.add(drLantern);
+  const drSpire = new THREE.Mesh(new THREE.ConeGeometry(1.1, 10.2, 8), slateMat);
+  drSpire.position.set(drX, drBaseY + 11.5, zMid);
+  group.add(drSpire);
+  const drOrb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), goldMat);
+  drOrb.position.set(drX, drBaseY + 16.7, zMid);
+  group.add(drOrb);
+
+  // 6. Polygonal East Choir (12.8 m + hipped slate roof)
+  const choirW = nDy * 0.62;
+  const choirH = 12.8;
+  const choirBox = new THREE.Mesh(new THREE.BoxGeometry(choirLen * 0.58, choirH, choirW), wallMat);
+  choirBox.position.set(naveX1 + choirLen * 0.26, choirH / 2, zMid);
+  group.add(choirBox);
+  const apseR = choirW * 0.5;
+  const apse = new THREE.Mesh(new THREE.CylinderGeometry(apseR, apseR, choirH, 6), wallMat);
+  apse.position.set(naveX1 + choirLen * 0.55, choirH / 2, zMid);
+  group.add(apse);
+  const choirRoofH = 9.0;
+  const apseRoof = new THREE.Mesh(new THREE.ConeGeometry(apseR * 1.06, choirRoofH, 6), slateMat);
+  apseRoof.position.set(naveX1 + choirLen * 0.55, choirH + choirRoofH / 2, zMid);
+  group.add(apseRoof);
+  const choirRidgeRoof = new THREE.Mesh(new THREE.CylinderGeometry(0.1, choirW * 0.52, choirLen * 0.55, 4), slateMat);
+  choirRidgeRoof.rotation.z = Math.PI / 2;
+  choirRidgeRoof.rotation.x = Math.PI / 4;
+  choirRidgeRoof.position.set(naveX1 + choirLen * 0.28, choirH + choirRoofH * 0.42, zMid);
+  group.add(choirRidgeRoof);
+  const choirWin = new THREE.Mesh(new THREE.BoxGeometry(0.22, 6.4, 1.5), glassMat);
+  choirWin.position.set(naveX1 + choirLen * 0.55 + apseR * 0.92, 7.2, zMid);
+  group.add(choirWin);
+
+  // 7. SE Sacristy & SW Annex with Dark-Slate Mansard Roofs
+  const addAnnex = (ax, az, aw, ad, ah) => {
+    const body = new THREE.Mesh(new THREE.BoxGeometry(aw, ah, ad), wallMat);
+    body.position.set(ax, ah / 2, az);
+    group.add(body);
+    const lowerRoof = new THREE.Mesh(new THREE.CylinderGeometry(aw * 0.46, aw * 0.62, 2.2, 4), slateMat);
+    lowerRoof.rotation.y = Math.PI / 4;
+    lowerRoof.scale.set(1, 1, ad / aw);
+    lowerRoof.position.set(ax, ah + 1.1, az);
+    group.add(lowerRoof);
+    const upperRoof = new THREE.Mesh(new THREE.CylinderGeometry(0.3, aw * 0.46, 1.4, 4), slateMat);
+    upperRoof.rotation.y = Math.PI / 4;
+    upperRoof.scale.set(1, 1, ad / aw);
+    upperRoof.position.set(ax, ah + 2.9, az);
+    group.add(upperRoof);
+    const dormer = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.95, 0.8), slateMat);
+    dormer.position.set(ax, ah + 1.1, az + ad * 0.46);
+    group.add(dormer);
+    const awin = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.9, 0.16), glassMat);
+    awin.position.set(ax, ah * 0.66, az + ad / 2 + 0.05);
+    group.add(awin);
+  };
+  addAnnex(naveX1 - 0.8, zSouth + 2.5, 9.6, 6.0, 7.6);
+  addAnnex(bb.minX + tw + 4.8, zSouth + 1.9, 8.6, 5.2, 7.6);
+}
+
+function addLandmarkRoof(group, b, spec, wallMat) {
+  const bb = boundsOf(b.outer);
+  const roofMat = new THREE.MeshLambertMaterial({map:pixelCanvasTexture('roof',spec), color:0xffffff, side:THREE.DoubleSide});
+  const y=b.height+0.06, rh=spec.roofHeight || Math.min(3.2,Math.max(1.6,Math.min(bb.dx,bb.dy)*0.28));
+  const footprintRatio = bb.dx*bb.dy / Math.max(1, Math.abs(ringArea(b.outer)));
+  if (spec.roof==='flat' || footprintRatio>1.55 || Math.min(bb.dx,bb.dy)<2.4) {
+    const cap = new THREE.Mesh(new THREE.ShapeGeometry(shapeFromBuilding(b)),roofMat);
+    cap.geometry.rotateX(-Math.PI/2);
+    cap.position.y=y;
+    group.add(cap);
+    return;
+  }
+  const longX = bb.dx>=bb.dy;
+  if (longX) {
+    const mid=bb.cy, x0=bb.minX, x1=bb.maxX, z0=-bb.minY, z1=-bb.maxY, zMid=-mid;
+    if (spec.roof==='gable') {
+      addQuad(group,[[x0,y,z0],[x1,y,z0],[x1,y+rh,zMid],[x0,y+rh,zMid]],roofMat);
+      addQuad(group,[[x0,y+rh,zMid],[x1,y+rh,zMid],[x1,y,z1],[x0,y,z1]],roofMat);
+      addTriangle(group,[[x0,y,z0],[x0,y,z1],[x0,y+rh,zMid]],wallMat);
+      addTriangle(group,[[x1,y,z0],[x1,y+rh,zMid],[x1,y,z1]],wallMat);
+    } else {
+      const xa=x0+bb.dx*.18, xb=x1-bb.dx*.18;
+      addQuad(group,[[x0,y,z0],[x1,y,z0],[xb,y+rh,zMid],[xa,y+rh,zMid]],roofMat);
+      addQuad(group,[[xa,y+rh,zMid],[xb,y+rh,zMid],[x1,y,z1],[x0,y,z1]],roofMat);
+      addTriangle(group,[[x0,y,z0],[x0,y,z1],[xa,y+rh,zMid]],roofMat);
+      addTriangle(group,[[x1,y,z0],[xb,y+rh,zMid],[x1,y,z1]],roofMat);
+    }
+  } else {
+    const mid=bb.cx, x0=bb.minX, x1=bb.maxX, z0=-bb.minY, z1=-bb.maxY, xMid=mid;
+    if (spec.roof==='gable') {
+      addQuad(group,[[x0,y,z0],[xMid,y+rh,z0],[xMid,y+rh,z1],[x0,y,z1]],roofMat);
+      addQuad(group,[[xMid,y+rh,z0],[x1,y,z0],[x1,y,z1],[xMid,y+rh,z1]],roofMat);
+      addTriangle(group,[[x0,y,z0],[xMid,y+rh,z0],[x1,y,z0]],wallMat);
+      addTriangle(group,[[x0,y,z1],[x1,y,z1],[xMid,y+rh,z1]],wallMat);
+    } else {
+      const ya=bb.minY+bb.dy*.18, yb=bb.maxY-bb.dy*.18;
+      const za=-ya, zb=-yb;
+      addQuad(group,[[x0,y,z0],[xMid,y+rh,za],[xMid,y+rh,zb],[x0,y,z1]],roofMat);
+      addQuad(group,[[xMid,y+rh,za],[x1,y,z0],[x1,y,z1],[xMid,y+rh,zb]],roofMat);
+      addTriangle(group,[[x0,y,z0],[xMid,y+rh,za],[x1,y,z0]],roofMat);
+      addTriangle(group,[[x0,y,z1],[x1,y,z1],[xMid,y+rh,zb]],roofMat);
+    }
+  }
+  if (spec.roof==='mansard' || spec.feature==='dormers') {
+    const count=Math.max(2,Math.min(7,Math.floor(Math.max(bb.dx,bb.dy)/5)));
+    const alongX=bb.dx>=bb.dy;
+    for (let i=0;i<count;i++) {
+      const t=(i+0.5)/count;
+      const x=alongX ? bb.minX+t*bb.dx : bb.cx;
+      const z=alongX ? -bb.minY-0.2 : -bb.minY-t*bb.dy;
+      const dormer=new THREE.Mesh(new THREE.BoxGeometry(0.82,0.95,0.7),
+        new THREE.MeshLambertMaterial({color:spec.trim}));
+      dormer.position.set(x,y+rh*.42,z);
+      group.add(dormer);
+      const glass=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.52,0.74),
+        new THREE.MeshLambertMaterial({color:0x263b49}));
+      glass.position.set(x,y+rh*.42,z+0.04);
+      group.add(glass);
+    }
+  }
+}
+
+function addFacadeDetails(group, b, spec) {
+  if (spec.style === 'bauhausMuseum' || spec.style === 'memorialTower') return;
+  const area=ringArea(b.outer);
+  const normalSign=area>=0 ? 1 : -1;
+  const frameMat=new THREE.MeshLambertMaterial({color:spec.trim || 0xe7d9bd});
+  const glassMat=new THREE.MeshLambertMaterial({color:spec.style==='artNouveau'?0x243b43:0x304753});
+  const sillMat=new THREE.MeshLambertMaterial({color:spec.style==='renaissance'?0x805546:0xb19a76});
+  const woodMat=new THREE.MeshLambertMaterial({color:0x563a2c});
+  for (let i=0;i<b.outer.length;i++) {
+    const a=b.outer[i], q=b.outer[(i+1)%b.outer.length];
+    const dx=q.x-a.x, dz=-(q.y-a.y), len=Math.hypot(dx,dz);
+    if (len<2.8) continue;
+    const nx=(normalSign>0?-dz:dz)/len;
+    const nz=(normalSign>0?dx:-dx)/len;
+    const angle=-Math.atan2(dz,dx)+(normalSign>0?0:Math.PI);
+    const count=Math.max(1,Math.min(8,Math.floor(len/3.6)));
+    const floors=Math.max(1,Math.min(4,Math.floor((b.height-1.0)/2.8)));
+    const ww=Math.min(0.98,len/(count+1)*0.44);
+    const wh=spec.style==='bauhausCube'?1.0:1.28;
+    for (let row=0;row<floors;row++) {
+      const wy=1.45+row*2.7;
+      if (wy+wh/2>b.height-0.45) continue;
+      for (let col=0;col<count;col++) {
+        const t=(col+1)/(count+1);
+        const x=a.x+dx*t+nx*.075, z=-a.y+dz*t+nz*.075;
+        const frame=new THREE.Mesh(new THREE.BoxGeometry(ww,wh,.10),frameMat);
+        frame.position.set(x,wy,z); frame.rotation.y=angle; group.add(frame);
+        const glass=new THREE.Mesh(new THREE.BoxGeometry(ww*.68,wh*.72,.12),glassMat);
+        glass.position.set(x,wy,z+nz*.065); glass.rotation.y=angle; group.add(glass);
+        const cross=new THREE.Mesh(new THREE.BoxGeometry(ww*.68,.055,.14),frameMat);
+        cross.position.set(x,wy,z+nz*.09); cross.rotation.y=angle; group.add(cross);
+        const sill=new THREE.Mesh(new THREE.BoxGeometry(ww*1.12,.10,.18),sillMat);
+        sill.position.set(x,wy-wh*.48,z+nz*.10); sill.rotation.y=angle; group.add(sill);
+      }
+    }
+  }
+  let edge=null, best=0;
+  for (let i=0;i<b.outer.length;i++) {
+    const a=b.outer[i], q=b.outer[(i+1)%b.outer.length];
+    const d=Math.hypot(q.x-a.x,q.y-a.y);
+    if (d>best){best=d;edge=[a,q];}
+  }
+  if (edge && best>5) {
+    const [a,q]=edge, dx=q.x-a.x, dz=-(q.y-a.y), len=Math.hypot(dx,dz);
+    const nx=(normalSign>0?-dz:dz)/len, nz=(normalSign>0?dx:-dx)/len;
+    const angle=-Math.atan2(dz,dx)+(normalSign>0?0:Math.PI);
+    const x=(a.x+q.x)/2+nx*.10, z=-(a.y+q.y)/2+nz*.10;
+    const door=new THREE.Mesh(new THREE.BoxGeometry(1.0,2.1,.16),woodMat);
+    door.position.set(x,1.08,z); door.rotation.y=angle; group.add(door);
+    const lintel=new THREE.Mesh(new THREE.BoxGeometry(1.3,.18,.2),frameMat);
+    lintel.position.set(x,2.22,z); lintel.rotation.y=angle; group.add(lintel);
+  }
+}
+
+function addPortico(group,b,spec) {
+  const bb=boundsOf(b.outer);
+  const a=new THREE.Vector3(bb.minX,0,-bb.minY);
+  const bpt=bb.dx>=bb.dy ? new THREE.Vector3(bb.maxX,0,-bb.minY) : new THREE.Vector3(bb.minX,0,-bb.maxY);
+  const dx=bpt.x-a.x, dz=bpt.z-a.z, len=Math.hypot(dx,dz);
+  if (len<4) return;
+  const angle=-Math.atan2(dz,dx);
+  const n=Math.max(3,Math.min(spec.columns||5,Math.floor(len/1.6)));
+  const h=Math.min(5.2,b.height*.58);
+  const stone=new THREE.MeshLambertMaterial({color:spec.trim});
+  const columnGeo=new THREE.CylinderGeometry(.19,.25,h,6);
+  for (let i=0;i<n;i++) {
+    const t=(i+.5)/n;
+    const c=new THREE.Mesh(columnGeo,stone);
+    c.position.set(a.x+dx*t, h/2+.18, a.z+dz*t+.45);
+    group.add(c);
+    const cap=new THREE.Mesh(new THREE.BoxGeometry(.65,.22,.65),stone);
+    cap.position.set(c.position.x,h+.22,c.position.z); cap.rotation.y=angle; group.add(cap);
+  }
+  const beam=new THREE.Mesh(new THREE.BoxGeometry(len+1,.45,.75),stone);
+  beam.position.set((a.x+bpt.x)/2,h+.42,(a.z+bpt.z)/2+.45);
+  beam.rotation.y=angle; group.add(beam);
+}
+
+function addPediment(group,b,spec) {
+  const bb=boundsOf(b.outer);
+  const alongX=bb.dx>=bb.dy, width=Math.max(bb.dx,bb.dy)*.78;
+  const shape=new THREE.Shape();
+  shape.moveTo(-width/2,0); shape.lineTo(width/2,0); shape.lineTo(0,2.2); shape.closePath();
+  const geo=new THREE.ExtrudeGeometry(shape,{depth:.38,bevelEnabled:false});
+  const mat=new THREE.MeshLambertMaterial({color:spec.trim});
+  const mesh=new THREE.Mesh(geo,mat);
+  const midX=bb.cx, midZ=-bb.minY+.25;
+  mesh.position.set(midX,b.height-0.2,midZ);
+  if (!alongX) mesh.rotation.y=Math.PI/2;
+  group.add(mesh);
+}
+
+function addTower(group,b,spec) {
+  const bb=boundsOf(b.outer);
+  const tower=spec.tower || {};
+  const w=tower.width || Math.max(2.1,Math.min(bb.dx,bb.dy)*.20);
+  let x=bb.cx, z=-bb.cy;
+  if (tower.position==='corner') { x=bb.minX+w*.55; z=-bb.minY-w*.55; }
+  if (tower.position==='farCorner') { x=bb.maxX-w*.55; z=-bb.maxY+w*.55; }
+  const baseY=tower.baseY ?? Math.max(2,b.height*.40);
+  const shaftH=tower.shaft || 6;
+  const stone=new THREE.MeshLambertMaterial({color:tower.stone || spec.trim});
+  const shaftGeo=tower.round ? new THREE.CylinderGeometry(w/2,w/2,shaftH,12) : new THREE.BoxGeometry(w,shaftH,w);
+  const shaft=new THREE.Mesh(shaftGeo,stone);
+  shaft.position.set(x,baseY+shaftH/2,z); group.add(shaft);
+  const bandGeo=tower.round ? new THREE.CylinderGeometry(w*.57,w*.57,.28,12) : new THREE.BoxGeometry(w*1.12,.28,w*1.12);
+  const band=new THREE.Mesh(bandGeo,stone);
+  band.position.set(x,baseY+shaftH-.1,z); group.add(band);
+  const clockMat=new THREE.MeshLambertMaterial({color:0x262b30});
+  const goldMat=new THREE.MeshLambertMaterial({color:0xd9bd77});
+  for (const side of [-1,1]) {
+    const disk=new THREE.Mesh(new THREE.CircleGeometry(w*.22,8),clockMat);
+    disk.position.set(x,baseY+shaftH*.58,z+side*(w/2+.02));
+    if (side<0) disk.rotation.y=Math.PI;
+    group.add(disk);
+    const hand=new THREE.Mesh(new THREE.BoxGeometry(.055,w*.30,.035),goldMat);
+    hand.position.set(x,baseY+shaftH*.58,z+side*(w/2+.05)); group.add(hand);
+  }
+  const topY=baseY+shaftH;
+  if (tower.roof==='onion') {
+    const dome=new THREE.Mesh(new THREE.SphereGeometry(w*.48,8,6,0,Math.PI*2,0,Math.PI/2),
+      new THREE.MeshLambertMaterial({color:tower.roofColor || 0x35464a}));
+    dome.position.set(x,topY,z); group.add(dome);
+    const lantern=new THREE.Mesh(new THREE.ConeGeometry(w*.22,tower.roofHeight||4,6),
+      new THREE.MeshLambertMaterial({color:tower.roofColor || 0x35464a}));
+    lantern.position.set(x,topY+w*.42+(tower.roofHeight||4)/2,z); group.add(lantern);
+  } else {
+    const cone=new THREE.Mesh(new THREE.ConeGeometry(w*.78,tower.roofHeight||3.8, tower.roof==='dome'?8:4),
+      new THREE.MeshLambertMaterial({color:tower.roofColor || 0x3e4649}));
+    cone.position.set(x,topY+(tower.roofHeight||3.8)/2,z);
+    if (tower.roof==='dome') cone.scale.set(1.25,.78,1.25);
+    group.add(cone);
+  }
+  const finial=new THREE.Mesh(new THREE.ConeGeometry(.13,.75,5),goldMat);
+  finial.position.set(x,topY+(tower.roofHeight||3.8)+.42,z); group.add(finial);
+}
+
+function addLandmarkFeature(group,b,spec) {
+  switch (spec.feature) {
+    case 'rathausBalcony':
+      addTower(group,b,{tower:{position:'center',width:2.8,baseY:b.height*0.55,shaft:6.5,roof:'dome',roofHeight:3.8,roofColor:0x30363c},trim:spec.trim});
+      {
+        const bb = boundsOf(b.outer);
+        const porch = new THREE.Mesh(new THREE.BoxGeometry(2.2, 4.2, 8.0), new THREE.MeshLambertMaterial({ color: spec.trim }));
+        porch.position.set(bb.maxX + 0.9, 2.1, -bb.cy);
+        group.add(porch);
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.9, 8.2), new THREE.MeshLambertMaterial({ color: 0xb19a76 }));
+        rail.position.set(bb.maxX + 0.9, 4.65, -bb.cy);
+        group.add(rail);
+      }
+      break;
+    case 'theatreStageTower':
+      addPortico(group,b,spec); addPediment(group,b,spec);
+      {
+        const bb = boundsOf(b.outer);
+        const sw = bb.dx * 0.44, sd = bb.dy * 0.48;
+        const stage = new THREE.Mesh(
+          new THREE.BoxGeometry(sw, 11.5, sd),
+          new THREE.MeshLambertMaterial({ color: spec.wall })
+        );
+        stage.position.set(bb.cx - bb.dx * 0.16, b.height + 5.75, -bb.cy);
+        group.add(stage);
+      }
+      break;
+    case 'herderkirche':
+      // already built by buildHerderkirche before feature call
+      break;
+    case 'dormers':
+      // handled in addLandmarkRoof
+      break;
+    default:
+      if (spec.tower) addTower(group, b, spec);
+      if (spec.columns) addPortico(group, b, spec);
+      break;
+  }
+}
+
+function addLandmarkBuilding(b, spec) {
+  const fh = footprintHeights(b);
+  const wallMat = new THREE.MeshLambertMaterial({
+    map: pixelCanvasTexture('wall', spec),
+    color: 0xffffff
+  });
+  const group = new THREE.Group();
+  group.userData = { building: true, height: b.height, id: b.id, name: spec.name || '' };
+
+  if (spec.style === 'herderkirche' || spec.feature === 'herderkirche') {
+    buildHerderkirche(group, b, spec, wallMat, fh);
+  } else {
+    // Generic landmark extrusion
+    const shape = shapeFromBuilding(b);
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: b.height, bevelEnabled: false });
+    geo.rotateX(-Math.PI / 2);
+    const mesh = new THREE.Mesh(geo, wallMat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    addLandmarkRoof(group, b, spec, wallMat);
+    addFacadeDetails(group, b, spec);
+    addLandmarkFeature(group, b, spec);
+  }
+
+  // Place on terrain
+  const baseY = fh.avgY;
+  group.position.y = baseY;
+  group.userData.baseY = baseY;
+  group.userData.topY = baseY + b.height + (spec.roofHeight || 0);
+  scene.add(group);
+  return group;
+}
+
+const tiles = new Map();
+let genericMats = null, worldObjects = [];
+
+function addGenericBuilding(b) {
+  const fh = footprintHeights(b);
+  const shape = shapeFromBuilding(b);
+  if (b.holes && b.holes.length) shape.holes = b.holes.map(h => new THREE.Path(h));
+  const key = Math.floor(b.outer[0].x / 500) + ',' + Math.floor(b.outer[0].y / 500);
+  if (!tiles.has(key)) tiles.set(key, [{pos:[],nor:[],uv:[]}, {pos:[],nor:[],uv:[]}]);
+  const [walls, roofs] = tiles.get(key);
+  const append = (target, geo, y) => {
+    const flat = geo.index ? geo.toNonIndexed() : geo;
+    const P = flat.attributes.position, N = flat.attributes.normal, U = flat.attributes.uv;
+    for (let i = 0; i < P.count; i++) {
+      target.pos.push(P.getX(i), P.getY(i) + y, P.getZ(i));
+      target.nor.push(N.getX(i), N.getY(i), N.getZ(i));
+      target.uv.push(U.getX(i), U.getY(i));
+    }
+    if (flat !== geo) flat.dispose();
+    geo.dispose();
+  };
+  const wall = new THREE.ExtrudeGeometry(shape, { depth: b.height, bevelEnabled: false });
+  wall.rotateX(-Math.PI / 2);
+  append(walls, wall, fh.avgY);
+  const cap = new THREE.ShapeGeometry(shape);
+  cap.rotateX(-Math.PI / 2);
+  append(roofs, cap, fh.avgY + b.height + 0.05);
+}
+
+function flushTiles() {
+  genericMats ??= [
+    new THREE.MeshLambertMaterial({ map: pixelCanvasTexture('wall', { wall:'#c8b8a0', style:'masonry' }) }),
+    new THREE.MeshLambertMaterial({ map: pixelCanvasTexture('roof', { roofColor:'#6a4a3a' }), side: THREE.DoubleSide })
+  ];
+  for (const parts of tiles.values()) parts.forEach((d, i) => {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(d.pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(d.nor, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(d.uv, 2));
+    const mesh = new THREE.Mesh(geo, genericMats[i]);
+    mesh.castShadow = i === 0; mesh.receiveShadow = true;
+    scene.add(mesh); worldObjects.push(mesh);
+  });
+  tiles.clear();
+}
+
+function clearWorld() {
+  for (const o of worldObjects) {
+    scene.remove(o);
+    if (genericMats && genericMats.includes(o.material)) o.geometry.dispose();
+    else disposeObject(o);
+  }
+  worldObjects = []; buildings = []; grid.clear(); tiles.clear();
+  streetGrid = new Map(); highwayGrid = new Map();
+  treeMeshes.forEach(m => { scene.remove(m); disposeObject(m); });
+  treeMeshes = [];
+}
+
+// ---------------------------------------------------------------------------
+// Ring assembly (ways & relation multipolygons)
+// ---------------------------------------------------------------------------
+const same = (a, b) => a.lat === b.lat && a.lon === b.lon;
+
+function rings(segments) {
+  const rest = segments.map(s => s.slice()), out = [];
+  while (rest.length) {
+    let r = rest.shift(), grew = true;
+    while (!same(r[0], r[r.length - 1]) && grew) {
+      grew = false;
+      for (let i = 0; i < rest.length; i++) {
+        let s = rest[i], end = r[r.length - 1];
+        if (same(s[s.length - 1], end)) s = s.slice().reverse();
+        if (same(s[0], end)) { r = r.concat(s.slice(1)); rest.splice(i, 1); grew = true; break; }
+      }
+    }
+    if (r.length > 3 && same(r[0], r[r.length - 1])) out.push(r.slice(0, -1).map(project));
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Trees: OSM individual trees + hand-placed Weimar green zones
+// ---------------------------------------------------------------------------
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function llToXZ(lat, lon) {
+  return [(lon - LON) * MX, -(lat - LAT) * MZ];
+}
+
+function canPlantTree(x, z) {
+  const N = -z;
+  if (Math.abs(x - ilmAxisE(N)) <= 11.5) return false;
+  for (const [dx, dz] of [[0, 0], [2.2, 0], [-2.2, 0], [0, 2.2], [0, -2.2]]) {
+    if (buildingAt(x + dx, z + dz)) return false;
+  }
+  return true;
+}
+
+function makeTreeTexture(variant) {
+  const c = document.createElement('canvas');
+  c.width = 48; c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, 48, 64);
+
+  if (variant === 'needle') {
+    ctx.fillStyle = '#4a3525';
+    ctx.fillRect(22, 46, 4, 18);
+    ctx.fillStyle = '#5c4330';
+    ctx.fillRect(23, 46, 1, 18);
+    const tiers = [
+      [10, 48, 28, 10], [13, 39, 22, 10], [16, 30, 16, 10], [19, 21, 10, 10], [21, 13, 6, 9]
+    ];
+    for (const [tx, ty, tw, th] of tiers) {
+      for (let row = 0; row < th; row++) {
+        const w = Math.max(2, Math.round(tw * (row + 2) / (th + 1)));
+        const sx = 24 - Math.floor(w / 2);
+        ctx.fillStyle = row < 3 ? '#3b6238' : (row < 7 ? '#2c4c2a' : '#20381e');
+        ctx.fillRect(sx, ty + row, w, 1);
+      }
+    }
+    for (let i = 0; i < 40; i++) {
+      const x = 14 + (i * 11) % 20, y = 16 + (i * 17) % 38;
+      if (ctx.getImageData(x, y, 1, 1).data[3] > 0) {
+        ctx.fillStyle = i % 2 ? '#4d7a47' : '#1b3119';
+        ctx.fillRect(x, y, 2, 1);
+      }
+    }
+  } else {
+    const palettes = {
+      oak:    { dark: '#2b5226', mid: '#3f7234', hi: '#5a9145', trunk: '#563d2b' },
+      beech:  { dark: '#355e28', mid: '#4d8036', hi: '#6fa149', trunk: '#624d3b' },
+      park:   { dark: '#39662f', mid: '#548c40', hi: '#7bb355', trunk: '#5a4330' }
+    };
+    const p = palettes[variant] || palettes.oak;
+    ctx.fillStyle = p.trunk;
+    ctx.fillRect(22, 36, 4, 28);
+    ctx.fillRect(20, 32, 2, 6);
+    ctx.fillRect(26, 33, 2, 5);
+
+    const blobs = variant === 'park'
+      ? [[24, 22, 14], [15, 27, 10], [33, 27, 10], [18, 16, 9], [30, 16, 9], [24, 31, 11]]
+      : [[24, 23, 15], [14, 26, 11], [34, 26, 11], [18, 14, 10], [30, 14, 10], [24, 12, 9]];
+    for (const [bx, by, r] of blobs) {
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (dx * dx + dy * dy <= r * r + (dx % 2)) {
+            const x = bx + dx, y = by + dy;
+            if (x < 0 || x >= 48 || y < 0 || y >= 50) continue;
+            ctx.fillStyle = dy < -r * 0.3 ? p.hi : (dy > r * 0.35 ? p.dark : p.mid);
+            ctx.fillRect(x, y, 1, 1);
+          }
+        }
+      }
+    }
+    for (let i = 0; i < 65; i++) {
+      const x = 8 + (i * 13) % 32, y = 6 + (i * 19) % 32;
+      if (ctx.getImageData(x, y, 1, 1).data[3] > 0) {
+        ctx.fillStyle = i % 3 === 0 ? p.hi : p.dark;
+        ctx.fillRect(x, y, 2, 1);
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  return tex;
+}
+
+function makeCrossedQuadGeometry() {
+  const g1 = new THREE.PlaneGeometry(1, 1);
+  g1.translate(0, 0.5, 0);
+  const g2 = new THREE.PlaneGeometry(1, 1);
+  g2.rotateY(Math.PI / 2);
+  g2.translate(0, 0.5, 0);
+
+  const pos = new Float32Array(24);
+  pos.set(g1.attributes.position.array, 0);
+  pos.set(g2.attributes.position.array, 12);
+  const nor = new Float32Array(24);
+  nor.set(g1.attributes.normal.array, 0);
+  nor.set(g2.attributes.normal.array, 12);
+  const uv = new Float32Array(16);
+  uv.set(g1.attributes.uv.array, 0);
+  uv.set(g2.attributes.uv.array, 8);
+  const idx = [0, 1, 2, 2, 1, 3, 4, 5, 6, 6, 5, 7];
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  g1.dispose(); g2.dispose();
+  return geo;
+}
+
+function buildTrees(osmTrees) {
+  treeMeshes.forEach(m => { scene.remove(m); disposeObject(m); });
+  treeMeshes = [];
+
+  const buckets = { oak: [], beech: [], park: [], needle: [] };
+  const rng = mulberry32(99423);
+
+  const pushTree = (x, z, type, scaleW, scaleH) => {
+    if (!canPlantTree(x, z)) return;
+    const y = terrainHeight(x, z) - 0.15;
+    buckets[type].push({ x, y, z, w: scaleW, h: scaleH, rot: rng() * Math.PI });
+  };
+
+  for (const t of osmTrees) {
+    const type = t.leafType === 'needleleaved' ? 'needle' : (rng() < 0.5 ? 'oak' : 'park');
+    pushTree(t.x, t.z, type, 5.5 + rng() * 2.5, 7.5 + rng() * 3.5);
+  }
+
+  const fillZone = (latMin, latMax, lonMin, lonMax, count, needleChance, minSpacing = 12, extraFilter = null) => {
+    const [x0, z1] = llToXZ(latMin, lonMin);
+    const [x1, z0] = llToXZ(latMax, lonMax);
+    for (let i = 0; i < count; i++) {
+      const x = x0 + rng() * (x1 - x0);
+      const z = z0 + rng() * (z1 - z0);
+      if (extraFilter && !extraFilter(x, z)) continue;
+      if (minSpacing > 14 && Math.sin(x * 0.03) * Math.cos(z * 0.03) < -0.35) continue;
+      const r = rng();
+      const type = r < needleChance ? 'needle' : (r < needleChance + 0.35 ? 'oak' : (r < needleChance + 0.7 ? 'beech' : 'park'));
+      const h = (type === 'needle' ? 11 : 9) + rng() * 6.5;
+      const w = h * (type === 'needle' ? 0.62 : 0.78);
+      pushTree(x, z, type, w, h);
+    }
+  };
+
+  // 1. Park an der Ilm (Stadtschloss -> Oberweimar)
+  for (let i = 0; i < 680; i++) {
+    const N = -1750 + rng() * 1900;
+    const z = -N;
+    const cx = ilmAxisE(N);
+    const side = rng() < 0.5 ? -1 : 1;
+    const dist = 14 + rng() * 145;
+    if (side > 0 && dist > 28 && dist < 62 && rng() < 0.78) continue;
+    const x = cx + side * dist;
+    const type = dist < 24 ? 'park' : (rng() < 0.55 ? 'oak' : 'beech');
+    const h = 9.5 + rng() * 6.5;
+    pushTree(x, z, type, h * 0.8, h);
+  }
+
+  // 2. Ilm riverbanks north toward Tiefurt & south toward Taubach
+  for (let N = 180; N <= 2500; N += 24) {
+    const cx = ilmAxisE(N);
+    for (const side of [-1, 1]) {
+      if (rng() < 0.75) {
+        const x = cx + side * (13 + rng() * 16);
+        const z = -N + (rng() - 0.5) * 14;
+        const h = 8.5 + rng() * 5;
+        pushTree(x, z, rng() < 0.6 ? 'park' : 'oak', h * 0.78, h);
+      }
+    }
+  }
+
+  // 3. Weimarhallenpark & Asbach-Grünzug
+  fillZone(50.9822, 50.9868, 11.3175, 11.3252, 190, 0.0);
+
+  // 4. Historischer Friedhof & Poseckscher Garten
+  fillZone(50.9698, 50.9748, 11.3235, 11.3288, 140, 0.08);
+
+  // 5. Jakobskirchhof & Herdergarten
+  fillZone(50.9828, 50.9846, 11.3270, 11.3302, 35, 0.0);
+  fillZone(50.9808, 50.9820, 11.3266, 11.3286, 22, 0.0);
+
+  // 6. Belvederer Allee (double avenue) & Schlosspark Belvedere
+  for (let i = 0; i <= 55; i++) {
+    const t = i / 55;
+    const lat = 50.9720 + t * (50.9522 - 50.9720);
+    const lon = 11.3335 + t * (11.3455 - 11.3335);
+    const [ax, az] = llToXZ(lat, lon);
+    for (const side of [-1, 1]) {
+      pushTree(ax + side * 9.5, az - side * 5.0, i % 2 ? 'oak' : 'beech', 6.8, 9.2);
+    }
+  }
+  fillZone(50.9455, 50.9522, 11.3418, 11.3562, 260, 0.14);
+
+  // 7. Schlosspark Tiefurt
+  fillZone(50.9918, 50.9982, 11.3570, 11.3700, 210, 0.04);
+
+  // 8. Webicht
+  fillZone(50.9825, 50.9945, 11.3400, 11.3665, 620, 0.22, 15, (x, z) => x > ilmAxisE(-z) + 30);
+
+  // 9. Ettersberg & Buchenwald
+  fillZone(51.0030, 51.0320, 11.2350, 11.3350, 780, 0.30, 16);
+
+  // 10. Belvederer Forst / Südwald
+  fillZone(50.9350, 50.9465, 11.3260, 11.3620, 320, 0.25, 16);
+
+  // 11. Urban courtyard / garden / street trees across Weimar
+  fillZone(50.9580, 50.9980, 11.2880, 11.3550, 520, 0.04, 18);
+
+  const quadGeo = makeCrossedQuadGeometry();
+  const matDummy = new THREE.Object3D();
+
+  for (const variant of ['oak', 'beech', 'park', 'needle']) {
+    const list = buckets[variant];
+    if (!list.length) continue;
+    const tex = makeTreeTexture(variant);
+    const mat = new THREE.MeshLambertMaterial({
+      map: tex,
+      alphaTest: 0.42,
+      side: THREE.DoubleSide
+    });
+    const depthMat = new THREE.MeshDepthMaterial({
+      depthPacking: THREE.RGBADepthPacking,
+      map: tex,
+      alphaTest: 0.42
+    });
+    const inst = new THREE.InstancedMesh(quadGeo, mat, list.length);
+    inst.customDepthMaterial = depthMat;
+    inst.castShadow = true;
+    inst.receiveShadow = true;
+    for (let i = 0; i < list.length; i++) {
+      const t = list[i];
+      matDummy.position.set(t.x, t.y, t.z);
+      matDummy.rotation.set(0, t.rot, 0);
+      matDummy.scale.set(t.w, t.h, t.w);
+      matDummy.updateMatrix();
+      inst.setMatrixAt(i, matDummy.matrix);
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    scene.add(inst);
+    treeMeshes.push(inst);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Street & place detection for the street bar
+// ---------------------------------------------------------------------------
+const WEIMAR_ZONES = [
+  { name: 'Marktplatz', lat: 50.9795, lon: 11.3297, r: 55 },
+  { name: 'Theaterplatz', lat: 50.9795, lon: 11.3250, r: 55 },
+  { name: 'Burgplatz', lat: 50.9806, lon: 11.3313, r: 50 },
+  { name: 'Platz der Demokratie', lat: 50.9788, lon: 11.3320, r: 55 },
+  { name: 'Frauenplan', lat: 50.9774, lon: 11.3289, r: 45 },
+  { name: 'Herderplatz', lat: 50.9813, lon: 11.3288, r: 50 },
+  { name: 'Goetheplatz', lat: 50.9815, lon: 11.3248, r: 65 },
+  { name: 'Wielandplatz', lat: 50.9765, lon: 11.3263, r: 45 },
+  { name: 'Kegelplatz', lat: 50.9819, lon: 11.3323, r: 45 },
+  { name: 'Jorge-Semprún-Platz', lat: 50.9852, lon: 11.3262, r: 65 },
+  { name: 'Stéphane-Hessel-Platz', lat: 50.9849, lon: 11.3240, r: 65 },
+  { name: 'Weimarhallenpark', lat: 50.9844, lon: 11.3210, r: 175 },
+  { name: 'Historischer Friedhof', lat: 50.9722, lon: 11.3257, r: 160 },
+  { name: 'Schlosspark Belvedere', lat: 50.9491, lon: 11.3489, r: 360 },
+  { name: 'Schlosspark Tiefurt', lat: 50.9945, lon: 11.3638, r: 260 },
+  { name: 'Gedenkstätte Buchenwald / Ettersberg', lat: 51.0180, lon: 11.2500, r: 900 }
+].map(z => {
+  const [x, zz] = llToXZ(z.lat, z.lon);
+  return { name: z.name, x, z: zz, r: z.r };
+});
+
+function distToSegmentSq(px, py, ax, ay, bx, by) {
+  const vx = bx - ax, vy = by - ay;
+  const wx = px - ax, wy = py - ay;
+  const len2 = vx * vx + vy * vy;
+  if (len2 === 0) return wx * wx + wy * wy;
+  let t = (wx * vx + wy * vy) / len2;
+  t = Math.max(0, Math.min(1, t));
+  const dx = px - (ax + t * vx), dy = py - (ay + t * vy);
+  return dx * dx + dy * dy;
+}
+
+function detectCurrentStreet(x, z) {
+  const py = -z;
+  const cx = Math.floor(x / SCELL), cy = Math.floor(py / SCELL);
+
+  // 1. Exact OSM highway centerlines if present (online Overpass)
+  let bestHw = null, bestHwD2 = 34 * 34;
+  for (let i = cx - 1; i <= cx + 1; i++) {
+    for (let j = cy - 1; j <= cy + 1; j++) {
+      for (const seg of highwayGrid.get(i + ',' + j) || []) {
+        const d2 = distToSegmentSq(x, py, seg.ax, seg.ay, seg.bx, seg.by);
+        if (d2 < bestHwD2) { bestHwD2 = d2; bestHw = seg.name; }
+      }
+    }
+  }
+  if (bestHw) return bestHw;
+
+  // 2. Nearest open Weimar square / park if directly inside it
+  for (const wz of WEIMAR_ZONES) {
+    if (Math.hypot(x - wz.x, z - wz.z) <= wz.r) return wz.name;
+  }
+
+  // 3. Weighted nearest addr:street from surrounding buildings (works offline)
+  const scores = new Map();
+  for (let i = cx - 1; i <= cx + 1; i++) {
+    for (let j = cy - 1; j <= cy + 1; j++) {
+      for (const s of streetGrid.get(i + ',' + j) || []) {
+        const d2 = (x - s.x) * (x - s.x) + (py - s.y) * (py - s.y);
+        if (d2 < 42 * 42) {
+          scores.set(s.name, (scores.get(s.name) || 0) + 1 / (d2 + 25));
+        }
+      }
+    }
+  }
+  if (scores.size) {
+    let topName = null, topScore = -1;
+    for (const [n, sc] of scores) {
+      if (sc > topScore) { topScore = sc; topName = n; }
+    }
+    if (topName) return topName;
+  }
+
+  // 4. Geographic / landscape fallback
+  const N = -z;
+  if (N >= -1750 && N <= 250 && Math.abs(x - ilmAxisE(N)) < 165) return 'Park an der Ilm';
+  if (N > 350 && N < 1550 && x > 650 && x < 2200) return 'Webicht';
+  if (N > 2600 && x < 1500) return 'Ettersberg';
+  if (N < -1400 && x > 800 && x < 1800) return 'Oberweimar';
+  if (N > 1300 && x > 1800) return 'Tiefurt';
+  return 'Weimar';
+}
+
+let currentStreet = '';
+let flashTimer = null;
+function updateStreetBar(x, z) {
+  const s = detectCurrentStreet(x, z);
+  if (s && s !== currentStreet) {
+    currentStreet = s;
+    $('streetName').textContent = s;
+    const bar = $('streetbar');
+    bar.classList.add('flash');
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => bar.classList.remove('flash'), 1100);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Spatial grid helpers (buildings/grid/CELL already declared above)
+// ---------------------------------------------------------------------------
+function cellKey(cx, cz) { return cx + ',' + cz; }
+function addToGrid(obj, minX, maxX, minZ, maxZ) {
+  const c0 = Math.floor(minX / CELL), c1 = Math.floor(maxX / CELL);
+  const r0 = Math.floor(minZ / CELL), r1 = Math.floor(maxZ / CELL);
+  for (let cx = c0; cx <= c1; cx++) {
+    for (let cz = r0; cz <= r1; cz++) {
+      const k = cellKey(cx, cz);
+      if (!grid.has(k)) grid.set(k, []);
+      grid.get(k).push(obj);
+    }
+  }
+}
+
+function inRing(x, y, r) {
+  let inside = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const a = r[i], q = r[j];
+    if ((a.y > y) !== (q.y > y) && x < (q.x - a.x) * (y - a.y) / (q.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+// höchstes Gebäude, dessen Umriss die Position enthält (Norden = -z)
+function buildingAt(x, z) {
+  let hit = null;
+  for (const o of grid.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) || [])
+    if (inRing(x, -z, o.userData.outer)
+      && !(o.userData.holes || []).some(h => inRing(x, -z, h))
+      && (!hit || o.userData.top > hit.userData.top)) hit = o;
+  return hit;
+}
+
+function blocked(x, z, feet = player.y, radius = 0.35) {
+  return [[0,0],[radius,0],[-radius,0],[0,radius],[0,-radius]].some(([dx, dz]) => {
+    const o = buildingAt(x + dx, z + dz);
+    return o && feet < o.userData.top - 0.35;
+  });
+}
+
+// nach Laden/Teleport auf die nächste freie Stelle setzen
+function unstick() {
+  for (let r = 0; r < 150; r += 2) for (let a = 0; a < 6.28; a += 0.3) {
+    const x = player.x + Math.cos(a) * r, z = player.z + Math.sin(a) * r;
+    if (!blocked(x, z, terrainHeight(x, z))) {
+      player.x = x; player.z = z; player.y = terrainHeight(x, z); velocityY = 0; return;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Build from OSM / JSON
+// ---------------------------------------------------------------------------
+function project(p) {
+  return new THREE.Vector2((p.lon - LON) * MX, (p.lat - LAT) * MZ);
+}
+
+let building = false;
+async function build(data) {
+  if (building) return;
+  building = true;
+  try {
+  clearWorld();
+  status('Gebäude werden erzeugt …');
+  const osmTrees = [];
+  highwayGrid = new Map();
+  streetGrid = new Map();
+
+  const list = [];
+  for (const e of data.elements || []) {
+    if (e.type === 'way' && e.tags && e.tags.highway && e.tags.name && e.geometry) {
+      const pts = e.geometry.map(project);
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i], b = pts[i + 1];
+        const seg = { name: e.tags.name, ax: a.x, ay: a.y, bx: b.x, by: b.y };
+        const minX = Math.floor(Math.min(a.x, b.x) / SCELL), maxX = Math.floor(Math.max(a.x, b.x) / SCELL);
+        const minY = Math.floor(Math.min(a.y, b.y) / SCELL), maxY = Math.floor(Math.max(a.y, b.y) / SCELL);
+        for (let gx = minX; gx <= maxX; gx++) {
+          for (let gy = minY; gy <= maxY; gy++) {
+            const k = gx + ',' + gy;
+            if (!highwayGrid.has(k)) highwayGrid.set(k, []);
+            highwayGrid.get(k).push(seg);
+          }
+        }
+      }
+      continue;
+    }
+    if (e.type === 'node' && e.tags && e.tags.natural === 'tree' && e.lat && e.lon) {
+      const [tx, tz] = llToXZ(e.lat, e.lon);
+      osmTrees.push({ x: tx, z: tz, leafType: e.tags.leaf_type || '' });
+      continue;
+    }
+    if (!e.tags || !e.tags.building) continue;
+    let outers = [], inners = [];
+    if (e.type === 'way' && e.geometry) outers = rings([e.geometry]);
+    if (e.type === 'relation' && e.members) {
+      const seg = role => e.members.filter(m => m.role === role && m.geometry).map(m => m.geometry);
+      outers = rings(seg('outer')); inners = rings(seg('inner'));
+    }
+    for (const outer of outers) {
+      const spec = LANDMARKS.get(e.id) || detectExtraLandmark(e.tags, outer);
+      const est = spec ? null : estimateOsmBuilding(e.tags, e.id, outer);
+      list.push({
+        id: e.id, tags: e.tags || {}, outer,
+        holes: inners.filter(h => inRing(h[0].x, h[0].y, outer)),
+        height: spec ? spec.height : est.height,
+        spec, isLandmark: !!spec
+      });
+    }
+  }
+
+  let count = 0, seen = 0, landmarkCount = 0;
+  for (const w of list) {
+    if (++seen % 1000 === 0) {
+      status(`Gebäude werden erzeugt … ${seen} / ${list.length}`);
+      await new Promise(r => setTimeout(r, 0));
+    }
+    const { id, outer, holes, tags, spec, height, isLandmark } = w;
+    const b = { id, outer, holes, height, tags, spec };
+
+    try {
+      if (isLandmark) {
+        worldObjects.push(addLandmarkBuilding(b, spec));
+        landmarkCount++;
+      } else {
+        addGenericBuilding(b);
+      }
+      // register AABB for collision
+      const bb = boundsOf(outer);
+      const obj = { userData: { bb: { minX: bb.minX, maxX: bb.maxX, minZ: -bb.maxY, maxZ: -bb.minY }, height, outer, holes, top: footprintHeights(b).avgY + height } };
+      addToGrid(obj, bb.minX, bb.maxX, -bb.maxY, -bb.minY);
+      buildings.push(b);
+      count++;
+    } catch (err) {
+      console.warn('building failed', id, err);
+    }
+
+    const st = tags['addr:street'];
+    if (st) {
+      for (const p of outer) {
+        const sk = Math.floor(p.x / SCELL) + ',' + Math.floor(p.y / SCELL);
+        if (!streetGrid.has(sk)) streetGrid.set(sk, []);
+        streetGrid.get(sk).push({ name: st, x: p.x, y: p.y });
+      }
+    }
+  }
+  flushTiles();
+  buildTrees(osmTrees);
+  unstick();
+  updateStreetBar(player.x, player.z);
+  status(`${count} Gebäude geladen · ${landmarkCount} Landmarken · Bäume aktiv. Charakter wählen oder WASD starten`);
+  $('charModal').style.display = 'block';
+  } finally { building = false; }
+}
+
+// ---------------------------------------------------------------------------
+// Three plain-white player characters
+// ---------------------------------------------------------------------------
+const CHAR_DEFS = [
+  {
+    id: 'standing',
+    title: 'Aufrechtstehender',
+    desc: 'Standard-Perspektive, volle Sicht, normale Gehgeschwindigkeit.',
+    vision: 1.0,
+    eye: 1.70,
+    speed: 4.2,
+    canJump: true,
+    wheelchair: false,
+    cane: false
+  },
+  {
+    id: 'wheelchair',
+    title: 'Rollstuhlfahrer',
+    desc: 'Sitzende Haltung, etwas niedrigere Augenhöhe, keine Sprünge.',
+    vision: 1.0,
+    eye: 1.25,
+    speed: 3.4,
+    canJump: false,
+    wheelchair: true,
+    cane: false
+  },
+  {
+    id: 'blind',
+    title: 'Blinder',
+    desc: 'Nur 20 % Sicht (starkes Tunnel-Vignette), Blindenstock, volle Höhe.',
+    vision: 0.20,
+    eye: 1.68,
+    speed: 3.0,
+    canJump: true,
+    wheelchair: false,
+    cane: true
+  }
+];
+
+let currentChar = CHAR_DEFS[0];
+let playerRoot = null;
+let thirdPerson = true;
+let flying = false;
+const keys = {};
+let velocityY = 0;
+const GRAVITY = -18;
+const JUMP_V = 6.5;
+
+const whiteMat = new THREE.MeshLambertMaterial({ color: 0xf2f2f2 });
+const darkMat = new THREE.MeshLambertMaterial({ color: 0x2a2a2a });
+const greyMat = new THREE.MeshLambertMaterial({ color: 0x9a9a9a });
+
+function makePlainHumanoid(opts) {
+  const g = new THREE.Group();
+  const eye = opts.eye;
+
+  if (opts.wheelchair) {
+    // Seat / torso
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.55, 0.32), whiteMat);
+    torso.position.set(0, 0.72, 0);
+    g.add(torso);
+    // Head
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.30, 0.28), whiteMat);
+    head.position.set(0, 1.12, 0);
+    g.add(head);
+    // Arms
+    for (const sx of [-1, 1]) {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.40, 0.12), whiteMat);
+      arm.position.set(sx * 0.30, 0.78, 0);
+      g.add(arm);
+    }
+    // Legs (bent / short)
+    for (const sx of [-1, 1]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.28, 0.18), whiteMat);
+      leg.position.set(sx * 0.12, 0.38, 0.08);
+      g.add(leg);
+    }
+    // Wheelchair frame
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.06, 0.42), greyMat);
+    seat.position.set(0, 0.48, 0);
+    g.add(seat);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.45, 0.06), greyMat);
+    back.position.set(0, 0.72, -0.20);
+    g.add(back);
+    // Big wheels
+    for (const sx of [-1, 1]) {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.06, 12), darkMat);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(sx * 0.32, 0.32, 0.02);
+      g.add(wheel);
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.08, 8), greyMat);
+      hub.rotation.z = Math.PI / 2;
+      hub.position.set(sx * 0.32, 0.32, 0.02);
+      g.add(hub);
+    }
+    // Small front casters
+    for (const sx of [-1, 1]) {
+      const caster = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.04, 8), darkMat);
+      caster.rotation.z = Math.PI / 2;
+      caster.position.set(sx * 0.16, 0.08, 0.28);
+      g.add(caster);
+    }
+  } else {
+    // Standing body
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.55, 0.24), whiteMat);
+    torso.position.set(0, 1.15, 0);
+    g.add(torso);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.30, 0.28), whiteMat);
+    head.position.set(0, 1.58, 0);
+    g.add(head);
+    // Arms
+    for (const sx of [-1, 1]) {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.55, 0.11), whiteMat);
+      arm.position.set(sx * 0.28, 1.12, 0);
+      g.add(arm);
+    }
+    // Legs
+    for (const sx of [-1, 1]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.70, 0.13), whiteMat);
+      leg.position.set(sx * 0.11, 0.40, 0);
+      g.add(leg);
+    }
+    if (opts.cane) {
+      const cane = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.15, 6), darkMat);
+      cane.position.set(0.38, 0.58, 0.15);
+      cane.rotation.z = -0.25;
+      g.add(cane);
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 4), greyMat);
+      tip.position.set(0.52, 0.05, 0.15);
+      g.add(tip);
+    }
+  }
+
+  g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  return g;
+}
+
+function applyCharacter(def) {
+  currentChar = def;
+  if (playerRoot) {
+    scene.remove(playerRoot);
+    disposeObject(playerRoot);
+  }
+  playerRoot = makePlainHumanoid(def);
+  scene.add(playerRoot);
+
+  // Vision overlay
+  const v = $('vision20');
+  if (def.vision < 0.5) {
+    v.style.display = 'block';
+    // scale vignette intensity roughly to 20%
+    v.style.opacity = String(1.0);
+  } else {
+    v.style.display = 'none';
+  }
+
+  $('charInfo').textContent =
+    `Charakter: ${def.title} · Sicht: ${Math.round(def.vision * 100)} % · ${thirdPerson ? '3. Person' : '1. Person'}`;
+  $('charModal').style.display = 'none';
+}
+
+function drawCharPreview(canvas, def) {
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.fillStyle = '#0f141a';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#f2f2f2';
+  ctx.strokeStyle = '#ccc';
+  ctx.lineWidth = 1;
+  const cx = W / 2;
+  if (def.wheelchair) {
+    // simple stick preview
+    ctx.fillRect(cx - 14, 28, 28, 22); // torso
+    ctx.fillRect(cx - 10, 14, 20, 16); // head
+    ctx.beginPath(); ctx.arc(cx - 18, 58, 12, 0, Math.PI * 2); ctx.fill(); // wheel L
+    ctx.beginPath(); ctx.arc(cx + 18, 58, 12, 0, Math.PI * 2); ctx.fill(); // wheel R
+    ctx.fillStyle = '#888';
+    ctx.fillRect(cx - 16, 48, 32, 6); // seat
+  } else {
+    ctx.fillRect(cx - 12, 30, 24, 28); // torso
+    ctx.fillRect(cx - 10, 14, 20, 18); // head
+    ctx.fillRect(cx - 22, 32, 8, 26); // arm L
+    ctx.fillRect(cx + 14, 32, 8, 26); // arm R
+    ctx.fillRect(cx - 10, 56, 8, 30); // leg L
+    ctx.fillRect(cx + 2, 56, 8, 30); // leg R
+    if (def.cane) {
+      ctx.strokeStyle = '#333';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx + 18, 40);
+      ctx.lineTo(cx + 28, 86);
+      ctx.stroke();
+    }
+  }
+}
+
+function initCharUI() {
+  const grid = $('charGrid');
+  grid.innerHTML = '';
+  CHAR_DEFS.forEach((def, i) => {
+    const card = document.createElement('div');
+    card.className = 'ccard' + (i === 0 ? ' active' : '');
+    const cv = document.createElement('canvas');
+    cv.width = 96; cv.height = 96;
+    drawCharPreview(cv, def);
+    const t = document.createElement('div'); t.className = 'ctitle'; t.textContent = def.title;
+    const d = document.createElement('div'); d.className = 'cdesc'; d.textContent = def.desc;
+    card.append(cv, t, d);
+    card.onclick = () => {
+      document.querySelectorAll('.ccard').forEach(c => c.classList.remove('active'));
+      card.classList.add('active');
+      applyCharacter(def);
+    };
+    grid.appendChild(card);
+  });
+  $('charOpen').onclick = () => { $('charModal').style.display = 'block'; };
+  // default select standing but keep modal open at start
+  applyCharacter(CHAR_DEFS[0]);
+  $('charModal').style.display = 'block';
+}
+
+// ---------------------------------------------------------------------------
+// Player state & controls
+// ---------------------------------------------------------------------------
+const player = {
+  x: 0, y: 0, z: 8, // start slightly south of Markt facing north
+  yaw: 0, pitch: 0
+};
+
+function groundY(x, z) {
+  return terrainHeight(x, z);
+}
+
+function syncCamera() {
+  const eye = currentChar.eye;
+  if (thirdPerson) {
+    const dist = 4.2;
+    const camX = player.x + Math.sin(player.yaw) * dist;
+    const camZ = player.z + Math.cos(player.yaw) * dist;
+    const camY = player.y + eye + 1.1;
+    camera.position.set(camX, camY, camZ);
+    camera.lookAt(player.x, player.y + eye * 0.85, player.z);
+  } else {
+    camera.position.set(player.x, player.y + eye, player.z);
+    camera.rotation.y = player.yaw;
+    camera.rotation.x = player.pitch;
+  }
+  if (playerRoot) {
+    playerRoot.position.set(player.x, player.y, player.z);
+    playerRoot.rotation.y = player.yaw + Math.PI;   // Modell schaut sonst nach +Z
+    playerRoot.visible = thirdPerson;
+  }
+  // sun follows player
+  sun.position.set(player.x + sunDir[0], player.y + sunDir[1], player.z + sunDir[2]);
+  sun.target.position.set(player.x, player.y, player.z);
+  sun.target.updateMatrixWorld();
+  sky.position.set(player.x, player.y, player.z);
+}
+
+// Pointer lock + input
+const canvas = renderer.domElement;
+canvas.addEventListener('click', () => {
+  if ($('charModal').style.display === 'block' || $('ft').style.display === 'block') return;
+  canvas.requestPointerLock();
+});
+document.addEventListener('pointerlockchange', () => {});
+document.addEventListener('mousemove', e => {
+  if (document.pointerLockElement !== canvas) return;
+  player.yaw -= e.movementX * 0.0022;
+  if (!thirdPerson) {
+    player.pitch -= e.movementY * 0.0020;
+    player.pitch = Math.max(-1.4, Math.min(1.4, player.pitch));
+  }
+});
+let conOpen = false;
+function toggleConsole() {
+  conOpen = !conOpen;
+  $('con').style.display = conOpen ? 'block' : 'none';
+  for (const k in keys) keys[k] = false;
+  if (conOpen) {
+    toggleFastTravel(false);
+    if (document.pointerLockElement) document.exitPointerLock();
+    setTimeout(() => { $('cmd').value = ''; $('cmd').focus(); }, 0);
+  } else {
+    $('cmd').blur();
+  }
+}
+
+window.addEventListener('keydown', e => {
+  if ((e.code === 'Backquote' || e.key === '^') && !e.repeat) { e.preventDefault(); toggleConsole(); return; }
+  if (conOpen) return;
+  if (e.code === 'KeyT' && !e.repeat) { e.preventDefault(); toggleFastTravel(); return; }
+  const ftOpen = $('ft').style.display === 'block';
+  if (e.code === 'Escape') {
+    if (ftOpen) { toggleFastTravel(false); return; }
+    $('charModal').style.display = 'none';
+    return;
+  }
+  if (ftOpen) return;
+  keys[e.code] = true;
+  if (e.code === 'KeyV') {
+    thirdPerson = !thirdPerson;
+    $('charInfo').textContent =
+      `Charakter: ${currentChar.title} · Sicht: ${Math.round(currentChar.vision * 100)} % · ${thirdPerson ? '3. Person' : '1. Person'}`;
+  }
+  if (e.code === 'KeyF' && !e.repeat) flying = !flying;
+  if (e.code === 'Space') e.preventDefault();
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+$('viewBtn').onclick = () => {
+  thirdPerson = !thirdPerson;
+  $('charInfo').textContent =
+    `Charakter: ${currentChar.title} · Sicht: ${Math.round(currentChar.vision * 100)} % · ${thirdPerson ? '3. Person' : '1. Person'}`;
+};
+
+// Fast travel (PLZ groups, landmark aiming)
+const FLAT_DEST = FAST_TRAVEL.flatMap(g => g.places);
+
+function toggleFastTravel(force) {
+  const el = $('ft');
+  const open = force !== undefined ? force : el.style.display !== 'block';
+  el.style.display = open ? 'block' : 'none';
+  for (const k in keys) keys[k] = false;
+  if (open && document.pointerLockElement) document.exitPointerLock();
+}
+
+function fastTravelTo(place, plz) {
+  let tx = (place.lon - LON) * MX;
+  let tz = -(place.lat - LAT) * MZ;
+  let lookX = tx, lookZ = tz;
+
+  if (place.landmarkId) {
+    const lm = buildings.find(b => b.id === place.landmarkId);
+    if (lm) {
+      const bb = boundsOf(lm.outer);
+      lookX = bb.cx;
+      lookZ = -bb.cy;
+      tx = bb.cx;
+      tz = -bb.minY + 12;
+    }
+  }
+
+  let spot = null;
+  for (let r = 0; r <= 180 && !spot; r += 3) {
+    const steps = r === 0 ? 1 : 16;
+    for (let s = 0; s < steps; s++) {
+      const a = (s / steps) * Math.PI * 2;
+      const x = tx + Math.cos(a) * r, z = tz + Math.sin(a) * r;
+      if (!blocked(x, z, terrainHeight(x, z))) { spot = { x, z }; break; }
+    }
+  }
+  if (!spot) spot = { x: tx, z: tz };
+
+  player.x = spot.x;
+  player.z = spot.z;
+  player.y = groundY(spot.x, spot.z);
+  velocityY = 0;
+
+  const dx = lookX - spot.x, dz = lookZ - spot.z;
+  if (Math.hypot(dx, dz) > 2) player.yaw = Math.atan2(-dx, -dz);
+  player.pitch = 0;
+
+  toggleFastTravel(false);
+  updateStreetBar(spot.x, spot.z);
+  status(`Schnellreise: ${place.name} (${plz})`);
+}
+
+$('ftOpen').onclick = e => { e.target.blur(); toggleFastTravel(); };
+$('ftClose').onclick = e => { e.target.blur(); toggleFastTravel(false); };
+(function fillFT() {
+  const g = $('ftGrid');
+  for (const group of FAST_TRAVEL) {
+    const box = document.createElement('div');
+    box.className = 'plz';
+    const title = document.createElement('div');
+    title.className = 'plz-title';
+    title.textContent = group.label;
+    box.appendChild(title);
+    for (const place of group.places) {
+      const btn = document.createElement('button');
+      btn.className = 'dest';
+      btn.textContent = place.name;
+      btn.onclick = e => {
+        e.target.blur();
+        fastTravelTo(place, group.plz);
+      };
+      box.appendChild(btn);
+    }
+    g.appendChild(box);
+  }
+})();
+
+// Minimap + compass
+const mini = $('mini');
+const mctx = mini.getContext('2d');
+const compass = $('compass');
+const cctx = compass.getContext('2d');
+
+let lastMap = 0;
+const COMPASS_ARC = 150;   // sichtbarer Winkel in Grad
+function drawCompass() {
+  const W = 600, pxPerDeg = (W - 40) / COMPASS_ARC;
+  const heading = ((-player.yaw * 180 / Math.PI) % 360 + 360) % 360;   // 0 = Norden, 90 = Osten
+  const rel = bearing => ((bearing - heading + 540) % 360) - 180;
+  cctx.clearRect(0, 0, W, 36);
+  cctx.textAlign = 'center';
+  for (let d = 0; d < 360; d += 15) {
+    const off = rel(d);
+    if (Math.abs(off) > COMPASS_ARC / 2) continue;
+    const x = W / 2 + off * pxPerDeg;
+    const label = { 0:'N', 45:'NE', 90:'E', 135:'SE', 180:'S', 225:'SW', 270:'W', 315:'NW' }[d];
+    cctx.fillStyle = d === 0 ? '#ff6b5e' : '#fff';
+    if (label) { cctx.font = 'bold 18px system-ui'; cctx.fillText(label, x, 18); }
+    else cctx.fillRect(x, 8, 1, d % 45 === 0 ? 10 : 5);
+  }
+  // Ortsmarker an ihrer Richtung; Name des anvisierten Ortes darunter
+  let target = null;
+  for (const p of FLAT_DEST) {
+    const dx = (p.lon - LON) * MX - player.x, dz = -(p.lat - LAT) * MZ - player.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 15) continue;
+    const off = rel(Math.atan2(dx, -dz) * 180 / Math.PI);
+    if (Math.abs(off) > COMPASS_ARC / 2) continue;
+    const x = W / 2 + off * pxPerDeg;
+    cctx.fillStyle = '#ffd54a';
+    cctx.beginPath(); cctx.moveTo(x, 19); cctx.lineTo(x + 4, 23); cctx.lineTo(x, 27); cctx.lineTo(x - 4, 23); cctx.fill();
+    if (Math.abs(off) < 6 && (!target || Math.abs(off) < target.off)) target = { off: Math.abs(off), text: `${p.name} · ${Math.round(dist)} m` };
+  }
+  if (target) { cctx.font = '11px system-ui'; cctx.fillStyle = '#fff'; cctx.fillText(target.text, W / 2, 35); }
+  cctx.fillStyle = '#ffd54a'; cctx.fillRect(W / 2 - 1, 0, 2, 6);
+}
+
+function drawHUD() {
+  drawCompass();
+  const now = performance.now();
+  if (now - lastMap < 100) return;
+  lastMap = now;
+
+  // minimap: Norden oben, 200 m Umkreis
+  const R = 200, S = 120 / R, px = player.x, py = -player.z;
+  const X = x => 120 + (x - px) * S, Y = y => 120 - (y - py) * S;
+  mctx.fillStyle = '#8d9283';
+  mctx.fillRect(0, 0, 240, 240);
+
+  // Ilm valley meadow, river channel, and 4 weirs on minimap
+  mctx.save();
+  mctx.beginPath();
+  for (let y = py - R - 20; y <= py + R + 20; y += 10) {
+    const x = ilmAxisE(y);
+    if (y === py - R - 20) mctx.moveTo(X(x), Y(y));
+    else mctx.lineTo(X(x), Y(y));
+  }
+  mctx.strokeStyle = 'rgba(92, 137, 75, 0.38)';
+  mctx.lineWidth = Math.max(18, 70 * S);
+  mctx.lineCap = 'round';
+  mctx.lineJoin = 'round';
+  mctx.stroke();
+  mctx.strokeStyle = '#3b738f';
+  mctx.lineWidth = Math.max(4, 15 * S);
+  mctx.stroke();
+  for (const w of ILM_WEIRS) {
+    if (Math.abs(w.N - py) <= R + 15) {
+      const wx = ilmAxisE(w.N);
+      mctx.fillStyle = '#dff5ff';
+      mctx.fillRect(X(wx) - 6, Y(w.N) - 2, 12, 4);
+    }
+  }
+
+  // Nearby street centerlines on minimap when highway data is loaded
+  if (highwayGrid.size) {
+    mctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    mctx.lineWidth = 1.5;
+    mctx.beginPath();
+    const drawn = new Set();
+    for (let i = Math.floor((px - R) / SCELL); i <= Math.floor((px + R) / SCELL); i++)
+      for (let j = Math.floor((py - R) / SCELL); j <= Math.floor((py + R) / SCELL); j++)
+        for (const seg of highwayGrid.get(i + ',' + j) || []) {
+          if (drawn.has(seg)) continue; drawn.add(seg);
+          mctx.moveTo(X(seg.ax), Y(seg.ay)); mctx.lineTo(X(seg.bx), Y(seg.by));
+        }
+    mctx.stroke();
+  }
+  mctx.restore();
+
+  mctx.fillStyle = '#e8e2d6';
+  for (const b of buildings) {
+    if (Math.abs(b.outer[0].x - px) > R + 150 || Math.abs(b.outer[0].y - py) > R + 150) continue;
+    mctx.beginPath();
+    for (const r of [b.outer, ...(b.holes || [])]) {
+      r.forEach((q, i) => i ? mctx.lineTo(X(q.x), Y(q.y)) : mctx.moveTo(X(q.x), Y(q.y)));
+      mctx.closePath();
+    }
+    mctx.fill('evenodd');
+  }
+  const dist = Math.hypot(px, py), k = dist > R * 0.85 ? R * 0.85 / dist : 1;
+  mctx.fillStyle = '#d93025'; mctx.beginPath();
+  mctx.arc(X(px - px * k), Y(py - py * k), 5, 0, 7); mctx.fill();
+  mctx.save(); mctx.translate(120, 120); mctx.rotate(-player.yaw);
+  mctx.fillStyle = '#1a5fff'; mctx.beginPath();
+  mctx.moveTo(0, -10); mctx.lineTo(7, 8); mctx.lineTo(0, 4); mctx.lineTo(-7, 8); mctx.fill(); mctx.restore();
+  const nhn = Math.round(208.6 + terrainHeight(px, -py));
+  mctx.fillStyle = '#000b'; mctx.fillRect(0, 220, 240, 20);
+  mctx.fillStyle = '#fff'; mctx.font = '12px system-ui'; mctx.textAlign = 'left';
+  mctx.fillText('N ↑   Markt: ' + Math.round(dist) + ' m · ' + nhn + ' m NHN', 8, 234);
+
+  updateStreetBar(player.x, player.z);
+}
+
+// ---------------------------------------------------------------------------
+// Main loop
+// ---------------------------------------------------------------------------
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, clock.getDelta());
+
+  const speed = currentChar.speed * (keys['ShiftLeft'] || keys['ShiftRight'] ? 1.85 : 1);
+  let dx = 0, dz = 0;
+  if (keys['KeyW']) { dx -= Math.sin(player.yaw); dz -= Math.cos(player.yaw); }
+  if (keys['KeyS']) { dx += Math.sin(player.yaw); dz += Math.cos(player.yaw); }
+  if (keys['KeyA']) { dx -= Math.cos(player.yaw); dz += Math.sin(player.yaw); }
+  if (keys['KeyD']) { dx += Math.cos(player.yaw); dz -= Math.sin(player.yaw); }
+  const len = Math.hypot(dx, dz);
+  if (len > 0) {
+    dx = (dx / len) * speed * dt;
+    dz = (dz / len) * speed * dt;
+    const nx = player.x + dx, nz = player.z + dz;
+    if (!blocked(nx, player.z)) player.x = nx;
+    if (!blocked(player.x, nz)) player.z = nz;
+  }
+
+  const roof = buildingAt(player.x, player.z);
+  const gy = Math.max(groundY(player.x, player.z),
+    roof && player.y >= roof.userData.top - 0.35 ? roof.userData.top : -Infinity);
+  if (flying) {
+    if (keys['Space']) player.y += speed * dt;
+    if (keys['KeyC']) player.y -= speed * dt;
+  } else {
+    if (keys['Space'] && currentChar.canJump && Math.abs(player.y - gy) < 0.12) {
+      velocityY = JUMP_V;
+    }
+    velocityY += GRAVITY * dt;
+    player.y += velocityY * dt;
+    if (player.y < gy) {
+      player.y = gy;
+      velocityY = 0;
+    }
+  }
+
+  const lim = 19000;
+  player.x = Math.max(-lim, Math.min(lim, player.x));
+  player.z = Math.max(-lim, Math.min(lim, player.z));
+
+  syncCamera();
+  drawHUD();
+  renderer.render(scene, camera);
+}
+
+// ---------------------------------------------------------------------------
+// Load data
+// ---------------------------------------------------------------------------
+let fileChosen = false;
+async function loadOverpass() {
+  status('Lade OSM-Daten (Overpass) …');
+  for (const server of SERVERS) {
+    try {
+      const res = await fetch(server, {
+        method: 'POST',
+        body: 'data=' + encodeURIComponent(QUERY),
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+      });
+      if (!res.ok) continue;
+      const data = await res.json();
+      if (!fileChosen) await build(data);
+      return;
+    } catch (e) {
+      console.warn(server, e);
+    }
+  }
+  if (!fileChosen) status('Overpass fehlgeschlagen – bitte JSON-Datei laden');
+}
+
+$('retry').onclick = () => { fileChosen = false; loadOverpass(); };
+$('file').addEventListener('change', async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  fileChosen = true;
+  e.target.value = '';
+  status('Lese Datei …');
+  try {
+    const data = JSON.parse(await f.text());
+    await build(data);
+  } catch (err) {
+    status('Datei konnte nicht gelesen werden: ' + err.message);
+  }
+});
+
+// Console commands
+function run(line) {
+  const c = line.trim().toLowerCase().replace(/\s+/g, ' ');
+  let out;
+  const time = c.match(/^set time (night|morning|day)$/);
+  const tp = c.match(/^tp (.+)$/);
+  if (c === 'tm') out = 'HUD ' + (document.body.classList.toggle('nohud') ? 'aus' : 'an');
+  else if (c === 'tfc') { flying = !flying; velocityY = 0; out = 'Flugkamera ' + (flying ? 'an' : 'aus'); }
+  else if (time) { setTime(time[1]); out = 'Zeit: ' + time[1]; }
+  else if (c === 'char') { $('charModal').style.display = 'block'; out = 'Charakterauswahl geöffnet'; }
+  else if (tp) {
+    const q = tp[1].trim();
+    if (q === 'list') {
+      out = FAST_TRAVEL.map(g => `${g.plz}: ${g.places.map(p => p.name).join(', ')}`).join('\n');
+    } else {
+      let hit = null;
+      for (const g of FAST_TRAVEL) {
+        const p = g.places.find(pl => pl.name.toLowerCase().includes(q) || pl.id === q || g.plz === q);
+        if (p) { hit = { p, plz: g.plz }; break; }
+      }
+      if (hit) { fastTravelTo(hit.p, hit.plz); out = `Teleportiert nach ${hit.p.name} (${hit.plz})`; }
+      else out = `Unbekanntes Ziel "${q}". Nutzen Sie "tp list".`;
+    }
+  }
+  else if (c === 'help') out = 'tm · tfc · set time night|morning|day · tp <Ort|PLZ|list> · char · help';
+  else out = 'Unbekannter Befehl: ' + c;
+  $('log').textContent += '\n> ' + c + '\n' + out;
+  $('log').scrollTop = 1e6;
+}
+$('cmd').addEventListener('input', e => { e.target.value = e.target.value.replace(/[\^°`]/g, ''); });
+$('cmd').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.value.trim()) { run(e.target.value); e.target.value = ''; }
+  if (e.key === 'Escape') toggleConsole();
+});
+
+window.addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+// Boot
+status('Three.js geladen · initialisiere …');
+try {
+  initCharUI();
+  player.y = groundY(player.x, player.z);
+  syncCamera();
+  animate();
+  status('Bereit · Charakter wählen oder OSM laden');
+  loadOverpass();
+} catch (err) {
+  console.error(err);
+  status('Fehler beim Start: ' + (err && err.message ? err.message : err));
+}
+</script>
+</body>
+</html>
