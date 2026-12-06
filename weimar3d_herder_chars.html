@@ -2458,23 +2458,13 @@ function distToRing(x, y, ring) {
   return best;
 }
 
-// Schloss-Anbauten (runde Wehrtürme, schmale Wehrmauern) in Burgplatz-Nähe ausblenden
+// Sperrzone um das Stadtschloss: ALLE OSM-Gebäude im Umkreis werden entfernt
+// (Wehrtürme, Wehrmauern und sonstige Schloss-Anbauten bei Burgplatz/Untere Schlossgasse)
 function isSchlossAnbau(b, ring) {
   const bb = boundsOf(b.outer);
-  const d = distToRing(bb.cx, bb.cy, ring);
-  if (d > 60) return false;
-  const area = Math.abs(ringArea(b.outer));
-  let perim = 0;
-  for (let i = 0; i < b.outer.length; i++) {
-    const a = b.outer[i], q = b.outer[(i + 1) % b.outer.length];
-    perim += Math.hypot(q.x - a.x, q.y - a.y);
-  }
-  const meanW = perim > 0 ? 2 * area / perim : 99;
-  const dx = Math.max(bb.dx, 0.01), dy = Math.max(bb.dy, 0.01);
-  const fill = area / (dx * dy);
-  const roundTower = area < 450 && Math.max(dx, dy) < 20 && fill > 0.55 && fill < 0.93;
-  const curtainWall = meanW < 4.2 && Math.max(dx, dy) > 10;
-  return roundTower || curtainWall;
+  if (distToRing(bb.cx, bb.cy, ring) <= 70) return true;
+  for (const p of b.outer) if (distToRing(p.x, p.y, ring) <= 28) return true;
+  return false;
 }
 
 // höchstes Gebäude, dessen Umriss die Position enthält (Norden = -z)
