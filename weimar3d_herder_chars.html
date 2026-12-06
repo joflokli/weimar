@@ -3880,6 +3880,33 @@ function buildRoads(roadWays) {
     gravel:        { pos: [], uv: [], idx: [] },
     paving:        { pos: [], uv: [], idx: [] }
   };
+  const mats = {};
+  for (const kind of Object.keys(buckets)) {
+    mats[kind] = new THREE.MeshLambertMaterial({
+      map: makeRoadTexture(kind),
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4
+    });
+  }
+
+  const flushBucket = (kind) => {
+    const b = buckets[kind];
+    if (!b.idx.length) return;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
+    geo.setIndex(b.idx);
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+    const mesh = new THREE.Mesh(geo, mats[kind]);
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+    roadMeshes.push(mesh);
+    b.pos = []; b.uv = []; b.idx = [];
+  };
 
   for (const w of roadWays) {
     const t = w.tags || {};
@@ -3889,9 +3916,11 @@ function buildRoads(roadWays) {
     if (t.name === 'Sternbrücke') continue;
 
     const pts = w.pts;
-    if (pts.length < 2) continue;
+    if (!pts || pts.length < 2) continue;
     const midP = pts[Math.floor(pts.length / 2)];
     const midX = midP.x, midZ = -midP.y;
+    if (!Number.isFinite(midX) || !Number.isFinite(midZ)) continue;
+
     const spec = classifyRoad(t, midX, midZ);
     if (!spec) continue;
 
@@ -3904,21 +3933,26 @@ function buildRoads(roadWays) {
     const sampled = [];
     for (let i = 0; i < pts.length - 1; i++) {
       const a = pts[i], b = pts[i + 1];
+      if (!Number.isFinite(a.x) || !Number.isFinite(a.y) || !Number.isFinite(b.x) || !Number.isFinite(b.y)) continue;
       const segLen = Math.hypot(b.x - a.x, b.y - a.y);
       if (segLen < 0.2) continue;
       roadDrawList.push({ ax: a.x, ay: a.y, bx: b.x, by: b.y, tier: spec.tier });
-      const steps = Math.max(1, Math.ceil(segLen / 6));
+      const steps = Math.max(1, Math.min(80, Math.ceil(segLen / 6)));
       for (let k = (i === 0 ? 0 : 1); k <= steps; k++) {
         const f = k / steps;
-        sampled.push({ x: a.x + (b.x - a.x) * f, z: -(a.y + (b.y - a.y) * f) });
+        const sx = a.x + (b.x - a.x) * f, sz = -(a.y + (b.y - a.y) * f);
+        if (!sampled.length || Math.hypot(sx - sampled[sampled.length - 1].x, sz - sampled[sampled.length - 1].z) > 0.05) {
+          sampled.push({ x: sx, z: sz });
+        }
       }
     }
     if (sampled.length < 2) continue;
 
+    const yBoost = spec.yOff + 0.08;
     const ys = new Array(sampled.length);
     if (isBridge) {
-      const yA = terrainHeight(sampled[0].x, sampled[0].z) + spec.yOff;
-      const yB = terrainHeight(sampled[sampled.length - 1].x, sampled[sampled.length - 1].z) + spec.yOff;
+      const yA = terrainHeight(sampled[0].x, sampled[0].z) + yBoost;
+      const yB = terrainHeight(sampled[sampled.length - 1].x, sampled[sampled.length - 1].z) + yBoost;
       for (let i = 0; i < sampled.length; i++) {
         const f = i / (sampled.length - 1);
         const ic = ilmClosest(sampled[i].x, sampled[i].z);
@@ -3927,14 +3961,17 @@ function buildRoads(roadWays) {
       }
     } else {
       for (let i = 0; i < sampled.length; i++) {
-        ys[i] = terrainHeight(sampled[i].x, sampled[i].z) + spec.yOff;
+        ys[i] = terrainHeight(sampled[i].x, sampled[i].z) + yBoost;
       }
     }
 
-    // 4-Punkt-Querschnitt (mit 0,35 m Seitenböschung ins Terrain -> nie schwebend, nie verdeckt!)
     const tgt = buckets[spec.bucket];
+    if (tgt.pos.length / 3 + sampled.length * 4 > 40000) {
+      flushBucket(spec.bucket);
+    }
+
     const halfW = spec.width * 0.5;
-    const skirtW = halfW + 0.35;
+    const skirtW = halfW + 0.40;
     let distAcc = 0;
     const baseIdx = tgt.pos.length / 3;
 
@@ -3947,7 +3984,8 @@ function buildRoads(roadWays) {
       const nx = -tz / tLen, nz = tx / tLen;
       if (i > 0) distAcc += Math.hypot(p.x - sampled[i - 1].x, p.z - sampled[i - 1].z);
 
-      const yTop = ys[i], ySkirt = yTop - 0.36;
+      const yTop = Number.isFinite(ys[i]) ? ys[i] : 0;
+      const ySkirt = yTop - 0.48;
       const vCoord = distAcc / 4;
       tgt.pos.push(
         p.x - nx * skirtW, ySkirt, p.z - nz * skirtW,
@@ -3967,26 +4005,7 @@ function buildRoads(roadWays) {
     }
   }
 
-  for (const kind of ['asphalt_major', 'asphalt', 'cobble', 'gravel', 'paving']) {
-    const b = buckets[kind];
-    if (!b.idx.length) continue;
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
-    geo.setIndex(b.idx);
-    geo.computeVertexNormals();
-    const mat = new THREE.MeshLambertMaterial({
-      map: makeRoadTexture(kind),
-      side: THREE.DoubleSide,
-      polygonOffset: true,
-      polygonOffsetFactor: -4,
-      polygonOffsetUnits: -4
-    });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.receiveShadow = true;
-    scene.add(mesh);
-    roadMeshes.push(mesh);
-  }
+  for (const kind of Object.keys(buckets)) flushBucket(kind);
   console.info('buildRoads:', roadWays.length, 'Wege ->', roadMeshes.length, 'Strassen-Meshes,', roadDrawList.length, 'Minimap-Segmente');
 }
 
