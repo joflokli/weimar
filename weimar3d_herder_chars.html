@@ -227,20 +227,20 @@ function terrainHeight(x, z) {
   const floodY = Math.max(waterY + 2.6, Math.min(platY, waterY + 5.8 + southValley));
 
   let h;
-  if (ic.dist <= 11.0) {
+  if (ic.dist <= 5.5) {
     h = waterY - 1.1;
   } else if (dIlm < 0) {
     const d = -dIlm;
     if (d < 36) {
-      h = (waterY - 1.1) + (platY - (waterY - 1.1)) * smoothstep((d - 11.0) / 25.0);
+      h = (waterY - 1.1) + (platY - (waterY - 1.1)) * smoothstep((d - 5.5) / 13);
     } else {
       h = platY;
     }
   } else {
-    if (dIlm < 26) {
-      h = (waterY - 1.1) + ((waterY + 2.6) - (waterY - 1.1)) * smoothstep((dIlm - 11.0) / 15.0);
+    if (dIlm < 16) {
+      h = (waterY - 1.1) + ((waterY + 2.6) - (waterY - 1.1)) * smoothstep((dIlm - 5.5) / 8);
     } else if (dIlm < 115) {
-      h = (waterY + 2.6) + (floodY - (waterY + 2.6)) * smoothstep((dIlm - 26) / 89);
+      h = (waterY + 2.6) + (floodY - (waterY + 2.6)) * smoothstep((dIlm - 16) / 99);
     } else if (dIlm < 260) {
       h = floodY + (platY - floodY) * smoothstep((dIlm - 115) / 145);
     } else {
@@ -466,7 +466,7 @@ const LANDMARKS = new Map([
   [22719769, {name:'Deutsches Nationaltheater', style:'theatre', height:19, roof:'flat', roofColor:'#353b42', wall:'#d9c7a6', trim:'#f0dfc0', feature:'theatreStageTower', columns:6}],
   [27244393, {name:'Historisches Rathaus', style:'townhall', height:14, roof:'hipped', roofColor:'#282f39', wall:'#d4c09a', trim:'#f0dfc0', feature:'rathausBalcony'}],
   [148460207, {name:'Stadtkirche St. Peter und Paul (Herderkirche)', style:'herderkirche', height:15, roof:'gable', roofColor:'#2f353e', wall:'#cfd2d1', trim:'#dcdedc', feature:'herderkirche'}],
-  [1535311, {name:'Weimarer Stadtschloss', style:'stadtschloss', height:16, roof:'gable', roofColor:'#a5604c', wall:'#d9cdb8', trim:'#d9c8a9', feature:'stadtschloss', noAabb:true}],
+  [1535311, {name:'Weimarer Stadtschloss', style:'stadtschloss', height:16, roof:'gable', roofColor:'#a5604c', wall:'#d9cdb8', trim:'#d9c8a9', feature:'stadtschloss', noAabb:true, customOnce:true}],
   [3145143, {name:'Goethes Wohnhaus', style:'baroqueHouse', height:12, roof:'mansard', roofColor:'#343943', wall:'#d5ad59', trim:'#f0d99a', feature:'dormers'}],
   [110312548, {name:'Schillers Wohnhaus', style:'baroqueHouse', height:11, roof:'mansard', roofColor:'#343b45', wall:'#d5b44f', trim:'#e9d79b', feature:'dormers'}],
   [198265034, {name:'Wittumspalais', style:'baroquePalace', height:13, roof:'mansard', roofColor:'#343b43', wall:'#d8bd7c', trim:'#f3dfae', feature:'dormers'}],
@@ -1411,20 +1411,23 @@ function addPolyCollider(ptsXZ, top) {
   addToGrid(obj, Math.min(...xs), Math.max(...xs), -Math.max(...ys), -Math.min(...ys));
 }
 
-function addStepRamp(group, mat, baseY, xFrom, xTo, z0, z1, yBottom, yTop) {
+function addStepRamp(group, mat, baseY, aFrom, aTo, b0, b1, yBottom, yTop, axis = 'x') {
   const rise = yTop - yBottom;
-  if (rise < 0.3) return;
+  if (rise < 0.3) return 0;
   const n = Math.ceil(rise / 0.3);
   for (let i = 0; i < n; i++) {
-    const xa = xFrom + (xTo - xFrom) * (i / n);
-    const xb = xFrom + (xTo - xFrom) * ((i + 1) / n);
+    const ua = aFrom + (aTo - aFrom) * (i / n);
+    const ub = aFrom + (aTo - aFrom) * ((i + 1) / n);
     const topAbs = yBottom + rise * ((i + 1) / n);
     const h = Math.max(0.4, topAbs - yBottom + 0.6);
-    const step = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(xb - xa), h, z1 - z0), mat);
-    step.position.set((xa + xb) / 2, topAbs - h / 2 - baseY, (z0 + z1) / 2);
+    const len = Math.abs(ub - ua), wid = Math.abs(b1 - b0);
+    const step = new THREE.Mesh(new THREE.BoxGeometry(axis === 'x' ? len : wid, h, axis === 'x' ? wid : len), mat);
+    const uc = (ua + ub) / 2, bc = (b0 + b1) / 2;
+    step.position.set(axis === 'x' ? uc : bc, topAbs - h / 2 - baseY, axis === 'x' ? bc : uc);
     step.castShadow = step.receiveShadow = true;
     group.add(step);
-    addBoxCollider(Math.min(xa, xb), z0, Math.max(xa, xb), z1, topAbs);
+    if (axis === 'x') addBoxCollider(Math.min(ua, ub), Math.min(b0, b1), Math.max(ua, ub), Math.max(b0, b1), topAbs);
+    else addBoxCollider(Math.min(b0, b1), Math.min(ua, ub), Math.max(b0, b1), Math.max(ua, ub), topAbs);
   }
   return n;
 }
@@ -1453,6 +1456,16 @@ function hipRoofZ(group, mat, x0, x1, z0, z1, y, rh) {
   addQuad(group, [[x1, y, z0], [xm, y + rh, za], [xm, y + rh, zb], [x1, y, z1]], mat);
   addTriangle(group, [[x0, y, z0], [x1, y, z0], [xm, y + rh, za]], mat);
   addTriangle(group, [[x0, y, z1], [xm, y + rh, zb], [x1, y, z1]], mat);
+}
+
+function hipRoofX(group, mat, x0, x1, z0, z1, y, rh) {
+  const zm = (z0 + z1) / 2;
+  const ins = (z1 - z0) * 0.35;
+  const xa = x0 + ins, xb = x1 - ins;
+  addQuad(group, [[x0, y, z0], [xa, y + rh, zm], [xb, y + rh, zm], [x0, y, z1]], mat);
+  addQuad(group, [[x1, y, z0], [x1, y, z1], [xb, y + rh, zm], [xa, y + rh, zm]], mat);
+  addTriangle(group, [[x0, y, z0], [x1, y, z0], [xa, y + rh, zm]], mat);
+  addTriangle(group, [[x0, y, z1], [xa, y + rh, zm], [x1, y, z1]], mat);
 }
 
 function schlossWindow(group, M, x, y, z, rotY, arch) {
@@ -1487,6 +1500,8 @@ function addDormer(group, M, x, yBase, z, mat, axis = 'z') {
   const d = new THREE.Group();
   d.position.set(x, yBase, z);
   if (axis === 'x') d.rotation.y = Math.PI / 2;
+  else if (axis === 'x-') d.rotation.y = -Math.PI / 2;
+  else if (axis === 'z-') d.rotation.y = Math.PI;
   const box = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.6, 1.2), M.facade);
   box.position.y = 0.8;
   box.castShadow = true;
@@ -1501,60 +1516,72 @@ function addDormer(group, M, x, yBase, z, mat, axis = 'z') {
   group.add(d);
 }
 
-function buildArcade(group, M, x, z0, z1, face) {
-  const bay = 3.2;
-  const n = Math.max(2, Math.floor((z1 - z0) / bay));
-  const colH = 3.4;
+function buildArcade(group, M, fixed, from, to, face, axis = 'z') {
+  const bay = 3.2, colH = 3.4;
+  const n = Math.max(2, Math.floor((to - from) / bay));
+  const px = (u, w) => (axis === 'z' ? [fixed + w * face, u] : [u, fixed + w * face]);
   for (let i = 0; i <= n; i++) {
-    const z = z0 + (z1 - z0) * (i / n);
+    const u = from + (to - from) * (i / n);
+    const [X, Z] = px(u, 0);
     const col = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, colH, 8), M.frame);
-    col.position.set(x, colH / 2, z);
+    col.position.set(X, colH / 2, Z);
     col.castShadow = true;
     group.add(col);
   }
-  const lintel = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.5, z1 - z0 + 0.6), M.stone);
-  lintel.position.set(x, colH + 0.25, (z0 + z1) / 2);
-  group.add(lintel);
+  {
+    const [X, Z] = px((from + to) / 2, 0);
+    const lintel = axis === 'z'
+      ? new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.5, to - from + 0.6), M.stone)
+      : new THREE.Mesh(new THREE.BoxGeometry(to - from + 0.6, 0.5, 0.7), M.stone);
+    lintel.position.set(X, colH + 0.25, Z);
+    group.add(lintel);
+  }
   for (let i = 0; i < n; i++) {
-    const zc = z0 + (z1 - z0) * ((i + 0.5) / n);
-    const open = new THREE.Mesh(new THREE.BoxGeometry(0.3, 2.6, bay * 0.62), M.dark);
-    open.position.set(x + 0.18 * face, 1.3, zc);
+    const uc = from + (to - from) * ((i + 0.5) / n);
+    const [X, Z] = px(uc, 0.18);
+    const open = axis === 'z'
+      ? new THREE.Mesh(new THREE.BoxGeometry(0.3, 2.6, bay * 0.62), M.dark)
+      : new THREE.Mesh(new THREE.BoxGeometry(bay * 0.62, 2.6, 0.3), M.dark);
+    open.position.set(X, 1.3, Z);
     group.add(open);
     for (let k = 0; k < 5; k++) {
       const a = Math.PI * (0.1 + 0.8 * k / 4);
-      const brick = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.26, 0.34), M.frame);
-      brick.position.set(x + 0.14 * face, 2.6 + Math.sin(a) * 0.55, zc + Math.cos(a) * bay * 0.31);
+      const [BX, BZ] = px(uc + Math.cos(a) * bay * 0.31, 0.14);
+      const brick = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.26, 0.36), M.frame);
+      brick.position.set(BX, 2.6 + Math.sin(a) * 0.55, BZ);
       group.add(brick);
     }
   }
 }
 
-function buildPortico(group, M, x, cz, floorY, floorAbs, baseY) {
-  for (let i = 0; i < 4; i++) {
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 5.6, 10), M.frame);
-    col.position.set(x, floorY + 2.8, cz - 3 + i * 2);
+function buildPortico(group, M, cxS, zS, floorY, baseY, gateW) {
+  const xs = [-gateW / 2 - 1.0, -gateW / 2 - 2.4, gateW / 2 + 1.0, gateW / 2 + 2.4];
+  for (const dx of xs) {
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 5.4, 10), M.frame);
+    col.position.set(cxS + dx, floorY + 2.7, zS + 0.9);
     col.castShadow = true;
     group.add(col);
   }
-  const beam = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.6, 7.6), M.stone);
-  beam.position.set(x, floorY + 5.9, cz);
+  const span = gateW + 6.2;
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(span, 0.6, 1.9), M.stone);
+  beam.position.set(cxS, floorY + 5.7, zS + 0.9);
   group.add(beam);
-  const balc = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.16, 7.8), M.stone);
-  balc.position.set(x - 0.1, floorY + 5.55, cz);
+  const balc = new THREE.Mesh(new THREE.BoxGeometry(span, 0.16, 2.0), M.stone);
+  balc.position.set(cxS, floorY + 5.35, zS + 0.9);
   group.add(balc);
-  const rail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.0, 7.8), M.white);
-  rail.position.set(x - 1.0, floorY + 6.15, cz);
+  const rail = new THREE.Mesh(new THREE.BoxGeometry(span, 1.0, 0.16), M.white);
+  rail.position.set(cxS, floorY + 5.95, zS + 1.85);
   group.add(rail);
-  const door = new THREE.Mesh(new THREE.BoxGeometry(0.3, 3.6, 2.6), M.dark);
-  door.position.set(x + 0.5, floorY + 1.8, cz);
-  group.add(door);
-  for (let k = 0; k < 5; k++) {
-    const a = Math.PI * (0.12 + 0.76 * k / 4);
-    const brick = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.3, 0.36), M.stone);
-    brick.position.set(x + 0.42, 3.6 + Math.sin(a) * 0.7, cz + Math.cos(a) * 1.3);
+  for (let k = 0; k < 7; k++) {
+    const a = Math.PI * (0.08 + 0.84 * k / 6);
+    const brick = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.34, 0.5), M.stone);
+    brick.position.set(cxS + Math.cos(a) * (gateW / 2 + 0.25), floorY + 2.5 + Math.sin(a) * (gateW / 2), zS - 0.1);
     group.add(brick);
   }
-  addBoxCollider(x - 0.4, cz - 1.4, x + 0.7, cz + 1.4, baseY + floorY + 3.7);
+  const doorL = new THREE.Mesh(new THREE.BoxGeometry(gateW + 1.2, 0.35, 0.5), M.stone);
+  doorL.position.set(cxS, floorY + 2.5 + gateW / 2 + 0.3, zS - 0.1);
+  group.add(doorL);
+  for (const dx of xs) addBoxCollider(cxS + dx - 0.35, zS + 0.55, cxS + dx + 0.35, zS + 1.25, baseY + floorY + 5.4);
 }
 
 function buildSchlossturm(group, M, twX, twZ, yBot, baseY) {
@@ -1630,15 +1657,15 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
   const M = schlossMaterials();
   const bb = boundsOf(b.outer);
   const baseY = fh.avgY;
-  const floorAbs = Math.max(fh.maxY, fh.avgY + 0.5);
+  const floorAbs = fh.avgY + 0.12;
   const floorY = floorAbs - baseY;
   const x0 = bb.minX, x1 = bb.maxX, cx = bb.cx;
   const zN = -bb.maxY, zS = -bb.minY, cz = -bb.cy;
   const wN = Math.min(17, Math.max(11, (zS - zN) * 0.24));
   const wE = Math.min(17, Math.max(11, (x1 - x0) * 0.22));
   const wW = Math.min(15, Math.max(10, (x1 - x0) * 0.16));
-  const wS = Math.min(11, Math.max(7, (zS - zN) * 0.13));
-  const gateW = 7.5;
+  const wS = Math.min(13, Math.max(9, (zS - zN) * 0.16));
+  const gateW = 5.5;
 
   const mkWing = (wx0, wz0, wx1, wz1, h, roofKind, rh, mat) => {
     const yBot = floorY - 5;
@@ -1646,46 +1673,62 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
     box.position.set((wx0 + wx1) / 2, (h + yBot) / 2, (wz0 + wz1) / 2);
     box.castShadow = box.receiveShadow = true;
     group.add(box);
-    if (roofKind === 'gableX') gableRoofX(group, M.roof, wx0 - 0.4, wx1 + 0.4, wz0 - 0.4, wz1 + 0.4, h, rh);
-    else if (roofKind === 'gableZ') gableRoofZ(group, M.roof, wx0 - 0.4, wx1 + 0.4, wz0 - 0.4, wz1 + 0.4, h, rh);
-    else if (roofKind === 'slateX') gableRoofX(group, M.slate, wx0 - 0.4, wx1 + 0.4, wz0 - 0.4, wz1 + 0.4, h, rh);
-    else if (roofKind === 'hipZ') hipRoofZ(group, M.roof, wx0 - 0.4, wx1 + 0.4, wz0 - 0.4, wz1 + 0.4, h, rh);
+    if (roofKind === 'gableX') gableRoofX(group, M.roof, wx0 - 0.25, wx1 + 0.25, wz0 - 0.25, wz1 + 0.25, h, rh);
+    else if (roofKind === 'gableZ') gableRoofZ(group, M.roof, wx0 - 0.25, wx1 + 0.25, wz0 - 0.25, wz1 + 0.25, h, rh);
+    else if (roofKind === 'slateX') gableRoofX(group, M.slate, wx0 - 0.25, wx1 + 0.25, wz0 - 0.25, wz1 + 0.25, h, rh);
+    else if (roofKind === 'hipZ') hipRoofZ(group, M.roof, wx0 - 0.25, wx1 + 0.25, wz0 - 0.25, wz1 + 0.25, h, rh);
+    else if (roofKind === 'hipX') hipRoofX(group, M.roof, wx0 - 0.25, wx1 + 0.25, wz0 - 0.25, wz1 + 0.25, h, rh);
     addBoxCollider(wx0, wz0, wx1, wz1, baseY + h + 0.4);
     return h;
   };
 
-  const northTop = mkWing(x0, zN, x1, zN + wN, 12.6, 'slateX', 7.5);
+  // Ostfluegel (Ilm-Seite, durchgehend)
   const eastTop = mkWing(x1 - wE, zN, x1, zS, 13.2, 'hipZ', 5.6);
-  const southTop = mkWing(x0, zS - wS, x1, zS, 8.5, 'gableX', 3.6);
-  const westTopA = mkWing(x0, zN + wN, x0 + wW, cz - gateW / 2, 12.6, 'gableZ', 5.4);
-  const westTopB = mkWing(x0, cz + gateW / 2, x0 + wW, zS - wS, 12.6, 'gableZ', 5.4);
+  // Nordfluegel (Schieferdach, stoesst an Ostfluegel)
+  const northTop = mkWing(x0, zN, x1 - wE, zN + wN, 12.6, 'slateX', 7.5);
+  // Westfluegel (zwischen Nord- und Suedfluegel)
+  const westTop = mkWing(x0, zN + wN, x0 + wW, zS - wS, 12.6, 'gableZ', 5.4);
+  // Suedfluegel (Eingangsseite) mit Torluecke
+  const southTop = 13.2;
+  mkWing(x0 + 8.5, zS - wS, cx - gateW / 2, zS, southTop, 'hipX', 4.2);
+  mkWing(cx + gateW / 2, zS - wS, x1 - wE, zS, southTop, 'hipX', 4.2);
 
-  // Torbogen: Sturz + Tonnengewoelbe ueber der Durchfahrt
-  const lintel = new THREE.Mesh(new THREE.BoxGeometry(wW, 12.6 - 4.8, gateW + 1.6), M.facade);
-  lintel.position.set(x0 + wW / 2, (12.6 + 4.8) / 2, cz);
+  // Tor: Sturz + Tonnengewoelbe (exakt passend, ohne Ueberlappung)
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(gateW, southTop - 4.4, wS), M.facade);
+  lintel.position.set(cx, (southTop + 4.4) / 2, zS - wS / 2);
   lintel.castShadow = lintel.receiveShadow = true;
   group.add(lintel);
-  const vault = new THREE.Mesh(new THREE.CylinderGeometry(gateW / 2 + 0.35, gateW / 2 + 0.35, wW + 0.6, 14, 1, false, 0, Math.PI), M.stone);
+  const vault = new THREE.Mesh(new THREE.CylinderGeometry(gateW / 2, gateW / 2, wS - 0.3, 14, 1, false, 0, Math.PI), M.stone);
   vault.rotation.z = Math.PI / 2;
-  vault.position.set(x0 + wW / 2, floorY + 3.4, cz);
+  vault.position.set(cx, floorY + 2.2, zS - wS / 2);
   group.add(vault);
-  for (const s of [-1, 1]) {
-    const jamb = new THREE.Mesh(new THREE.BoxGeometry(wW, 5.2, 0.9), M.stone);
-    jamb.position.set(x0 + wW / 2, floorY + 2.0, cz + s * (gateW / 2 + 0.45));
-    group.add(jamb);
-  }
 
-  // Fenster Nordfluegel (Hofseite, 3 Geschosse)
+  // Fenster Suedfassade (2 Obergeschosse, Oberlicht ueber dem Tor)
+  for (let row = 1; row < 3; row++) {
+    const wy = floorY + 2 + row * 3.2;
+    if (wy > southTop - 1.4) break;
+    for (const [xa, xb] of [[x0 + 8.5 + 3, cx - gateW / 2 - 2], [cx + gateW / 2 + 2, x1 - wE - 3]]) {
+      if (xb - xa < 4) continue;
+      const n = Math.max(1, Math.floor((xb - xa) / 5));
+      for (let i = 0; i < n; i++) {
+        const x = xa + (xb - xa) * ((i + 0.5) / n);
+        schlossWindow(group, M, x, wy, zS + 0.12, 0, false);
+      }
+    }
+  }
+  schlossWindow(group, M, cx, floorY + 6.6, zS + 0.12, 0, true);
+
+  // Fenster Nordfluegel (Hofseite)
   for (let row = 0; row < 3; row++) {
     const wy = floorY + 2 + row * 3.2;
     if (wy > northTop - 1.4) break;
-    const n = Math.max(3, Math.floor((x1 - x0 - 10) / 5.2));
+    const n = Math.max(3, Math.floor((x1 - wE - x0 - 10) / 5.2));
     for (let i = 0; i < n; i++) {
-      const x = x0 + 5 + (x1 - x0 - 10) * (i / (n - 1));
+      const x = x0 + 5 + (x1 - wE - x0 - 10) * (i / (n - 1));
       schlossWindow(group, M, x, wy, zN + wN + 0.1, 0, row === 0);
     }
   }
-  // Fenster Ostfluegel (Hofseite + Ilmseite, 3 Geschosse, Erdgeschoss rundbogig)
+  // Fenster Ostfluegel (Hofseite + Ilmseite)
   for (let row = 0; row < 3; row++) {
     const wy = floorY + 2.1 + row * 3.3;
     if (wy > eastTop - 1.5) break;
@@ -1697,80 +1740,60 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
       schlossWindow(group, M, x1 + 0.1, wy, z, Math.PI / 2, arch);
     }
   }
-  // Fenster Westfluegel (Hofseite, 2 Geschosse + Arkaden im Erdgeschoss)
+  // Fenster Westfluegel (Hofseite, Obergeschosse)
   for (let row = 1; row < 3; row++) {
     const wy = floorY + 2 + row * 3.2;
-    if (wy > westTopA - 1.4) break;
-    for (const [za, zb] of [[zN + wN + 2, cz - gateW / 2 - 2], [cz + gateW / 2 + 2, zS - wS - 2]]) {
-      if (zb - za < 4) continue;
-      const n = Math.max(1, Math.floor((zb - za) / 5));
-      for (let i = 0; i < n; i++) {
-        const z = za + (zb - za) * ((i + 0.5) / n);
-        schlossWindow(group, M, x0 + wW + 0.1, wy, z, Math.PI, false);
-      }
-    }
-  }
-  // Fenster Suedfluegel (Hofseite)
-  {
-    const wy = floorY + 2.2;
-    const n = Math.max(2, Math.floor((x1 - x0 - 8) / 6));
+    if (wy > westTop - 1.4) break;
+    const za = zN + wN + 3, zb = zS - wS - 3;
+    const n = Math.max(1, Math.floor((zb - za) / 5));
     for (let i = 0; i < n; i++) {
-      const x = x0 + 4 + (x1 - x0 - 8) * (i / (n - 1));
-      schlossWindow(group, M, x, wy, zS - wS + 0.1, 0, true);
+      const z = za + (zb - za) * ((i + 0.5) / n);
+      schlossWindow(group, M, x0 + wW + 0.1, wy, z, Math.PI, false);
     }
   }
 
-  // Arkaden (Erdgeschoss) an den Hofseiten von Ost- und Westfluegel
+  // Arkaden: Suedfassade (Eingang), Hofseiten von Ost- und Westfluegel
+  buildArcade(group, M, zS + 0.55, x0 + 8.5 + 2, cx - gateW / 2 - 1.5, -1, 'x');
+  buildArcade(group, M, zS + 0.55, cx + gateW / 2 + 1.5, x1 - wE - 2, -1, 'x');
   buildArcade(group, M, x1 - wE - 0.55, zN + wN + 2, zS - wS - 2, 1);
-  buildArcade(group, M, x0 + wW + 0.55, zN + wN + 2, cz - gateW / 2 - 1.5, -1);
-  buildArcade(group, M, x0 + wW + 0.55, cz + gateW / 2 + 1.5, zS - wS - 2, -1);
+  buildArcade(group, M, x0 + wW + 0.55, zN + wN + 2, zS - wS - 2, -1);
 
-  // Portikus mit Balkon (Blick von der Rampe durchs Tor)
-  buildPortico(group, M, x1 - wE - 1.1, cz, floorY, floorAbs, baseY);
+  // Portikus mit Balkon ueber dem Suedeingang
+  buildPortico(group, M, cx, zS, floorY, baseY, gateW);
 
-  // Innenhof (Kopfsteinpflaster, begehbar)
-  const court = new THREE.Mesh(new THREE.BoxGeometry(x1 - wE - (x0 + wW), 0.5, zS - wS - (zN + wN)), M.cobble);
-  court.position.set((x0 + wW + x1 - wE) / 2, floorY - 0.25, (zN + wN + zS - wS) / 2);
+  // Innenhof (Pflaster, ebenerdig, begehbar) + Tordurchfahrt
+  const court = new THREE.Mesh(new THREE.BoxGeometry(x1 - wE - (x0 + 0.2), 0.5, zS - wS - (zN + wN)), M.cobble);
+  court.position.set((x0 + 0.2 + x1 - wE) / 2, floorY - 0.25, (zN + wN + zS - wS) / 2);
   court.receiveShadow = true;
   group.add(court);
-  addBoxCollider(x0 + wW, zN + wN, x1 - wE, zS - wS, floorAbs);
-  const pass = new THREE.Mesh(new THREE.BoxGeometry(wW + 1, 0.5, gateW), M.cobble);
-  pass.position.set(x0 + wW / 2, floorY - 0.25, cz);
+  addBoxCollider(x0 + 0.2, zN + wN, x1 - wE, zS - wS, floorAbs);
+  const pass = new THREE.Mesh(new THREE.BoxGeometry(gateW, 0.5, wS), M.cobble);
+  pass.position.set(cx, floorY - 0.25, zS - wS / 2);
   group.add(pass);
+  addBoxCollider(cx - gateW / 2, zS - wS, cx + gateW / 2, zS, floorAbs);
 
-  // Schlossbruecke: breite Rampe vom Westen durchs Tor in den Hof
-  const rampX0 = x0 - 24, rampX1 = x0 + wW + 0.3;
-  const rampStart = terrainHeight(rampX0, cz);
-  addStepRamp(group, M.cobble, baseY, rampX0, rampX1, cz - 6, cz + 6, rampStart, floorAbs);
-  const segs = 4;
-  for (let sgi = 0; sgi < segs; sgi++) {
-    const xa = rampX0 + (rampX1 - rampX0) * (sgi / segs);
-    const xb = rampX0 + (rampX1 - rampX0) * ((sgi + 1) / segs);
-    const hMid = rampStart + (floorAbs - rampStart) * ((sgi + 0.5) / segs);
-    for (const side of [-1, 1]) {
-      const band = new THREE.Mesh(new THREE.BoxGeometry((xb - xa) * 1.02, 1.0, 0.28), M.white);
-      band.position.set((xa + xb) / 2, hMid + 0.5 - baseY, cz + side * 6.2);
-      band.castShadow = true;
-      group.add(band);
-      addBoxCollider(Math.min(xa, xb), cz + side * 6.2 - 0.14, Math.max(xa, xb), cz + side * 6.2 + 0.14, hMid + 1.0);
-    }
-  }
+  // kurze Eingangstreppe (ebenerdiger Anschluss ans Gelaende)
+  const stairBottom = Math.min(terrainHeight(cx, zS + 7), floorAbs - 0.31);
+  addStepRamp(group, M.cobble, baseY, zS + 7, zS, cx - gateW / 2 - 0.6, cx + gateW / 2 + 0.6, stairBottom, floorAbs, 'z');
 
-  // Schlossturm (Nordwestecke)
-  buildSchlossturm(group, M, x0 + 4.42, zN + 4.42, floorY - 5, baseY);
+  // Schlossturm: Suedwestecke, links des (von Sueden gesehenen) Tores
+  buildSchlossturm(group, M, x0 + 4.42, zS - 4.42, floorY - 5, baseY);
 
-  // Dachhaeuschen: 4 auf dem Schieferdach (Nord), 5 auf dem Westfluegel, 4 auf dem Ostfluegel
+  // Dachhaeuschen: 4 Schiefer (Nord), 5 rot (West), 4 rot (Ost), 3 rot (Sued)
   for (let i = 0; i < 4; i++) {
-    addDormer(group, M, x0 + 8 + (x1 - x0 - 16) * (i / 3), northTop + 0.4, zN + wN - 1.4, M.slate, 'z');
+    addDormer(group, M, x0 + 8 + (x1 - wE - x0 - 16) * (i / 3), northTop + 0.4, zN + wN - 1.4, M.slate, 'z');
   }
   for (let i = 0; i < 2; i++) {
-    addDormer(group, M, x0 + wW - 1.4, westTopA + 0.4, zN + wN + 5 + (cz - gateW / 2 - zN - wN - 10) * (i / 1), M.roof, 'x');
+    addDormer(group, M, x0 + wW - 1.4, westTop + 0.4, zN + wN + 5 + (zS - wS - zN - wN - 10) * (i / 1), M.roof, 'x');
   }
   for (let i = 0; i < 3; i++) {
-    addDormer(group, M, x0 + wW - 1.4, westTopB + 0.4, cz + gateW / 2 + 5 + (zS - wS - cz - gateW / 2 - 10) * (i / 2), M.roof, 'x');
+    addDormer(group, M, x0 + wW - 1.4, westTop + 0.4, zN + wN + 5 + (zS - wS - zN - wN - 10) * ((i + 2) / 4), M.roof, 'x');
   }
   for (let i = 0; i < 4; i++) {
-    addDormer(group, M, x1 - wE + 1.0, eastTop + 0.4, zN + 6 + (zS - zN - 12) * (i / 3), M.roof, 'x');
+    addDormer(group, M, x1 - wE + 1.0, eastTop + 0.4, zN + 6 + (zS - zN - 12) * (i / 3), M.roof, 'x-');
+  }
+  for (let i = 0; i < 3; i++) {
+    addDormer(group, M, x0 + 12 + (cx - gateW / 2 - x0 - 24) * (i / 2), southTop + 0.4, zS - 1.4, M.roof, 'z');
   }
 
   buildBastille(group, M, baseY, x0, cz, zN);
@@ -1862,7 +1885,7 @@ function buildBastille(group, M, baseY, x0, czCastle, zN) {
 function buildSternbruecke() {
   const M = schlossMaterials();
   const N = 86, zB = -N, xC = ilmAxisE(N);
-  const half = 15, wHalf = 2.5;
+  const half = 18, wHalf = 3.0;
   const yW = terrainHeight(xC - half, zB), yE = terrainHeight(xC + half, zB);
   const deckY = Math.max(yW, yE) + 0.55;
   const g = new THREE.Group();
@@ -1879,11 +1902,11 @@ function buildSternbruecke() {
     shape.lineTo(-half, y1); shape.lineTo(half, y1); shape.lineTo(half, y0);
     shape.lineTo(-half, y0);
     const hole = new THREE.Path();
-    hole.moveTo(-6.5, y0);
-    hole.lineTo(-6.5, y0 + 1.2);
-    hole.absarc(0, y0 + 1.2, 6.5, Math.PI, 0, true);
-    hole.lineTo(6.5, y0);
-    hole.lineTo(-6.5, y0);
+    hole.moveTo(-8.5, y0);
+    hole.lineTo(-8.5, y0 + 1.0);
+    hole.absarc(0, y0 + 1.0, 8.5, Math.PI, 0, true);
+    hole.lineTo(8.5, y0);
+    hole.lineTo(-8.5, y0);
     shape.holes.push(hole);
     const front = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.45, bevelEnabled: false }), M.wallLight);
     front.position.set(xC, 0, zB + side * (wHalf + 0.12));
@@ -2504,14 +2527,30 @@ async function build(data) {
     }
   }
 
+  // Stadtschloss: nur den größten Outer-Ring bauen (OSM-Relation hat mehrere)
+  let schlossRing = null;
+  {
+    let best = null, bestA = -1;
+    for (const w of list) {
+      if (w.spec && w.spec.customOnce) {
+        const a = Math.abs(ringArea(w.outer));
+        if (!best || a > bestA) { if (best) best.skip = true; best = w; bestA = a; }
+        else w.skip = true;
+      }
+    }
+    if (best) schlossRing = best.outer;
+  }
+
   let count = 0, seen = 0, landmarkCount = 0;
   for (const w of list) {
+    if (w.skip) continue;
     if (++seen % 1000 === 0) {
       status(`Gebäude werden erzeugt … ${seen} / ${list.length}`);
       await new Promise(r => setTimeout(r, 0));
     }
     const { id, outer, holes, tags, spec, height, isLandmark } = w;
     const b = { id, outer, holes, height, tags, spec };
+    if (!isLandmark && schlossRing && inRing(b.outer[0].x, b.outer[0].y, schlossRing)) continue;
 
     try {
       if (isLandmark) {
@@ -3010,7 +3049,7 @@ function drawHUD() {
   mctx.lineJoin = 'round';
   mctx.stroke();
   mctx.strokeStyle = '#3b738f';
-  mctx.lineWidth = Math.max(4, 15 * S);
+  mctx.lineWidth = Math.max(4, 11 * S);
   mctx.stroke();
   for (const w of ILM_WEIRS) {
     if (Math.abs(w.N - py) <= R + 15) {
