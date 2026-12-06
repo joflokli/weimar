@@ -1942,24 +1942,22 @@ function addGenericBuilding(b) {
   const shape = shapeFromBuilding(b);
   if (b.holes && b.holes.length) shape.holes = b.holes.map(h => new THREE.Path(h));
   const key = Math.floor(b.outer[0].x / 500) + ',' + Math.floor(b.outer[0].y / 500);
-  if (!tiles.has(key)) tiles.set(key, [{pos:[],nor:[],uv:[],col:[]}, {pos:[],nor:[],uv:[],col:[]}]);
+  if (!tiles.has(key)) tiles.set(key, [{pos:[],nor:[],uv:[]}, {pos:[],nor:[],uv:[]}]);
   const [walls, roofs] = tiles.get(key);
-  const wc = b.wallColor ? [b.wallColor.r, b.wallColor.g, b.wallColor.b] : [1, 1, 1];
-  const append = (target, geo, y, col) => {
+  const append = (target, geo, y) => {
     const flat = geo.index ? geo.toNonIndexed() : geo;
     const P = flat.attributes.position, N = flat.attributes.normal, U = flat.attributes.uv;
     for (let i = 0; i < P.count; i++) {
       target.pos.push(P.getX(i), P.getY(i) + y, P.getZ(i));
       target.nor.push(N.getX(i), N.getY(i), N.getZ(i));
       target.uv.push(U.getX(i), U.getY(i));
-      if (col) target.col.push(col[0], col[1], col[2]);
     }
     if (flat !== geo) flat.dispose();
     geo.dispose();
   };
   const wall = new THREE.ExtrudeGeometry(shape, { depth: b.height, bevelEnabled: false });
   wall.rotateX(-Math.PI / 2);
-  append(walls, wall, fh.avgY, wc);
+  append(walls, wall, fh.avgY);
   const cap = new THREE.ShapeGeometry(shape);
   cap.rotateX(-Math.PI / 2);
   append(roofs, cap, fh.avgY + b.height + 0.05);
@@ -1967,7 +1965,7 @@ function addGenericBuilding(b) {
 
 function flushTiles() {
   genericMats ??= [
-    new THREE.MeshLambertMaterial({ map: pixelCanvasTexture('wall', { wall:'#c8b8a0', style:'masonry' }), vertexColors: true }),
+    new THREE.MeshLambertMaterial({ map: pixelCanvasTexture('wall', { wall:'#c8b8a0', style:'masonry' }) }),
     new THREE.MeshLambertMaterial({ map: pixelCanvasTexture('roof', { roofColor:'#6a4a3a' }), side: THREE.DoubleSide })
   ];
   for (const parts of tiles.values()) parts.forEach((d, i) => {
@@ -1975,7 +1973,6 @@ function flushTiles() {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(d.pos, 3));
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(d.nor, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(d.uv, 2));
-    if (d.col && d.col.length) geo.setAttribute('color', new THREE.Float32BufferAttribute(d.col, 3));
     const mesh = new THREE.Mesh(geo, genericMats[i]);
     mesh.castShadow = i === 0; mesh.receiveShadow = true;
     scene.add(mesh); worldObjects.push(mesh);
@@ -2485,7 +2482,6 @@ async function build(data) {
         id: e.id, tags: e.tags || {}, outer,
         holes: inners.filter(h => inRing(h[0].x, h[0].y, outer)),
         height: spec ? spec.height : est.height,
-        wallColor: spec ? (spec.wall ? new THREE.Color(spec.wall) : null) : est.color,
         spec, isLandmark: !!spec
       });
     }
