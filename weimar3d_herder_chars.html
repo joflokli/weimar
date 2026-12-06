@@ -4476,7 +4476,7 @@ function buildDNT(group, b, spec, fh) {
   const floorY = floorAbs - baseY;
   const yBot = floorY - 4.5;
 
-  // Align local +X pointing ENE straight onto Theaterplatz (matches Google Maps aerial Photos 4 & 5!)
+  // Align local +X pointing ENE straight onto Theaterplatz (matches Google Maps aerial)
   const orient = eastFacingOrientation(b.outer);
   const ca = Math.cos(orient.angle), sa = Math.sin(orient.angle);
   const ux = ca, uz = -sa;
@@ -4488,18 +4488,33 @@ function buildDNT(group, b, spec, fh) {
   const rBox = (lx0, lz0, lx1, lz1, top, base = -Infinity) =>
     addRotatedBoxCollider(orient.cx, orient.cz, ux, uz, lx0, lx1, lz0, lz1, top, base);
 
+  // Measure the EXACT East-front auditorium span (lx > x1 - 20) from b.outer
+  // so the front portico & Theaterplatz sit flush with Dingelstedtstr. (zero neighbor clipping!)
+  const x0 = orient.minX, x1 = orient.maxX;
+  const z0 = orient.minZ, z1 = orient.maxZ;
+  let audMinZ = Infinity, audMaxZ = -Infinity;
+  for (const p of b.outer) {
+    const dx = p.x - orient.cx, dz = -p.y - orient.cz;
+    const lx = dx * ca - dz * sa;
+    const lz = dx * sa + dz * ca;
+    if (lx > x1 - 20) {
+      if (lz < audMinZ) audMinZ = lz;
+      if (lz > audMaxZ) audMaxZ = lz;
+    }
+  }
+  if (!Number.isFinite(audMinZ) || audMaxZ - audMinZ < 18) {
+    audMaxZ = z1;
+    audMinZ = z1 - 33;
+  }
+  const audSpan = audMaxZ - audMinZ;
+  const midAudZ = (audMinZ + audMaxZ) / 2;
+  const totalLen = Math.max(60, x1 - x0);
+
   const wrap = new THREE.Group();
   wrap.position.set(orient.cx, 0, orient.cz);
   wrap.rotation.y = orient.angle;
   group.add(wrap);
 
-  const x0 = orient.minX, x1 = orient.maxX;
-  const z0 = orient.minZ, z1 = orient.maxZ;
-  const midZ = (z0 + z1) / 2;
-  const totalLen = Math.max(60, x1 - x0);
-  const totalWid = Math.max(36, z1 - z0);
-
-  // Pixel-art Sandstone Ashlar Textures for DNT
   const dntStoneMat = new THREE.MeshLambertMaterial({
     map: pxCanvasTex(48, 48, (ctx) => {
       ctx.fillStyle = '#ddd2bb'; ctx.fillRect(0, 0, 48, 48);
@@ -4514,46 +4529,35 @@ function buildDNT(group, b, spec, fh) {
     }, 3, 3)
   });
 
-  // 1. Iconic East Front 5-Bay Central Facade (Photos 2 & 3)
+  // East Front 5-Bay Central Facade (Photos 2 & 3)
   const dntFrontTex = pxCanvasTex(160, 112, (ctx) => {
     ctx.fillStyle = '#ddd2bb'; ctx.fillRect(0, 0, 160, 112);
     for (let y = 0; y < 112; y += 8) {
       ctx.fillStyle = 'rgba(155,142,118,0.32)'; ctx.fillRect(0, y, 160, 1);
     }
-    // Deep recessed shadowed portico behind 6 columns (bottom 38 px)
     ctx.fillStyle = '#4a4338'; ctx.fillRect(4, 72, 152, 40);
-    // 3 warm-oak double entrance doors inside foyer
     for (const dx of [26, 68, 110]) {
       ctx.fillStyle = '#8f5b34'; ctx.fillRect(dx, 82, 22, 30);
       ctx.fillStyle = '#5e381d'; ctx.fillRect(dx + 10, 82, 2, 30);
       ctx.fillStyle = '#2a221c'; ctx.fillRect(dx, 76, 22, 6);
     }
-    // 6 Colossal classical pilasters framing the 5 upper bays + hanging garlands!
     for (let p = 0; p < 6; p++) {
       const px = p === 0 ? 2 : (p === 5 ? 152 : p * 31 + 1);
       ctx.fillStyle = '#eae1ce'; ctx.fillRect(px, 6, 7, 66);
       ctx.fillStyle = '#b5a88e'; ctx.fillRect(px + 7, 6, 1, 66);
-      // Ionic capital
       ctx.fillStyle = '#f2ebdc'; ctx.fillRect(px - 1, 6, 9, 4);
     }
-    // Top entablature
     ctx.fillStyle = '#ece4d2'; ctx.fillRect(0, 0, 160, 6);
     ctx.fillStyle = '#9c8f76'; ctx.fillRect(0, 6, 160, 1);
-
-    // 5 tall multi-pane foyer windows + 5 smaller square attic windows + sculpted stone garlands (Photos 2 & 3!)
     for (let bIdx = 0; bIdx < 5; bIdx++) {
       const wx = 12 + bIdx * 31;
-      // Attic square window
       drawPixelWindow(ctx, wx + 2, 10, 12, 12, { panesY: 2, frame: '#e6dcc8', glass: '#263948', sash: '#ece4d4' });
-      // Sculpted stone festoon/garland swags under attic windows
       ctx.strokeStyle = '#c2b499'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(wx + 8, 22, 9, 0.25, Math.PI - 0.25); ctx.stroke();
-      // Tall multi-pane piano nobile foyer window
       drawPixelWindow(ctx, wx, 32, 16, 35, { panesY: 4, frame: '#e6dcc8', glass: '#283d4f', sash: '#f0e9db' });
     }
   });
 
-  // Left & right lower front wing facades (with Kunstfest Weimar banner on North-East side, Photos 2 & 3!)
   const makeSideWingTex = (withPoster) => pxCanvasTex(64, 96, (ctx) => {
     ctx.fillStyle = '#ddd2bb'; ctx.fillRect(0, 0, 64, 96);
     for (let y = 0; y < 96; y += 8) {
@@ -4564,7 +4568,6 @@ function buildDNT(group, b, spec, fh) {
     drawPixelWindow(ctx, 22, 16, 18, 24, { panesY: 3, frame: '#ece4d2', glass: '#283d4f' });
     drawPixelWindow(ctx, 22, 60, 18, 22, { panesY: 3, frame: '#ece4d2', glass: '#222e38' });
     if (withPoster) {
-      // Iconic Kunstfest Weimar / DNT vertical banner (Photos 2 & 3)
       ctx.fillStyle = '#2d243b'; ctx.fillRect(18, 14, 26, 34);
       ctx.fillStyle = '#d45a7a'; ctx.fillRect(20, 16, 22, 6);
       ctx.fillStyle = '#e5cfbc'; ctx.fillRect(25, 25, 12, 14);
@@ -4572,16 +4575,87 @@ function buildDNT(group, b, spec, fh) {
     }
   });
 
-  // West rear & side 4-story cream-white facade (Images 6, 7, 8)
+  // 4-story cream-white side facade (Hummelstraße & rear sides)
   const dntSide4Tex = (bays) => pxCanvasTex(32, 96, (ctx) => {
     ctx.fillStyle = '#e6e0d2'; ctx.fillRect(0, 0, 32, 96);
     ctx.fillStyle = '#d4ccb8'; ctx.fillRect(0, 72, 32, 24);
     ctx.fillStyle = '#f0ebe0'; ctx.fillRect(0, 0, 32, 4);
     for (let r = 0; r < 4; r++) {
-      const wy = 9 + r * 22;
-      drawPixelWindow(ctx, 10, wy, 12, 14, { panesY: 2, frame: '#f2ede2', glass: '#273642' });
+      drawPixelWindow(ctx, 10, 9 + r * 22, 12, 14, { panesY: 2, frame: '#f2ede2', glass: '#273642' });
     }
   }, bays, 1);
+
+  // West Rear Facade (22 Heinrich-Heine-Straße, Photo 6):
+  // 11 bays x 3 upper rows + recessed central personnel/artist entrance + vertical "RISKANTE" banner!
+  const dntWestRearTex = pxCanvasTex(176, 96, (ctx) => {
+    ctx.fillStyle = '#ebe6da'; ctx.fillRect(0, 0, 176, 96);
+    ctx.fillStyle = '#d8d0be'; ctx.fillRect(0, 72, 176, 24);
+    ctx.fillStyle = '#f4f0e6'; ctx.fillRect(0, 0, 176, 4);
+    for (let col = 0; col < 11; col++) {
+      const wx = 8 + col * 15;
+      drawPixelWindow(ctx, wx, 11, 9, 13, { panesY: 2, frame: '#f5f1e6', glass: '#273642' });
+      drawPixelWindow(ctx, wx, 32, 9, 14, { panesY: 2, frame: '#f5f1e6', glass: '#273642' });
+      drawPixelWindow(ctx, wx, 53, 9, 14, { panesY: 2, frame: '#f5f1e6', glass: '#273642' });
+      if (col < 4 || col > 6) {
+        drawPixelWindow(ctx, wx, 75, 9, 14, { panesY: 2, frame: '#eae3d3', glass: '#222d36' });
+      }
+    }
+    // Recessed central personnel/artist entrance ("Bühneneingang" at Heinrich-Heine-Str. 22)
+    ctx.fillStyle = '#332d27'; ctx.fillRect(68, 72, 40, 24);
+    ctx.fillStyle = '#8f5e38'; ctx.fillRect(75, 76, 26, 20);
+    ctx.fillStyle = '#5c391f'; ctx.fillRect(87, 76, 2, 20);
+    // Iconic vertical "RISKANTE" banner on left & cream banner on right (Photo 6!)
+    ctx.fillStyle = '#c8ba9a'; ctx.fillRect(10, 12, 8, 52);
+    ctx.fillStyle = '#3d372d';
+    for (let y = 16; y < 58; y += 6) ctx.fillRect(12, y, 4, 3);
+    ctx.fillStyle = '#dfd4b8'; ctx.fillRect(158, 12, 8, 52);
+  });
+
+  // North-East Delivery & Personnel Wing Facade (9 Heinrich-Heine-Straße, Photo 7):
+  // 2 grey roll-up truck loading doors + oak personnel double doors + upper classical windows!
+  const dntDeliveryTex = pxCanvasTex(128, 96, (ctx) => {
+    ctx.fillStyle = '#dfd7c5'; ctx.fillRect(0, 0, 128, 96);
+    ctx.fillStyle = '#cfc5b0'; ctx.fillRect(0, 62, 128, 34);
+    ctx.fillStyle = '#ece5d6'; ctx.fillRect(0, 0, 128, 4);
+    for (let col = 0; col < 6; col++) {
+      const wx = 10 + col * 19;
+      drawPixelWindow(ctx, wx, 10, 10, 13, { panesY: 2, frame: '#f0e9da', glass: '#273642' });
+      drawPixelWindow(ctx, wx, 31, 10, 18, { panesY: 3, frame: '#f0e9da', glass: '#273642' });
+    }
+    // 2 grey corrugated truck delivery roll-up bays (Laderampe, left/center of Photo 7!)
+    for (const bx of [16, 46]) {
+      ctx.fillStyle = '#4c5056'; ctx.fillRect(bx - 1, 64, 22, 32);
+      ctx.fillStyle = '#8b9096'; ctx.fillRect(bx + 1, 66, 18, 28);
+      ctx.fillStyle = '#686d73';
+      for (let y = 69; y < 94; y += 3) ctx.fillRect(bx + 1, y, 18, 1);
+    }
+    // Oak personnel double doors & steps on right (Photo 7!)
+    for (const dx of [78, 102]) {
+      ctx.fillStyle = '#996238'; ctx.fillRect(dx, 69, 15, 27);
+      ctx.fillStyle = '#5e391e'; ctx.fillRect(dx + 7, 69, 1, 27);
+      ctx.fillStyle = '#e8dfd0'; ctx.fillRect(dx - 1, 67, 17, 2);
+    }
+  });
+
+  // South Hummelstraße side facade with personnel side door (6 Hummelstraße, Photo 5)
+  const dntHummelTex = pxCanvasTex(160, 96, (ctx) => {
+    ctx.fillStyle = '#e5dfd1'; ctx.fillRect(0, 0, 160, 96);
+    ctx.fillStyle = '#d3cab6'; ctx.fillRect(0, 72, 160, 24);
+    ctx.fillStyle = '#f0ebe0'; ctx.fillRect(0, 0, 160, 4);
+    for (let col = 0; col < 10; col++) {
+      const wx = 6 + col * 15;
+      drawPixelWindow(ctx, wx, 10, 9, 13, { panesY: 2, frame: '#f2ede2', glass: '#273642' });
+      drawPixelWindow(ctx, wx, 31, 9, 14, { panesY: 2, frame: '#f2ede2', glass: '#273642' });
+      drawPixelWindow(ctx, wx, 52, 9, 14, { panesY: 2, frame: '#f2ede2', glass: '#273642' });
+      if (col === 4) {
+        // Personnel side door onto Hummelstraße
+        ctx.fillStyle = '#7d502e'; ctx.fillRect(wx - 1, 73, 12, 23);
+        ctx.fillStyle = '#ece5d6'; ctx.fillRect(wx - 2, 71, 14, 2);
+      } else {
+        drawPixelWindow(ctx, wx, 74, 9, 14, { panesY: 2, frame: '#eae3d3', glass: '#222d36' });
+      }
+    }
+  });
 
   const mkBox = (ax0, ay0, az0, ax1, ay1, az1, mats) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(ax1 - ax0, ay1 - ay0, az1 - az0), mats);
@@ -4592,28 +4666,25 @@ function buildDNT(group, b, spec, fh) {
   };
 
   // =========================================================================
-  // A. FRONT AUDITORIUM & PORTICO WING (East side facing Theaterplatz!)
+  // A. SOUTH-ALIGNED FRONT AUDITORIUM & PORTICO WING (exact OSM East span audMinZ..audMaxZ!)
   // =========================================================================
-  const frontW = Math.min(24, totalWid * 0.56);
-  const sideWingW = Math.max(5.5, (Math.min(37, totalWid * 0.82) - frontW) / 2);
-  const frontDepth = Math.min(26, totalLen * 0.34);
+  const frontW = Math.min(22, audSpan * 0.68);
+  const sideWingW = Math.max(4.5, (audSpan - frontW) / 2);
+  const frontDepth = Math.min(25, totalLen * 0.34);
   const fx0 = x1 - frontDepth, fx1 = x1;
   const fH = 15.5, sideH = 11.4;
 
-  // Stone plinth under front building
-  mkBox(fx0, yBot, midZ - frontW / 2 - sideWingW, fx1, floorY, midZ + frontW / 2 + sideWingW, M.stone);
+  mkBox(fx0, yBot, audMinZ, fx1, floorY, audMaxZ, M.stone);
 
-  // Central 5-bay pedimented auditorium block
   const frontMat = new THREE.MeshLambertMaterial({ map: dntFrontTex });
-  mkBox(fx0, floorY, midZ - frontW / 2, fx1, floorY + fH, midZ + frontW / 2,
+  mkBox(fx0, floorY, midAudZ - frontW / 2, fx1, floorY + fH, midAudZ + frontW / 2,
     [frontMat, dntStoneMat, M.roof, M.stone, dntStoneMat, dntStoneMat]);
-  rBox(fx0, midZ - frontW / 2, fx1, midZ + frontW / 2, floorAbs + fH);
+  rBox(fx0, midAudZ - frontW / 2, fx1, midAudZ + frontW / 2, floorAbs + fH);
 
-  // Broad Classical Triangular Pediment with Semicircular Fan Window (Thermenfenster, Photos 2 & 3!)
+  // Classical Triangular Pediment with Semicircular Fan Window (Thermenfenster)
   const pedH = 5.4;
   const pedTex = pxCanvasTex(128, 48, (ctx) => {
     ctx.fillStyle = '#ddd2bb'; ctx.fillRect(0, 0, 128, 48);
-    // Semicircular lunette fan window centered in pediment!
     ctx.fillStyle = '#c5b89e';
     ctx.beginPath(); ctx.arc(64, 38, 19, Math.PI, 0); ctx.fill();
     ctx.fillStyle = '#243646';
@@ -4625,49 +4696,46 @@ function buildDNT(group, b, spec, fh) {
     ctx.beginPath(); ctx.moveTo(48, 32); ctx.lineTo(80, 32); ctx.stroke();
   });
   const pedShape = new THREE.Shape();
-  pedShape.moveTo(-frontW / 2 - 0.6, 0);
-  pedShape.lineTo(frontW / 2 + 0.6, 0);
+  pedShape.moveTo(-frontW / 2 - 0.5, 0);
+  pedShape.lineTo(frontW / 2 + 0.5, 0);
   pedShape.lineTo(0, pedH);
   pedShape.closePath();
   const pedGeo = new THREE.ExtrudeGeometry(pedShape, { depth: frontDepth, bevelEnabled: false });
-  // Map pediment front triangle UVs nicely onto pedTex
   const pPos = pedGeo.attributes.position, pUv = pedGeo.attributes.uv;
   for (let i = 0; i < pUv.count; i++) {
-    pUv.setXY(i, (pPos.getX(i) + frontW / 2 + 0.6) / (frontW + 1.2), pPos.getY(i) / pedH);
+    pUv.setXY(i, (pPos.getX(i) + frontW / 2 + 0.5) / (frontW + 1.0), pPos.getY(i) / pedH);
   }
   pUv.needsUpdate = true;
   pedGeo.rotateY(Math.PI / 2);
   const pedMesh = new THREE.Mesh(pedGeo, [new THREE.MeshLambertMaterial({ map: pedTex }), M.roof]);
-  pedMesh.position.set(fx0, floorY + fH, midZ);
+  pedMesh.position.set(fx0, floorY + fH, midAudZ);
   pedMesh.castShadow = true;
   wrap.add(pedMesh);
 
-  // Red-terracotta pitched roof slopes over central auditorium pediment
-  addQuad(wrap, [[fx0 - 0.2, floorY + fH - 0.1, midZ - frontW / 2 - 0.8], [fx1 + 0.3, floorY + fH - 0.1, midZ - frontW / 2 - 0.8], [fx1 + 0.3, floorY + fH + pedH + 0.1, midZ], [fx0 - 0.2, floorY + fH + pedH + 0.1, midZ]], M.roof);
-  addQuad(wrap, [[fx0 - 0.2, floorY + fH + pedH + 0.1, midZ], [fx1 + 0.3, floorY + fH + pedH + 0.1, midZ], [fx1 + 0.3, floorY + fH - 0.1, midZ + frontW / 2 + 0.8], [fx0 - 0.2, floorY + fH - 0.1, midZ + frontW / 2 + 0.8]], M.roof);
+  addQuad(wrap, [[fx0 - 0.2, floorY + fH - 0.1, midAudZ - frontW / 2 - 0.7], [fx1 + 0.3, floorY + fH - 0.1, midAudZ - frontW / 2 - 0.7], [fx1 + 0.3, floorY + fH + pedH + 0.1, midAudZ], [fx0 - 0.2, floorY + fH + pedH + 0.1, midAudZ]], M.roof);
+  addQuad(wrap, [[fx0 - 0.2, floorY + fH + pedH + 0.1, midAudZ], [fx1 + 0.3, floorY + fH + pedH + 0.1, midAudZ], [fx1 + 0.3, floorY + fH - 0.1, midAudZ + frontW / 2 + 0.7], [fx0 - 0.2, floorY + fH - 0.1, midAudZ + frontW / 2 + 0.7]], M.roof);
 
-  // Flanking South-East & North-East Lower Side Wings (Photos 2 & 3)
+  // Flanking South-East & North-East Lower Side Wings
   const swSouthMat = new THREE.MeshLambertMaterial({ map: makeSideWingTex(false) });
   const swNorthMat = new THREE.MeshLambertMaterial({ map: makeSideWingTex(true) });
   for (const [sz0, sz1, fMat] of [
-    [midZ + frontW / 2, midZ + frontW / 2 + sideWingW, swSouthMat],
-    [midZ - frontW / 2 - sideWingW, midZ - frontW / 2, swNorthMat]
+    [midAudZ + frontW / 2, audMaxZ, swSouthMat],
+    [audMinZ, midAudZ - frontW / 2, swNorthMat]
   ]) {
     mkBox(fx0, floorY, sz0, fx1 - 0.4, floorY + sideH, sz1,
       [fMat, dntStoneMat, M.roof, M.stone, dntStoneMat, dntStoneMat]);
-    // Ornate roof terrace railing along front parapet (Photos 2 & 3)
-    const rail = new THREE.Mesh(new THREE.PlaneGeometry(sideWingW, 0.95), M.westBalustrade(3));
+    const rail = new THREE.Mesh(new THREE.PlaneGeometry(sz1 - sz0, 0.95), M.westBalustrade(3));
     rail.rotation.y = Math.PI / 2;
     rail.position.set(fx1 - 0.45, floorY + sideH + 0.48, (sz0 + sz1) / 2);
     wrap.add(rail);
     rBox(fx0, sz0, fx1 - 0.4, sz1, floorAbs + sideH);
   }
 
-  // 6 Heavy Sandstone Portico Columns + Projecting Balcony & Railing + Entrance Steps (Photos 2 & 3!)
-  const portX = fx1 + 3.2;
+  // 6 Heavy Sandstone Portico Columns + Balcony + Steps (centered on midAudZ!)
+  const portX = fx1 + 3.0;
   const colH = 5.0;
   for (let i = 0; i < 6; i++) {
-    const cz = midZ - frontW / 2 + 0.8 + (frontW - 1.6) * (i / 5);
+    const cz = midAudZ - frontW / 2 + 0.8 + (frontW - 1.6) * (i / 5);
     const col = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, colH, 12), dntStoneMat);
     col.position.set(portX, floorY + colH / 2, cz);
     col.castShadow = true;
@@ -4676,52 +4744,119 @@ function buildDNT(group, b, spec, fh) {
     cap.position.set(portX, floorY + colH + 0.15, cz);
     wrap.add(cap);
   }
-  // Portico balcony deck + silver wrought-iron railing
-  const pDeck = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.55, frontW + 0.8), dntStoneMat);
-  pDeck.position.set(fx1 + 1.8, floorY + colH + 0.5, midZ);
+  const pDeck = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.55, frontW + 0.8), dntStoneMat);
+  pDeck.position.set(fx1 + 1.7, floorY + colH + 0.5, midAudZ);
   pDeck.castShadow = true;
   wrap.add(pDeck);
   const pRail = new THREE.Mesh(new THREE.PlaneGeometry(frontW + 0.6, 1.05), M.westBalustrade(12));
   pRail.rotation.y = Math.PI / 2;
-  pRail.position.set(fx1 + 3.95, floorY + colH + 1.3, midZ);
+  pRail.position.set(fx1 + 3.75, floorY + colH + 1.3, midAudZ);
   wrap.add(pRail);
-  // Broad stone entrance steps
   for (let st = 0; st < 3; st++) {
-    const step = new THREE.Mesh(new THREE.BoxGeometry(1.6 + st * 0.7, 0.25, frontW + 1.2), M.stone);
-    step.position.set(portX + 0.6 + st * 0.35, floorY - 0.12 - st * 0.22, midZ);
+    const step = new THREE.Mesh(new THREE.BoxGeometry(1.5 + st * 0.7, 0.24, frontW + 1.2), M.stone);
+    step.position.set(portX + 0.6 + st * 0.35, floorY - 0.12 - st * 0.22, midAudZ);
     wrap.add(step);
   }
 
   // =========================================================================
-  // B. CENTRAL MONUMENTAL STAGE TOWER (Bühnenturm — 100% aligned, red hipped roof, Photos 4, 5, 6!)
+  // B. CENTRAL STAGE TOWER (Bühnenturm — aligned on midAudZ with pyramidal red roof, Google Maps!)
   // =========================================================================
-  const stX0 = fx0 - Math.min(22, totalLen * 0.28), stX1 = fx0 + 1.5;
-  const stW = Math.min(23, totalWid * 0.56);
+  const stX0 = fx0 - Math.min(20, totalLen * 0.26), stX1 = fx0 + 1.0;
+  const stW = Math.min(23, audSpan * 0.72);
   const stH = 24.5;
   const stageSideMat = new THREE.MeshLambertMaterial({ map: dntSide4Tex(5) });
-  mkBox(stX0, yBot, midZ - stW / 2, stX1, floorY, midZ + stW / 2, M.stone);
-  mkBox(stX0, floorY, midZ - stW / 2, stX1, floorY + stH, midZ + stW / 2,
+  mkBox(stX0, yBot, midAudZ - stW / 2, stX1, floorY, midAudZ + stW / 2, M.stone);
+  mkBox(stX0, floorY, midAudZ - stW / 2, stX1, floorY + stH, midAudZ + stW / 2,
     [stageSideMat, stageSideMat, M.roof, M.stone, stageSideMat, stageSideMat]);
-  hipRoofX(wrap, M.roof, stX0 - 0.3, stX1 + 0.3, midZ - stW / 2 - 0.3, midZ + stW / 2 + 0.3, floorY + stH, 4.6);
-  rBox(stX0, midZ - stW / 2, stX1, midZ + stW / 2, floorAbs + stH);
+  hipRoofX(wrap, M.roof, stX0 - 0.3, stX1 + 0.3, midAudZ - stW / 2 - 0.3, midAudZ + stW / 2 + 0.3, floorY + stH, 5.2);
+  rBox(stX0, midAudZ - stW / 2, stX1, midAudZ + stW / 2, floorAbs + stH);
 
   // =========================================================================
-  // C. WEST REAR 4-STORY WING (Heinrich-Heine-Str., Photo 7!)
+  // C. NORTH-EAST DELIVERY & PERSONNEL WING (9 Heinrich-Heine-Str., Photo 7 & Google Maps!)
+  // =========================================================================
+  const delMat = new THREE.MeshLambertMaterial({ map: dntDeliveryTex });
+  if (audMinZ - z0 > 4.0) {
+    const delX0 = stX0 - 2.0, delX1 = fx0 + 3.0;
+    const delZ0 = z0, delZ1 = midAudZ - stW / 2 + 1.0;
+    const delH = 13.5;
+    mkBox(delX0, yBot, delZ0, delX1, floorY, delZ1, M.stone);
+    mkBox(delX0, floorY, delZ0, delX1, floorY + delH, delZ1,
+      [delMat, stageSideMat, M.roof, M.stone, stageSideMat, delMat]);
+    hipRoofZ(wrap, M.roof, delX0 - 0.25, delX1 + 0.25, delZ0 - 0.25, delZ1 + 0.25, floorY + delH, 3.6);
+    rBox(delX0, delZ0, delX1, delZ1, floorAbs + delH);
+
+    // Protruding dark-steel delivery & personnel loading canopy + stairs on North (-Z) face (Photo 7!)
+    const loadCanopy = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.22, 2.4), M.frameDark);
+    loadCanopy.position.set((delX0 + delX1) / 2, floorY + 3.7, delZ0 - 1.2);
+    loadCanopy.castShadow = true;
+    wrap.add(loadCanopy);
+    const loadSteps = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.75, 1.8), M.stone);
+    loadSteps.position.set(delX0 + (delX1 - delX0) * 0.72, floorY + 0.35, delZ0 - 0.9);
+    wrap.add(loadSteps);
+  }
+
+  // =========================================================================
+  // D. WEST U-SHAPED REAR WING (22 Heinrich-Heine-Str. & 6 Hummelstr., Photos 5, 6 & Google Maps!)
+  //    Continuous red pitched roof around recessed dark-grey flat inner courtyard/lightwell!
   // =========================================================================
   const westH = 15.0;
-  const rearMat = new THREE.MeshLambertMaterial({ map: dntSide4Tex(10) });
-  const rearSideMat = new THREE.MeshLambertMaterial({ map: dntSide4Tex(6) });
-  mkBox(x0, yBot, z0, stX0 + 1.0, floorY, z1, M.stone);
-  mkBox(x0, floorY, z0, stX0 + 1.0, floorY + westH, z1,
-    [rearMat, rearMat, M.roof, M.stone, rearSideMat, rearSideMat]);
-  hipRoofZ(wrap, M.roof, x0 - 0.25, stX0 + 1.2, z0 - 0.25, z1 + 0.25, floorY + westH, 3.8);
-  rBox(x0, z0, stX0 + 1.0, z1, floorAbs + westH);
+  const wEndX = stX0 + 1.0;
+  const wDepth = Math.max(18, wEndX - x0);
+  const wBar = Math.min(11.0, wDepth * 0.45);
+  const westRearMat = new THREE.MeshLambertMaterial({ map: dntWestRearTex });
+  const hummelMat = new THREE.MeshLambertMaterial({ map: dntHummelTex });
+  const northRearMat = new THREE.MeshLambertMaterial({ map: dntSide4Tex(6) });
+  const flatWellMat = new THREE.MeshLambertMaterial({ color: 0x4b5158 });
+
+  // Solid base plinth & recessed flat inner roof well (grey center seen in Google Maps Image 3!)
+  mkBox(x0, yBot, z0, wEndX, floorY, z1, M.stone);
+  mkBox(x0 + wBar, floorY, z0 + wBar, wEndX, floorY + westH - 1.2, z1 - wBar, flatWellMat);
+
+  // West main wing facing Heinrich-Heine-Straße (Photo 6!)
+  mkBox(x0, floorY, z0, x0 + wBar, floorY + westH, z1,
+    [stageSideMat, westRearMat, M.roof, M.stone, hummelMat, northRearMat]);
+  hipRoofZ(wrap, M.roof, x0 - 0.25, x0 + wBar + 0.25, z0 - 0.25, z1 + 0.25, floorY + westH, 3.6);
+  // Central personnel/artist entrance canopy & wide steps on West facade (22 Heinrich-Heine-Str., Photo 6!)
+  const wMidZ = (z0 + z1) / 2;
+  const wCanopy = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.28, 9.5), M.frameDark);
+  wCanopy.position.set(x0 - 1.25, floorY + 3.8, wMidZ);
+  wCanopy.castShadow = true;
+  wrap.add(wCanopy);
+  const wSteps = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.55, 8.8), M.stone);
+  wSteps.position.set(x0 - 1.2, floorY + 0.25, wMidZ);
+  wrap.add(wSteps);
+
+  // South Hummelstraße wing connecting West wing -> Stage Tower (6 Hummelstraße, Photo 5!)
+  mkBox(x0 + wBar, floorY, z1 - wBar, wEndX, floorY + westH, z1,
+    [stageSideMat, stageSideMat, M.roof, M.stone, hummelMat, stageSideMat]);
+  hipRoofX(wrap, M.roof, x0 + wBar - 0.25, wEndX + 0.25, z1 - wBar - 0.25, z1 + 0.25, floorY + westH, 3.4);
+
+  // North wing connecting West wing -> North-East Delivery Wing
+  mkBox(x0 + wBar, floorY, z0, wEndX, floorY + westH, z0 + wBar,
+    [stageSideMat, stageSideMat, M.roof, M.stone, stageSideMat, northRearMat]);
+  hipRoofX(wrap, M.roof, x0 + wBar - 0.25, wEndX + 0.25, z0 - 0.25, z0 + wBar + 0.25, floorY + westH, 3.4);
+  rBox(x0, z0, wEndX, z1, floorAbs + westH);
+
+  // Iconic row of slender Lombardy poplars along South Hummelstraße wall (Photo 5!)
+  const popTrunkMat = new THREE.MeshLambertMaterial({ color: 0x564232 });
+  const popLeafMat = new THREE.MeshLambertMaterial({ color: 0x5c7c34 });
+  for (let i = 0; i < 6; i++) {
+    const px = x0 + 5 + i * 7.5;
+    const pz = z1 + 3.2;
+    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.26, 4.0, 6), popTrunkMat);
+    tr.position.set(px, floorY + 2.0, pz);
+    wrap.add(tr);
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 1.35, 13.5, 8), popLeafMat);
+    crown.position.set(px, floorY + 10.2, pz);
+    crown.castShadow = true;
+    wrap.add(crown);
+  }
 
   // =========================================================================
-  // D. THEATERPLATZ PAVING (Reddish Porphyry Tiles + Granite Cobble Border + Monument Square, Photo 8!)
+  // E. THEATERPLATZ PAVING (Centered on midAudZ -> ZERO clipping into North neighbor!)
   // =========================================================================
-  const plazaX0 = fx1 + 4.0, plazaX1 = fx1 + 40.0;
-  const plazaZ0 = midZ - 21.0, plazaZ1 = midZ + 21.0;
+  const plazaX0 = fx1 + 3.8, plazaX1 = fx1 + 38.0;
+  const plazaZ0 = audMinZ - 2.0, plazaZ1 = audMaxZ + 2.5;
 
   const porphyryTex = pxCanvasTex(64, 64, (ctx) => {
     ctx.fillStyle = '#925a55'; ctx.fillRect(0, 0, 64, 64);
@@ -4730,24 +4865,23 @@ function buildDNT(group, b, spec, fh) {
       ctx.fillStyle = v === 0 ? '#824d48' : (v === 2 ? '#a26862' : '#925a55');
       ctx.fillRect(x + 1, y + 1, 6, 6);
     }
-  }, 16, 18);
+  }, 15, 16);
   const porphyryMat = new THREE.MeshLambertMaterial({
     map: porphyryTex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
   });
 
-  // Sample terrain smoothly across Theaterplatz so paving never clips grass
-  const plazaWpt = toWorld((plazaX0 + plazaX1) / 2, midZ);
+  const plazaWpt = toWorld((plazaX0 + plazaX1) / 2, midAudZ);
   const plazaY = terrainHeight(plazaWpt.x, plazaWpt.z) + 0.08 - baseY;
 
   const plazaMesh = new THREE.Mesh(new THREE.BoxGeometry(plazaX1 - plazaX0, 0.35, plazaZ1 - plazaZ0), porphyryMat);
-  plazaMesh.position.set((plazaX0 + plazaX1) / 2, plazaY - 0.16, midZ);
+  plazaMesh.position.set((plazaX0 + plazaX1) / 2, plazaY - 0.16, (plazaZ0 + plazaZ1) / 2);
   plazaMesh.receiveShadow = true;
   wrap.add(plazaMesh);
 
-  // Grey granite cobblestone border framing East, North & South edges of Theaterplatz (Photo 8!)
-  const borderW = 3.2;
+  // Grey granite cobblestone border framing East, North & South edges of Theaterplatz
+  const borderW = 3.0;
   const eBorder = new THREE.Mesh(new THREE.BoxGeometry(borderW, 0.36, plazaZ1 - plazaZ0 + borderW * 2), M.cobble);
-  eBorder.position.set(plazaX1 + borderW / 2, plazaY - 0.16, midZ);
+  eBorder.position.set(plazaX1 + borderW / 2, plazaY - 0.16, (plazaZ0 + plazaZ1) / 2);
   eBorder.receiveShadow = true;
   wrap.add(eBorder);
   for (const bz of [plazaZ0 - borderW / 2, plazaZ1 + borderW / 2]) {
@@ -4757,8 +4891,8 @@ function buildDNT(group, b, spec, fh) {
     wrap.add(sBorder);
   }
 
-  // Pale light-grey granite center square around Goethe-Schiller Monument (Photos 2, 3 & 8!)
-  const monX = fx1 + 21.5;
+  // Pale light-grey granite center square around Goethe-Schiller Monument
+  const monX = fx1 + 20.5;
   const monSqTex = pxCanvasTex(64, 64, (ctx) => {
     ctx.fillStyle = '#c8ccc8'; ctx.fillRect(0, 0, 64, 64);
     for (let y = 0; y < 64; y += 16) for (let x = 0; x < 64; x += 16) {
@@ -4770,23 +4904,22 @@ function buildDNT(group, b, spec, fh) {
     new THREE.BoxGeometry(10.5, 0.38, 10.5),
     new THREE.MeshLambertMaterial({ map: monSqTex })
   );
-  monSquare.position.set(monX, plazaY - 0.14, midZ);
+  monSquare.position.set(monX, plazaY - 0.14, midAudZ);
   monSquare.receiveShadow = true;
   wrap.add(monSquare);
 
   // =========================================================================
-  // E. GOETHE- UND SCHILLER-DENKMAL (Photos 2, 3 & 8)
+  // F. GOETHE- UND SCHILLER-DENKMAL (centered on midAudZ directly in front of DNT!)
   // =========================================================================
   const mon = new THREE.Group();
-  mon.position.set(monX, plazaY + 0.04, midZ);
+  mon.position.set(monX, plazaY + 0.04, midAudZ);
   wrap.add(mon);
 
   const granMat = new THREE.MeshLambertMaterial({ color: 0x9b9286 });
   const granStepMat = new THREE.MeshLambertMaterial({ color: 0x8e8c87 });
-  const patinaMat = new THREE.MeshLambertMaterial({ color: 0x457569 });     // verdigris bronze
+  const patinaMat = new THREE.MeshLambertMaterial({ color: 0x457569 });
   const patinaDark = new THREE.MeshLambertMaterial({ color: 0x2f544a });
 
-  // 3 stepped granite base stairs
   for (let i = 0; i < 3; i++) {
     const sw = 5.6 - i * 0.75;
     const step = new THREE.Mesh(new THREE.BoxGeometry(sw, 0.24, sw), granStepMat);
@@ -4794,7 +4927,6 @@ function buildDNT(group, b, spec, fh) {
     step.castShadow = step.receiveShadow = true;
     mon.add(step);
   }
-  // Moulded main granite pedestal (0.72 .. 3.72 m)
   const pedBase = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.55, 3.1), granMat);
   pedBase.position.y = 1.0;
   mon.add(pedBase);
@@ -4806,7 +4938,6 @@ function buildDNT(group, b, spec, fh) {
   pedCap.position.y = 3.6;
   mon.add(pedCap);
 
-  // Bronze inscription plaque on the East (+X) front face of pedestal
   const plaqueTex = pxCanvasTex(64, 32, (ctx) => {
     ctx.fillStyle = '#2a3832'; ctx.fillRect(0, 0, 64, 32);
     ctx.strokeStyle = '#6c8579'; ctx.lineWidth = 2; ctx.strokeRect(2, 2, 60, 28);
@@ -4822,42 +4953,34 @@ function buildDNT(group, b, spec, fh) {
   plaque.position.set(1.18, 2.35, 0);
   mon.add(plaque);
 
-  // Small colorful flower bouquet at the front steps (Photos 2 & 3!)
   for (const [fx, fz, col] of [[2.1, -0.3, 0xe84a3c], [2.2, 0.0, 0xffd53d], [2.05, 0.35, 0x4ca64c], [2.25, 0.18, 0xf2f2f0]]) {
     const fl = new THREE.Mesh(new THREE.SphereGeometry(0.22, 6, 5), new THREE.MeshLambertMaterial({ color: col }));
     fl.position.set(fx, 0.65, fz);
     mon.add(fl);
   }
 
-  // Helper to build each verdigris bronze poet statue (facing +X out onto Theaterplatz)
   const buildPoet = (zPos, tall, isGoethe) => {
     const p = new THREE.Group();
     p.position.set(0, 3.78, zPos);
-    // Legs
     for (const lz of [-0.16, 0.16]) {
       const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 1.15, 7), patinaDark);
       leg.position.set(0, 0.58, lz);
       p.add(leg);
     }
-    // Frock coat & torso
     const coat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.35, 0.62), patinaMat);
     coat.position.set(-0.04, 1.45, 0);
     p.add(coat);
-    // Head & hair
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 9, 7), patinaMat);
     head.position.set(0.02, 2.35 + (tall ? 0.12 : 0), 0);
     p.add(head);
-    // Outer arm
     const outerArm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.85, 0.18), patinaMat);
     outerArm.position.set(0.12, 1.62, isGoethe ? 0.36 : -0.36);
     outerArm.rotation.z = 0.25;
     p.add(outerArm);
-    // Inner arm reaching to hold the shared laurel wreath
     const innerArm = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.17, 0.17), patinaMat);
     innerArm.position.set(0.24, 1.72, isGoethe ? -0.25 : 0.25);
     p.add(innerArm);
     if (!isGoethe) {
-      // Schiller's rolled scroll in left hand (Photos 2 & 3!)
       const scroll = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.52, 6), patinaMat);
       scroll.rotation.x = Math.PI / 2;
       scroll.position.set(0.26, 1.25, -0.42);
@@ -4866,34 +4989,30 @@ function buildDNT(group, b, spec, fh) {
     p.traverse(o => { if (o.isMesh) o.castShadow = true; });
     return p;
   };
-  // Viewer looking from Theaterplatz (+X) toward DNT (-X): Goethe is on left (+Z / South), Schiller on right (-Z / North)!
-  mon.add(buildPoet( 0.44, false, true));   // Goethe (South / left)
-  mon.add(buildPoet(-0.44, true,  false));  // Schiller (North / right)
-  // Shared bronze laurel wreath held between Goethe & Schiller
+  mon.add(buildPoet( 0.44, false, true));
+  mon.add(buildPoet(-0.44, true,  false));
   const wreath = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.055, 6, 12), patinaDark);
   wreath.rotation.y = Math.PI / 2;
   wreath.position.set(0.48, 5.48, 0);
   mon.add(wreath);
 
-  // Solid collider for the monument pedestal
-  rBox(monX - 1.6, midZ - 1.7, monX + 1.6, midZ + 1.7, baseY + plazaY + 4.0);
+  rBox(monX - 1.6, midAudZ - 1.7, monX + 1.6, midAudZ + 1.7, baseY + plazaY + 4.0);
 
   // =========================================================================
-  // F. 4 CLASSICAL THEATERPLATZ LANTERNS WITH REAL DYNAMIC LIGHT SOURCES (4 CORNERS!)
+  // G. 4 CLASSICAL THEATERPLATZ LANTERNS AT ALL 4 OPEN CORNERS
   // =========================================================================
   const ironMat = new THREE.MeshLambertMaterial({ color: 0x262b30 });
   const corners = [
-    [plazaX0 + 2.5, plazaZ0 + 2.5],  // NW corner
-    [plazaX0 + 2.5, plazaZ1 - 2.5],  // SW corner
-    [plazaX1 - 2.5, plazaZ0 + 2.5],  // NE corner
-    [plazaX1 - 2.5, plazaZ1 - 2.5]   // SE corner
+    [plazaX0 + 2.5, plazaZ0 + 2.2],  // NW corner (clear of neighbor!)
+    [plazaX0 + 2.5, plazaZ1 - 2.2],  // SW corner
+    [plazaX1 - 2.5, plazaZ0 + 2.2],  // NE corner
+    [plazaX1 - 2.5, plazaZ1 - 2.2]   // SE corner
   ];
 
   for (const [lx, lz] of corners) {
     const lamp = new THREE.Group();
     lamp.position.set(lx, plazaY + 0.04, lz);
 
-    // Ornate classical cast-iron base + fluted post
     const lBase = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.38, 0.85, 8), ironMat);
     lBase.position.y = 0.425;
     lamp.add(lBase);
@@ -4901,8 +5020,6 @@ function buildDNT(group, b, spec, fh) {
     lPost.position.y = 2.5;
     lPost.castShadow = true;
     lamp.add(lPost);
-
-    // Classical hexagonal lantern housing + glowing glass bulb
     const lCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.14, 0.25, 6), ironMat);
     lCollar.position.y = 4.35;
     lamp.add(lCollar);
@@ -4911,7 +5028,6 @@ function buildDNT(group, b, spec, fh) {
     const lGlass = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.24, 0.62, 6), bulbMat);
     lGlass.position.y = 4.78;
     lamp.add(lGlass);
-
     const lCap = new THREE.Mesh(new THREE.ConeGeometry(0.40, 0.36, 6), ironMat);
     lCap.position.y = 5.26;
     lamp.add(lCap);
@@ -4919,7 +5035,6 @@ function buildDNT(group, b, spec, fh) {
     lFinial.position.y = 5.50;
     lamp.add(lFinial);
 
-    // Real warm dynamic PointLight (automatically fades on at dusk & night in updateDayNight!)
     const ptLight = new THREE.PointLight(0xffcb7a, 0, 38, 1.6);
     ptLight.position.set(0, 4.75, 0);
     lamp.add(ptLight);
@@ -4928,7 +5043,6 @@ function buildDNT(group, b, spec, fh) {
     wrap.add(lamp);
     rBox(lx - 0.35, lz - 0.35, lx + 0.35, lz + 0.35, baseY + plazaY + 5.5);
   }
-  // Sync lantern light state immediately to current gameHour
   updateDayNight(0);
 }
 
