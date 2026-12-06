@@ -2811,47 +2811,57 @@ function buildBastille(group, b, spec, fh) {
   const baseY = fh.avgY;
   const plinthDepth = Math.max(1.5, fh.avgY - fh.minY + 1.5);
 
-  // 1. Find the exact South-facing Burgplatz front edge (Image 1 red arch) & shoot tunnel straight NNE to Forecourt (Image 2 red arch)
+  // 1. P_in = exact Burgplatz 3-column front wall (Image 2 red arch)
+  //    P_out = exact East/Forecourt wall just south of the concave corner & tower base (Image 3 red arch)
   const areaSign = ringArea(info.roofRing) >= 0 ? 1 : -1;
-  let frontEdges = [];
+  const southEdges = [];
+  const eastForecourtEdges = [];
   for (let i = 0; i < info.roofRing.length; i++) {
     const a = info.roofRing[i], q = info.roofRing[(i + 1) % info.roofRing.length];
     const dx = q.x - a.x, dy = q.y - a.y, len = Math.hypot(dx, dy);
-    if (len < 2.0) continue;
+    if (len < 2.2) continue;
     const outNx = areaSign * (dy / len), outNy = areaSign * (-dx / len);
-    if (outNy < -0.55) frontEdges.push({ a, q, midX: (a.x + q.x) / 2, midY: (a.y + q.y) / 2, outNx, outNy, len });
+    const midX = (a.x + q.x) / 2, midY = (a.y + q.y) / 2;
+    if (outNy < -0.60) southEdges.push({ a, q, midX, midY, outNx, outNy, len });
+    if (outNx > 0.45 && (!schlossTowerPos || midY < -schlossTowerPos.z - 1.5)) {
+      eastForecourtEdges.push({ a, q, midX, midY, outNx, outNy, len });
+    }
   }
-  frontEdges.sort((u, v) => u.midY - v.midY);
 
-  // Fallback to South-most vertex if needed
-  const fe = frontEdges[0];
-  let pInX = fe ? fe.midX : boundsOf(info.roofRing).cx;
-  let pInY = fe ? fe.midY : boundsOf(info.roofRing).minY;
-  if (frontEdges.length >= 2 && Math.abs(frontEdges[0].midY - frontEdges[1].midY) < 2.5) {
-    // Center across the two front bays (right on the red arch in Image 1)
-    pInX = (frontEdges[0].midX + frontEdges[1].midX) * 0.5;
-    pInY = (frontEdges[0].midY + frontEdges[1].midY) * 0.5;
+  // West-most South-facing front wall = Image 2's 3-column facade!
+  southEdges.sort((u, v) => u.midX - v.midX);
+  let pInX = boundsOf(info.roofRing).cx, pInY = boundsOf(info.roofRing).minY;
+  if (southEdges.length >= 2 && Math.hypot(southEdges[0].q.x - southEdges[1].a.x, southEdges[0].q.y - southEdges[1].a.y) < 0.5) {
+    // Shared middle vertex (middle yellow bar in Image 2) sits right inside the red arch!
+    pInX = southEdges[0].q.x;
+    pInY = southEdges[0].q.y;
+  } else if (southEdges.length >= 1) {
+    pInX = southEdges[0].midX;
+    pInY = southEdges[0].midY;
   }
-  const inDirX = fe ? -fe.outNx : 0.25;
-  const inDirY = fe ? -fe.outNy : 0.97;
-  const dLen = Math.hypot(inDirX, inDirY) || 1;
-  const tx = inDirX / dLen, ty = inDirY / dLen; // unit vector in (x, y=North) along tunnel
-  const rx = ty, ry = -tx;                        // right-hand perpendicular to tunnel in (x, y)
 
-  // Raycast from P_in inward to find exact exit P_out on Forecourt wall (Image 2 red arch)
-  let tExit = 12.0;
-  for (let i = 0; i < b.outer.length; i++) {
-    const a = b.outer[i], q = b.outer[(i + 1) % b.outer.length];
-    const ex = q.x - a.x, ey = q.y - a.y;
-    const det = tx * (-ey) - ty * (-ex);
-    if (Math.abs(det) < 1e-5) continue;
-    const rhsX = a.x - pInX, rhsY = a.y - pInY;
-    const t = (rhsX * (-ey) - rhsY * (-ex)) / det;
-    const s = (tx * rhsY - ty * rhsX) / det;
-    if (t > 2.5 && s >= 0 && s <= 1 && t < tExit) tExit = t;
+  // East-facing wall just south of the round tower base = Image 3's red arch!
+  eastForecourtEdges.sort((u, v) => v.midY - u.midY);
+  let pOutX, pOutY;
+  if (eastForecourtEdges.length >= 1) {
+    const be = eastForecourtEdges[0];
+    // Place exit slightly toward the concave corner (north end of that edge, matching Image 3 red arch)
+    const northEnd = be.a.y > be.q.y ? be.a : be.q;
+    const southEnd = be.a.y > be.q.y ? be.q : be.a;
+    pOutX = northEnd.x * 0.65 + southEnd.x * 0.35;
+    pOutY = northEnd.y * 0.65 + southEnd.y * 0.35;
+  } else {
+    const fe = southEdges[0];
+    const ix = fe ? -fe.outNx : 0.35, iy = fe ? -fe.outNy : 0.94;
+    const il = Math.hypot(ix, iy) || 1;
+    pOutX = pInX + (ix / il) * 12;
+    pOutY = pInY + (iy / il) * 12;
   }
-  const tunLen = tExit;
-  const pOutX = pInX + tx * tunLen, pOutY = pInY + ty * tunLen;
+
+  const tunVecX = pOutX - pInX, tunVecY = pOutY - pInY;
+  const tunLen = Math.hypot(tunVecX, tunVecY) || 12;
+  const tx = tunVecX / tunLen, ty = tunVecY / tunLen;
+  const rx = ty, ry = -tx;
 
   const tunHalfW = 1.65; // 3.3 m wide arched gate/tunnel
   const tunSpringY = 2.8;
@@ -2932,11 +2942,11 @@ function buildBastille(group, b, spec, fh) {
   archShape.absarc(0, tunSpringY, tunHalfW, 0, Math.PI, false);
   archShape.lineTo(-tunHalfW, 0);
 
-  const portalThick = 0.55;
+  const portalThick = 1.1;
   const archGeo = new THREE.ExtrudeGeometry(archShape, { depth: portalThick, bevelEnabled: false });
   archGeo.rotateY(Math.PI / 2);
 
-  for (const px of [-tunLen / 2 - 0.12, tunLen / 2 - portalThick + 0.12]) {
+  for (const px of [-tunLen / 2 - 0.35, tunLen / 2 - portalThick + 0.35]) {
     const portalArch = new THREE.Mesh(archGeo, M.stone);
     portalArch.position.set(px, 0, 0);
     portalArch.castShadow = portalArch.receiveShadow = true;
