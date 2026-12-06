@@ -49,6 +49,7 @@ body.nohud #ui,body.nohud #compass,body.nohud #mini,body.nohud #streetbar{displa
 <div id="ui">
   <div id="status">Lade Three.js …</div>
   <div id="charInfo" style="font-size:12px;color:#ffd54a;margin-top:3px">Charakter: Aufrechtstehender · Sicht: 100 % · 3. Person</div>
+  <div id="clockInfo" style="font-size:12px;color:#bfe0ff;margin-top:2px">Uhrzeit: 12:00 · Tag (20×)</div>
   <div>Klick ins Bild: Maus steuern · Esc: lösen<br>WASD bewegen · Shift schnell · V 1./3. Person<br>F fliegen/laufen · Leertaste springen/steigen · C sinken<br>T Schnellreise (PLZ) · ^ Konsole</div>
   <button id="retry">OSM neu laden</button>
   <button id="ftOpen">Schnellreise (T)</button>
@@ -67,7 +68,7 @@ body.nohud #ui,body.nohud #compass,body.nohud #mini,body.nohud #streetbar{displa
 <canvas id="compass" width="600" height="36"></canvas>
 <canvas id="mini" width="240" height="240"></canvas>
 <div id="streetbar"><span class="tag">Ort</span><span class="name" id="streetName">Marktplatz</span></div>
-<div id="con"><div id="log">Befehle: tm · tcl · tfc · set time night|morning|day · tp &lt;Ort|list&gt; · char · help</div><input id="cmd" autocomplete="off" spellcheck="false"></div>
+<div id="con"><div id="log">Befehle: tm · tcl · tfc · set time day|morning|night|&lt;0-24&gt; · set timescale &lt;n&gt; · tp &lt;Ort|list&gt; · char · help</div><input id="cmd" autocomplete="off" spellcheck="false"></div>
 <div id="osm">Gebäude/Straßen © OSM (ODbL) · Höhen/Wehre: Stat. Jahrbuch Weimar &amp; TLUBN</div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <script type="module">
@@ -90,48 +91,257 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(70, innerWidth/innerHeight, 0.25, 30000);
 camera.rotation.order = 'YXZ';
 
-// Himmel: erzeugte Textur mit Verlauf und Wolken
+// Himmel & Tag-Nacht-Zyklus (Timescale 20 = 72 Echtzeit-Minuten pro 24h, nutzt die bestehenden TIMES-Texturen)
 const TIMES = {
-  day:    {top:'#2f6fc4', low:'#cfe4f5', cloud:'255,255,255', alpha:.28, stars:0,   hemi:1.4, sun:2.2, color:0xfff1d6, dir:[200,280,150]},
-  morning:{top:'#5a6fae', low:'#ffc08a', cloud:'255,200,180', alpha:.25, stars:0,   hemi:0.9, sun:1.8, color:0xffb070, dir:[320,110,60]},
-  night:  {top:'#02040d', low:'#16223d', cloud:'90,100,130',  alpha:.10, stars:900, hemi:0.35,sun:0.35,color:0x9db4ff, dir:[-150,260,-100]},
+  day:    {top:'#2f6fc4', low:'#cfe4f5', cloud:'255,255,255', alpha:.28, stars:0,   hemi:1.4,  sun:2.2,  color:0xfff1d6},
+  morning:{top:'#5a6fae', low:'#ffc08a', cloud:'255,200,180', alpha:.25, stars:40,  hemi:0.9,  sun:1.8,  color:0xffb070},
+  night:  {top:'#02040d', low:'#16223d', cloud:'90,100,130',  alpha:.10, stars:900, hemi:0.32, sun:0.0,  color:0x9db4ff},
 };
-const cv = document.createElement('canvas'); cv.width = 2048; cv.height = 1024;
-const g = cv.getContext('2d');
-const skyTex = new THREE.CanvasTexture(cv); skyTex.colorSpace = THREE.SRGBColorSpace;
-function paintSky(t){
-  const grad = g.createLinearGradient(0,0,0,512);
-  grad.addColorStop(0,t.top); grad.addColorStop(1,t.low);
-  g.fillStyle = grad; g.fillRect(0,0,2048,1024);
-  g.fillStyle = '#fff';
-  for (let i=0;i<t.stars;i++) g.fillRect(Math.random()*2048, Math.random()*480, 1.5, 1.5);
-  for (let i=0;i<90;i++){
-    const x = Math.random()*1900+70, y = 150+Math.random()*300;
-    for (let j=0;j<14;j++){
-      const px = x+(Math.random()-.5)*120, py = y+(Math.random()-.5)*25, r = 15+Math.random()*30;
-      const c = g.createRadialGradient(px,py,0,px,py,r);
-      c.addColorStop(0,`rgba(${t.cloud},${t.alpha})`); c.addColorStop(1,`rgba(${t.cloud},0)`);
-      g.fillStyle = c; g.fillRect(px-r,py-r,2*r,2*r);
+
+function makeSeededSkyTexture(t) {
+  const c = document.createElement('canvas'); c.width = 2048; c.height = 1024;
+  const ctx = c.getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 0, 512);
+  grad.addColorStop(0, t.top); grad.addColorStop(1, t.low);
+  ctx.fillStyle = grad; ctx.fillRect(0, 0, 2048, 1024);
+
+  // Deterministischer PRNG, damit Wolken & Sterne bei day/morning/night exakt gleich liegen
+  let s = 42197;
+  const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+
+  ctx.fillStyle = '#fff';
+  for (let i = 0; i < 900; i++) {
+    const sx = rnd() * 2048, sy = rnd() * 480;
+    if (i < t.stars) ctx.fillRect(sx, sy, 1.5, 1.5);
+  }
+  for (let i = 0; i < 90; i++) {
+    const x = rnd() * 1900 + 70, y = 150 + rnd() * 300;
+    for (let j = 0; j < 14; j++) {
+      const px = x + (rnd() - 0.5) * 120, py = y + (rnd() - 0.5) * 25, r = 15 + rnd() * 30;
+      const gr = ctx.createRadialGradient(px, py, 0, px, py, r);
+      gr.addColorStop(0, `rgba(${t.cloud},${t.alpha})`);
+      gr.addColorStop(1, `rgba(${t.cloud},0)`);
+      ctx.fillStyle = gr; ctx.fillRect(px - r, py - r, 2 * r, 2 * r);
     }
   }
-  skyTex.needsUpdate = true;
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
-const sky = new THREE.Mesh(new THREE.SphereGeometry(3000,48,24),
-  new THREE.MeshBasicMaterial({map:skyTex, side:THREE.BackSide, depthWrite:false, depthTest:false}));
-sky.renderOrder = -1; sky.frustumCulled = false;
+
+const skyDayTex = makeSeededSkyTexture(TIMES.day);
+const skyMorningTex = makeSeededSkyTexture(TIMES.morning);
+const skyNightTex = makeSeededSkyTexture(TIMES.night);
+
+const skyMat = new THREE.ShaderMaterial({
+  uniforms: {
+    tDay: { value: skyDayTex },
+    tMorning: { value: skyMorningTex },
+    tNight: { value: skyNightTex },
+    wDay: { value: 1 },
+    wMorning: { value: 0 },
+    wNight: { value: 0 }
+  },
+  vertexShader: [
+    'varying vec2 vUv;',
+    'void main() {',
+    '  vUv = uv;',
+    '  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);',
+    '}'
+  ].join('\n'),
+  fragmentShader: [
+    'uniform sampler2D tDay;',
+    'uniform sampler2D tMorning;',
+    'uniform sampler2D tNight;',
+    'uniform float wDay;',
+    'uniform float wMorning;',
+    'uniform float wNight;',
+    'varying vec2 vUv;',
+    'void main() {',
+    '  vec4 col = texture2D(tDay, vUv) * wDay',
+    '           + texture2D(tMorning, vUv) * wMorning',
+    '           + texture2D(tNight, vUv) * wNight;',
+    '  gl_FragColor = col;',
+    '  #include <' + 'colorspace_fragment>',
+    '}'
+  ].join('\n'),
+  side: THREE.BackSide,
+  depthWrite: false,
+  depthTest: false
+});
+
+const sky = new THREE.Mesh(new THREE.SphereGeometry(3000, 48, 24), skyMat);
+sky.renderOrder = -2; sky.frustumCulled = false;
 scene.add(sky);
 
-const hemi = new THREE.HemisphereLight(0xcfe4ff, 0x6b6255, 1.4); scene.add(hemi);
+// Sichtbare Sonnen- & Mondscheiben auf 22.000 m (werden von Gebäuden, Bäumen & Ettersberg verdeckt)
+const sunDisc = new THREE.Mesh(
+  new THREE.SphereGeometry(420, 20, 14),
+  new THREE.MeshBasicMaterial({ color: 0xfff3c4, depthWrite: false, fog: false })
+);
+sunDisc.renderOrder = -1; sunDisc.frustumCulled = false;
+scene.add(sunDisc);
+
+const moonDisc = new THREE.Mesh(
+  new THREE.SphereGeometry(300, 20, 14),
+  new THREE.MeshBasicMaterial({ color: 0xdce8ff, depthWrite: false, fog: false })
+);
+moonDisc.renderOrder = -1; moonDisc.frustumCulled = false;
+scene.add(moonDisc);
+
+const hemi = new THREE.HemisphereLight(0xcfe4ff, 0x6b6255, 1.4);
+scene.add(hemi);
+
 const sun = new THREE.DirectionalLight(0xfff1d6, 2.2);
 sun.castShadow = true;
-sun.shadow.mapSize.set(4096,4096);
-Object.assign(sun.shadow.camera, {left:-220,right:220,top:220,bottom:-220,near:1,far:1000});
+sun.shadow.mapSize.set(4096, 4096);
+Object.assign(sun.shadow.camera, { left: -220, right: 220, top: 220, bottom: -220, near: 1, far: 1000 });
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.5;
 scene.add(sun, sun.target);
-let sunDir = TIMES.day.dir;
-function setTime(name){
-  const t = TIMES[name];
-  paintSky(t); hemi.intensity = t.hemi; sun.intensity = t.sun; sun.color.set(t.color); sunDir = t.dir;
+
+const moon = new THREE.DirectionalLight(0x9ebcff, 0.0);
+moon.castShadow = false;
+moon.shadow.mapSize.set(4096, 4096);
+Object.assign(moon.shadow.camera, { left: -220, right: 220, top: 220, bottom: -220, near: 1, far: 1000 });
+moon.shadow.bias = -0.0004; moon.shadow.normalBias = 0.5;
+scene.add(moon, moon.target);
+
+let gameHour = 12.0;   // Start um 12:00 Uhr mittags
+let timeScale = 20;    // Skyrim-Timescale: 20x Echtzeit (72 Min = 24h)
+let sunDir = [200, 280, 150];
+let moonDir = [-200, -280, 150];
+
+const _cSkyDay = new THREE.Color(0xcfe4ff);
+const _cSkyGold = new THREE.Color(0xffad78);
+const _cSkyDusk = new THREE.Color(0x3a5182);
+const _cSkyNight = new THREE.Color(0x16223d);
+const _cGndDay = new THREE.Color(0x6b6255);
+const _cGndGold = new THREE.Color(0x4d3c33);
+const _cGndNight = new THREE.Color(0x0d1320);
+
+const _cSunNoon = new THREE.Color(0xfff1d6);
+const _cSunGold = new THREE.Color(0xffb066);
+const _cSunLow  = new THREE.Color(0xff6b38);
+
+const _tmpC1 = new THREE.Color();
+const _tmpC2 = new THREE.Color();
+
+function updateDayNight(dt = 0) {
+  if (dt > 0 && timeScale > 0) {
+    gameHour = (gameHour + (dt * timeScale) / 3600) % 24;
+  }
+
+  // 51° N Sonnenbogen: Aufgang Ost (+X) 06:00, Mittag Süd (+Z, ~55°) 12:00, Untergang West (-X) 18:00
+  const angle = ((gameHour - 6) / 24) * Math.PI * 2;
+  const sx = Math.cos(angle);
+  const sy = Math.sin(angle) * 0.84;
+  const sz = Math.sin(angle) * 0.54;
+  const sLen = Math.hypot(sx, sy, sz) || 1;
+  const sunVec = { x: sx / sLen, y: sy / sLen, z: sz / sLen };
+
+  // Realistische Mondbahn grob gegenüber der Sonne über den südlichen Nachthimmel
+  const mx = -sx;
+  const my = -sy * 0.90 + 0.08;
+  const mz = Math.abs(Math.sin(angle)) * 0.45 + 0.16;
+  const mLen = Math.hypot(mx, my, mz) || 1;
+  const moonVec = { x: mx / mLen, y: my / mLen, z: mz / mLen };
+
+  const se = sunVec.y;
+  const me = moonVec.y;
+
+  // 1. Crossfade zwischen den 3 bestehenden Sky-Texturen (day <-> morning/dusk <-> night)
+  const clamp01 = v => Math.max(0, Math.min(1, v));
+  const wDay = clamp01((se - 0.04) / 0.28);
+  const wNight = clamp01((-0.02 - se) / 0.14);
+  const wMorning = Math.max(0, 1 - wDay - wNight);
+  const wSum = wDay + wMorning + wNight || 1;
+  skyMat.uniforms.wDay.value = wDay / wSum;
+  skyMat.uniforms.wMorning.value = wMorning / wSum;
+  skyMat.uniforms.wNight.value = wNight / wSum;
+
+  // 2. Sonnenlicht-Intensität, Farbe & nahtlose Schattenübergabe
+  const sunStrength = clamp01((se - 0.02) / 0.24);
+  const smoothSun = sunStrength * sunStrength * (3 - 2 * sunStrength);
+  sun.intensity = 2.2 * smoothSun;
+  if (se < 0.15) {
+    _tmpC1.copy(_cSunLow).lerp(_cSunGold, clamp01((se + 0.02) / 0.17));
+  } else {
+    _tmpC1.copy(_cSunGold).lerp(_cSunNoon, clamp01((se - 0.15) / 0.25));
+  }
+  sun.color.copy(_tmpC1);
+  sunDisc.material.color.copy(_tmpC1);
+  sunDisc.visible = se > -0.05;
+
+  // 3. Mondlicht-Intensität & kühler silberblauer Ton
+  const moonStrength = clamp01((me - 0.03) / 0.24) * (1 - smoothSun);
+  const smoothMoon = moonStrength * moonStrength * (3 - 2 * moonStrength);
+  moon.intensity = 0.44 * smoothMoon;
+  moonDisc.visible = me > -0.05;
+
+  if (se > 0.025) {
+    sun.castShadow = true;
+    moon.castShadow = false;
+  } else {
+    sun.castShadow = false;
+    moon.castShadow = me > 0.035;
+  }
+
+  const sShadowY = Math.max(0.12, sunVec.y);
+  const mShadowY = Math.max(0.14, moonVec.y);
+  sunDir  = [sunVec.x * 320,  sShadowY * 320,  sunVec.z * 320];
+  moonDir = [moonVec.x * 320, mShadowY * 320, moonVec.z * 320];
+
+  sunDisc.userData.vec = sunVec;
+  moonDisc.userData.vec = moonVec;
+
+  // 4. Hemisphere-Himmels- & Bodenlicht
+  if (se >= 0.04) {
+    const t = clamp01((se - 0.04) / 0.28);
+    _tmpC1.copy(_cSkyGold).lerp(_cSkyDay, t);
+    _tmpC2.copy(_cGndGold).lerp(_cGndDay, t);
+    hemi.intensity = 0.85 + (1.4 - 0.85) * t;
+  } else if (se >= -0.08) {
+    const t = clamp01((se + 0.08) / 0.12);
+    _tmpC1.copy(_cSkyDusk).lerp(_cSkyGold, t);
+    _tmpC2.copy(_cGndNight).lerp(_cGndGold, t);
+    hemi.intensity = 0.50 + (0.85 - 0.50) * t;
+  } else {
+    const t = clamp01((-0.08 - se) / 0.14);
+    _tmpC1.copy(_cSkyDusk).lerp(_cSkyNight, t);
+    _tmpC2.copy(_cGndNight);
+    hemi.intensity = 0.50 - (0.50 - 0.32) * t;
+  }
+  hemi.color.copy(_tmpC1);
+  hemi.groundColor.copy(_tmpC2);
+
+  // 5. Uhrzeit im HUD
+  const clockEl = $('clockInfo');
+  if (clockEl) {
+    const hh = Math.floor(gameHour) % 24;
+    const mm = Math.floor((gameHour - Math.floor(gameHour)) * 60);
+    const pad = n => String(n).padStart(2, '0');
+    const phase = (gameHour >= 5.2 && gameHour < 7.5) ? 'Morgengrauen'
+      : (gameHour >= 7.5 && gameHour < 17.0) ? 'Tag'
+      : (gameHour >= 17.0 && gameHour < 19.3) ? 'Abenddämmerung'
+      : 'Nacht';
+    clockEl.textContent = `Uhrzeit: ${pad(hh)}:${pad(mm)} · ${phase} (${timeScale}×)`;
+  }
+}
+
+function setTime(nameOrHour) {
+  if (nameOrHour === 'day') gameHour = 12.0;
+  else if (nameOrHour === 'morning') gameHour = 6.35;
+  else if (nameOrHour === 'night') gameHour = 23.0;
+  else {
+    const m = String(nameOrHour).match(/^(\d{1,2})(?::(\d{1,2}))?(?:\.(\d+))?$/);
+    if (m) {
+      let h = parseInt(m[1], 10);
+      if (m[2] !== undefined) h += parseInt(m[2], 10) / 60;
+      else if (m[3] !== undefined) h += parseFloat('0.' + m[3]);
+      gameHour = ((h % 24) + 24) % 24;
+    }
+  }
+  updateDayNight(0);
 }
 setTime('day');
 
@@ -3663,10 +3873,7 @@ function syncCamera() {
       playerRoot.rotation.y = player.yaw + Math.PI;
       playerRoot.visible = true; // PC remains visible at start location!
     }
-    sun.position.set(camPos.x + sunDir[0], camPos.y + sunDir[1], camPos.z + sunDir[2]);
-    sun.target.position.set(camPos.x, camPos.y, camPos.z);
-    sun.target.updateMatrixWorld();
-    sky.position.set(camPos.x, camPos.y, camPos.z);
+    updateCelestialTargets(camPos.x, camPos.y, camPos.z);
     return;
   }
 
@@ -3690,10 +3897,22 @@ function syncCamera() {
     playerRoot.rotation.y = player.yaw + Math.PI;
     playerRoot.visible = thirdPerson;
   }
-  sun.position.set(player.x + sunDir[0], player.y + sunDir[1], player.z + sunDir[2]);
-  sun.target.position.set(player.x, player.y, player.z);
+  updateCelestialTargets(player.x, player.y, player.z);
+}
+
+function updateCelestialTargets(ax, ay, az) {
+  sun.position.set(ax + sunDir[0], ay + sunDir[1], az + sunDir[2]);
+  sun.target.position.set(ax, ay, az);
   sun.target.updateMatrixWorld();
-  sky.position.set(player.x, player.y, player.z);
+
+  moon.position.set(ax + moonDir[0], ay + moonDir[1], az + moonDir[2]);
+  moon.target.position.set(ax, ay, az);
+  moon.target.updateMatrixWorld();
+
+  sky.position.set(ax, ay, az);
+  const sv = sunDisc.userData.vec, mv = moonDisc.userData.vec;
+  if (sv) sunDisc.position.set(ax + sv.x * 22000, ay + sv.y * 22000, az + sv.z * 22000);
+  if (mv) moonDisc.position.set(ax + mv.x * 22000, ay + mv.y * 22000, az + mv.z * 22000);
 }
 
 const canvas = renderer.domElement;
@@ -3960,6 +4179,7 @@ const clock = new THREE.Clock();
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(0.05, clock.getDelta());
+  updateDayNight(dt);
 
   if (freeCam) {
     // True detached Free Camera: 4x PC walking speed, moves freely in 3D, PC stays put!
@@ -4065,7 +4285,8 @@ $('file').addEventListener('change', async e => {
 function run(line) {
   const c = line.trim().toLowerCase().replace(/\s+/g, ' ');
   let out;
-  const time = c.match(/^set time (night|morning|day)$/);
+  const time = c.match(/^set time (night|morning|day|\d{1,2}(?::\d{1,2}|\.\d+)?)$/);
+  const ts = c.match(/^set timescale (\d+(?:\.\d+)?)$/);
   const tp = c.match(/^tp (.+)$/);
   if (c === 'tm') out = 'HUD ' + (document.body.classList.toggle('nohud') ? 'aus' : 'an');
   else if (c === 'tcl') { flying = !flying; velocityY = 0; out = 'Flugmodus (TCL) ' + (flying ? 'an' : 'aus'); }
@@ -4083,6 +4304,11 @@ function run(line) {
     }
   }
   else if (time) { setTime(time[1]); out = 'Zeit: ' + time[1]; }
+  else if (ts) {
+    timeScale = Math.max(0, parseFloat(ts[1]));
+    updateDayNight(0);
+    out = 'Timescale: ' + timeScale + 'x';
+  }
   else if (c === 'char') { $('charModal').style.display = 'block'; out = 'Charakterauswahl geöffnet'; }
   else if (tp) {
     const q = tp[1].trim();
@@ -4102,7 +4328,7 @@ function run(line) {
       else out = `Unbekanntes Ziel "${q}". Nutzen Sie "tp list".`;
     }
   }
-  else if (c === 'help') out = 'tm · tcl · tfc · set time night|morning|day · tp <Ort|PLZ|list> · char · help';
+  else if (c === 'help') out = 'tm · tcl · tfc · set time day|morning|night|<0-24> · set timescale <n> · tp <Ort|PLZ|list> · char · help';
   else out = 'Unbekannter Befehl: ' + c;
   $('log').textContent += '\n> ' + c + '\n' + out;
   $('log').scrollTop = 1e6;
