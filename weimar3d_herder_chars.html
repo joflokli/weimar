@@ -804,7 +804,7 @@ function detectExtraLandmark(tags, outer) {
     return {name: name || 'Hofdamenhaus (Bastille)', style:'hofdamenhaus', height:9.6, roof:'hipped', roofColor:'#323943', wall:'#b7bcc0', trim:'#e3b83a', feature:'hofdamenhaus'};
   }
   if (name.includes('Torhaus') || name.includes('Bastille') || Math.hypot(bb.cx - 132, bb.cy - 79) < 14) {
-    return {name: name || 'Torhaus (Bastille)', style:'bastille', height:11.8, roof:'gable', roofColor:'#323943', wall:'#7f8c94', trim:'#e3b83a', feature:'bastille'};
+    return {name: name || 'Torhaus (Bastille)', style:'bastille', height:11.8, roof:'gable', roofColor:'#323943', wall:'#7f8c94', trim:'#e3b83a', feature:'bastille', noAabb:true};
   }
   const street = (tags && tags['addr:street']) || '';
   const hnr = String((tags && tags['addr:housenumber']) || '').trim().toLowerCase();
@@ -2771,26 +2771,130 @@ function addPolygonRoof(group, ring, h, rh, mat) {
   }
 }
 
+// 2D Sutherland-Hodgman half-plane clip: keeps points where nx*x + ny*y + c >= 0
+function clipRingHalfPlane(ring, nx, ny, c) {
+  if (ring.length < 3) return [];
+  const out = [];
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], b = ring[(i + 1) % ring.length];
+    const da = nx * a.x + ny * a.y + c;
+    const db = nx * b.x + ny * b.y + c;
+    if (da >= 0) out.push(a);
+    if ((da >= 0 && db < 0) || (da < 0 && db >= 0)) {
+      const t = da / (da - db);
+      out.push(new THREE.Vector2(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y)));
+    }
+  }
+  return out;
+}
+
+function extrudeRingNormalizedUV(ring, depth, yOffset, totalH, uScale = 4.2) {
+  const shape = new THREE.Shape(ring);
+  const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, steps: 1, material: 0, extrudeMaterial: 1 });
+  const pos = geo.attributes.position, uv = geo.attributes.uv, nor = geo.attributes.normal;
+  for (let i = 0; i < uv.count; i++) {
+    if (Math.abs(nor.getZ(i)) < 0.5) {
+      uv.setXY(i, uv.getX(i) / uScale, (yOffset + pos.getZ(i)) / totalH);
+    } else {
+      uv.setXY(i, pos.getX(i) / 6, pos.getY(i) / 6);
+    }
+  }
+  uv.needsUpdate = true;
+  geo.rotateX(-Math.PI / 2);
+  return geo;
+}
+
 function buildBastille(group, b, spec, fh) {
   const M = schlossMaterials();
-  const shape = shapeFromBuilding(b);
   const h = b.height || 11.8;
-
-  const plinthDepth = Math.max(1.5, fh.avgY - fh.minY + 1.5);
-  const plinthGeo = new THREE.ExtrudeGeometry(shape, { depth: plinthDepth, bevelEnabled: false });
-  plinthGeo.rotateX(-Math.PI / 2);
-  const plinth = new THREE.Mesh(plinthGeo, M.stone);
-  plinth.position.y = -plinthDepth + 0.05;
-  group.add(plinth);
-
   const info = extractBastilleTowerArc(b.outer);
+  const baseY = fh.avgY;
+  const plinthDepth = Math.max(1.5, fh.avgY - fh.minY + 1.5);
 
-  const bodyGeo = extrudePolygonWithNormalizedUV(shape, h, 4.2);
-  const body = new THREE.Mesh(bodyGeo, [M.slate, M.bastillePlaster]);
-  body.castShadow = body.receiveShadow = true;
-  group.add(body);
+  // 1. Find the exact South-facing Burgplatz front edge (Image 1 red arch) & shoot tunnel straight NNE to Forecourt (Image 2 red arch)
+  const areaSign = ringArea(info.roofRing) >= 0 ? 1 : -1;
+  let frontEdges = [];
+  for (let i = 0; i < info.roofRing.length; i++) {
+    const a = info.roofRing[i], q = info.roofRing[(i + 1) % info.roofRing.length];
+    const dx = q.x - a.x, dy = q.y - a.y, len = Math.hypot(dx, dy);
+    if (len < 2.0) continue;
+    const outNx = areaSign * (dy / len), outNy = areaSign * (-dx / len);
+    if (outNy < -0.55) frontEdges.push({ a, q, midX: (a.x + q.x) / 2, midY: (a.y + q.y) / 2, outNx, outNy, len });
+  }
+  frontEdges.sort((u, v) => u.midY - v.midY);
 
-  // Yellow Eckquader ONLY at sharp building corners (never around the round tower base!)
+  // Fallback to South-most vertex if needed
+  const fe = frontEdges[0];
+  let pInX = fe ? fe.midX : boundsOf(info.roofRing).cx;
+  let pInY = fe ? fe.midY : boundsOf(info.roofRing).minY;
+  if (frontEdges.length >= 2 && Math.abs(frontEdges[0].midY - frontEdges[1].midY) < 2.5) {
+    // Center across the two front bays (right on the red arch in Image 1)
+    pInX = (frontEdges[0].midX + frontEdges[1].midX) * 0.5;
+    pInY = (frontEdges[0].midY + frontEdges[1].midY) * 0.5;
+  }
+  const inDirX = fe ? -fe.outNx : 0.25;
+  const inDirY = fe ? -fe.outNy : 0.97;
+  const dLen = Math.hypot(inDirX, inDirY) || 1;
+  const tx = inDirX / dLen, ty = inDirY / dLen; // unit vector in (x, y=North) along tunnel
+  const rx = ty, ry = -tx;                        // right-hand perpendicular to tunnel in (x, y)
+
+  // Raycast from P_in inward to find exact exit P_out on Forecourt wall (Image 2 red arch)
+  let tExit = 12.0;
+  for (let i = 0; i < b.outer.length; i++) {
+    const a = b.outer[i], q = b.outer[(i + 1) % b.outer.length];
+    const ex = q.x - a.x, ey = q.y - a.y;
+    const det = tx * (-ey) - ty * (-ex);
+    if (Math.abs(det) < 1e-5) continue;
+    const rhsX = a.x - pInX, rhsY = a.y - pInY;
+    const t = (rhsX * (-ey) - rhsY * (-ex)) / det;
+    const s = (tx * rhsY - ty * rhsX) / det;
+    if (t > 2.5 && s >= 0 && s <= 1 && t < tExit) tExit = t;
+  }
+  const tunLen = tExit;
+  const pOutX = pInX + tx * tunLen, pOutY = pInY + ty * tunLen;
+
+  const tunHalfW = 1.65; // 3.3 m wide arched gate/tunnel
+  const tunSpringY = 2.8;
+  const tunCrownY = tunSpringY + tunHalfW; // ~4.45 m crown height
+
+  // 2. Carve exact 3D tunnel out of b.outer using half-plane clips (zero change to outer silhouette or roof!)
+  const dCenter = rx * pInX + ry * pInY;
+  const leftRing = clipRingHalfPlane(b.outer, -rx, -ry, dCenter - tunHalfW);
+  const rightRing = clipRingHalfPlane(b.outer, rx, ry, -dCenter - tunHalfW);
+  let stripRing = clipRingHalfPlane(b.outer, rx, ry, -dCenter + tunHalfW);
+  stripRing = clipRingHalfPlane(stripRing, -rx, -ry, dCenter + tunHalfW);
+
+  const addSection = (ring, depth, yOff, isWall) => {
+    if (ring.length < 3) return;
+    if (isWall) {
+      const pGeo = new THREE.ExtrudeGeometry(new THREE.Shape(ring), { depth: plinthDepth, bevelEnabled: false });
+      pGeo.rotateX(-Math.PI / 2);
+      const pMesh = new THREE.Mesh(pGeo, M.stone);
+      pMesh.position.y = -plinthDepth + 0.05;
+      group.add(pMesh);
+    }
+    const geo = extrudeRingNormalizedUV(ring, depth, yOff, h, 4.2);
+    const mesh = new THREE.Mesh(geo, [M.slate, M.bastillePlaster]);
+    mesh.position.y = yOff;
+    mesh.castShadow = mesh.receiveShadow = true;
+    group.add(mesh);
+
+    // Register exact polygon collider
+    addToGrid({
+      userData: {
+        outer: ring,
+        holes: [],
+        top: baseY + yOff + depth,
+        base: yOff > 0.5 ? baseY + yOff : -Infinity
+      }
+    }, Math.min(...ring.map(p => p.x)), Math.max(...ring.map(p => p.x)), -Math.max(...ring.map(p => p.y)), -Math.min(...ring.map(p => p.y)));
+  };
+
+  addSection(leftRing, h, 0, true);
+  addSection(rightRing, h, 0, true);
+  addSection(stripRing, h - tunCrownY, tunCrownY, false); // overhead floors (4.45 m .. h) — walkable underneath!
+
+  // 3. Yellow Eckquader ONLY at sharp corners outside the tunnel arch
   const n = b.outer.length;
   for (let i = 0; i < n; i++) {
     if (info.arcSet.has(i)) continue;
@@ -2798,46 +2902,81 @@ function buildBastille(group, b, spec, fh) {
     const d1 = Math.hypot(p.x - prev.x, p.y - prev.y);
     const d2 = Math.hypot(next.x - p.x, next.y - p.y);
     if (d1 < 3.4 || d2 < 3.4) continue;
+    const vDist = Math.abs(rx * p.x + ry * p.y - dCenter);
+    if (vDist < tunHalfW + 0.35) continue; // keep archway opening completely clear
     const quoin = new THREE.Mesh(new THREE.BoxGeometry(0.46, h, 0.46), M.bastilleQuoin);
     quoin.position.set(p.x, h / 2, -p.y);
     quoin.castShadow = true;
     group.add(quoin);
   }
 
-  // Exact polygon-hugging slate roof (fits underlying walls 1:1, skips the round tower base!)
-  const rh = 4.2;
-  addPolygonRoof(group, info.roofRing, h, rh, M.slate);
+  // 4. Exact polygon-hugging slate roof (unchanged!)
+  addPolygonRoof(group, info.roofRing, h, 4.2, M.slate);
 
-  // Find longest South/Burgplatz-facing wall edge for Sandstone Gateway Portal & Ziergiebel
-  let bestEdge = null, bestLen = -1;
-  for (let i = 0; i < info.roofRing.length; i++) {
-    const a = info.roofRing[i], q = info.roofRing[(i + 1) % info.roofRing.length];
-    const edx = q.x - a.x, edz = -(q.y - a.y);
-    const len = Math.hypot(edx, edz);
-    if (len > bestLen && (-a.y > -boundsOf(info.roofRing).cy || edx < 0)) {
-      bestLen = len; bestEdge = { a, q, edx, edz, len };
-    }
+  // 5. Tunnel Interior: semicircular sandstone arch portals at P_in & P_out + barrel vault + cobble floor
+  const ux = tx, uz = -ty; // world unit vector along tunnel (P_in -> P_out)
+  const midX = (pInX + pOutX) / 2, midZ = -(pInY + pOutY) / 2;
+  const tunYaw = -Math.atan2(uz, ux);
+
+  const tunGroup = new THREE.Group();
+  tunGroup.position.set(midX, 0, midZ);
+  tunGroup.rotation.y = tunYaw;
+  group.add(tunGroup);
+
+  const archShape = new THREE.Shape();
+  archShape.moveTo(-tunHalfW, 0);
+  archShape.lineTo(-tunHalfW, tunCrownY);
+  archShape.lineTo(tunHalfW, tunCrownY);
+  archShape.lineTo(tunHalfW, 0);
+  archShape.lineTo(tunHalfW, tunSpringY);
+  archShape.absarc(0, tunSpringY, tunHalfW, 0, Math.PI, false);
+  archShape.lineTo(-tunHalfW, 0);
+
+  const portalThick = 0.55;
+  const archGeo = new THREE.ExtrudeGeometry(archShape, { depth: portalThick, bevelEnabled: false });
+  archGeo.rotateY(Math.PI / 2);
+
+  for (const px of [-tunLen / 2 - 0.12, tunLen / 2 - portalThick + 0.12]) {
+    const portalArch = new THREE.Mesh(archGeo, M.stone);
+    portalArch.position.set(px, 0, 0);
+    portalArch.castShadow = portalArch.receiveShadow = true;
+    tunGroup.add(portalArch);
   }
-  if (bestEdge) {
-    const { a, edx, edz, len } = bestEdge;
-    const ang = -Math.atan2(edz, edx);
-    const ex = a.x + edx * 0.25, ez = -a.y + edz * 0.25;
-    const pGroup = new THREE.Group();
-    pGroup.position.set(ex, 0, ez);
-    pGroup.rotation.y = ang;
-    const portal = new THREE.Mesh(new THREE.BoxGeometry(3.4, 5.0, 0.46), M.stone);
-    portal.position.set(0, 2.5, 0.16);
-    pGroup.add(portal);
-    const archVoid = new THREE.Mesh(new THREE.BoxGeometry(1.9, 3.5, 0.52), M.dark);
-    archVoid.position.set(0, 1.75, 0.16);
-    pGroup.add(archVoid);
-    const arms = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.0, 0.52), M.trimLight);
-    arms.position.set(0, 4.25, 0.16);
-    pGroup.add(arms);
-    const zier = new THREE.Mesh(new THREE.BoxGeometry(Math.min(6.4, len * 0.5), rh * 0.8, 0.28), M.bastilleGable);
-    zier.position.set(len * 0.22, h + rh * 0.4, 0.12);
-    pGroup.add(zier);
-    group.add(pGroup);
+
+  // Semicircular stone barrel-vault ceiling inside tunnel
+  const vault = new THREE.Mesh(
+    new THREE.CylinderGeometry(tunHalfW, tunHalfW, tunLen + 0.2, 14, 1, true, 0, Math.PI),
+    new THREE.MeshLambertMaterial({ map: M.stone.map, side: THREE.DoubleSide })
+  );
+  vault.rotation.z = Math.PI / 2;
+  vault.position.set(0, tunSpringY, 0);
+  tunGroup.add(vault);
+
+  // Interior stone side liners (0 .. tunSpringY) covering any exposed cut edges
+  for (const sz of [-tunHalfW - 0.08, tunHalfW + 0.08]) {
+    const liner = new THREE.Mesh(new THREE.BoxGeometry(tunLen + 0.1, tunSpringY, 0.18), M.stone);
+    liner.position.set(0, tunSpringY / 2, sz);
+    tunGroup.add(liner);
+  }
+
+  // Carved Coat-of-Arms pediment plaque above the Burgplatz entrance arch
+  const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.30, 1.15, tunHalfW * 2 + 0.4), M.trimLight);
+  plaque.position.set(-tunLen / 2 - 0.16, tunCrownY + 0.45, 0);
+  tunGroup.add(plaque);
+
+  // Cobblestone road floor from Burgplatz through the tunnel to Forecourt (toward Castle Main Gate)
+  const r0 = -tunLen / 2 - 8.0, r1 = tunLen / 2 + 12.0;
+  const segs = Math.ceil((r1 - r0) / 2.0);
+  const dr = (r1 - r0) / segs;
+  for (let i = 0; i < segs; i++) {
+    const ua = r0 + i * dr, ub = ua + dr, um = (ua + ub) / 2;
+    const wx = midX + ux * um, wz = midZ + uz * um;
+    const roadY = terrainHeight(wx, wz) + 0.10;
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(dr + 0.15, 0.36, tunHalfW * 2 + 0.2), M.cobble);
+    pad.position.set(um, roadY - baseY - 0.16, 0);
+    pad.receiveShadow = true;
+    tunGroup.add(pad);
+    addRotatedBoxCollider(midX, midZ, ux, uz, ua, ub, -tunHalfW, tunHalfW, roadY, roadY - 0.6);
   }
 }
 
