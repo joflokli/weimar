@@ -1673,6 +1673,7 @@ function drawPixelWindow(ctx, x, y, w, h, opts = {}) {
 
 let schlossMats = null;
 let schlossEastGate = null;
+let schlossTowerPos = null;
 
 function schlossMaterials() {
   if (schlossMats) return schlossMats;
@@ -2121,12 +2122,12 @@ function hipRoofZ(group, mat, x0, x1, z0, z1, y, rh) {
 
 function hipRoofX(group, mat, x0, x1, z0, z1, y, rh) {
   const zm = (z0 + z1) / 2;
-  const ins = (z1 - z0) * 0.35;
+  const ins = Math.min((x1 - x0) * 0.32, (z1 - z0) * 0.45);
   const xa = x0 + ins, xb = x1 - ins;
-  addQuad(group, [[x0, y, z0], [xa, y + rh, zm], [xb, y + rh, zm], [x0, y, z1]], mat);
-  addQuad(group, [[x1, y, z0], [x1, y, z1], [xb, y + rh, zm], [xa, y + rh, zm]], mat);
-  addTriangle(group, [[x0, y, z0], [x1, y, z0], [xa, y + rh, zm]], mat);
-  addTriangle(group, [[x0, y, z1], [xa, y + rh, zm], [x1, y, z1]], mat);
+  addQuad(group, [[x0, y, z0], [x1, y, z0], [xb, y + rh, zm], [xa, y + rh, zm]], mat);
+  addQuad(group, [[xa, y + rh, zm], [xb, y + rh, zm], [x1, y, z1], [x0, y, z1]], mat);
+  addTriangle(group, [[x0, y, z0], [x0, y, z1], [xa, y + rh, zm]], mat);
+  addTriangle(group, [[x1, y, z0], [xb, y + rh, zm], [x1, y, z1]], mat);
 }
 
 function addDormer(group, M, x, yBase, z, mat, axis = 'z') {
@@ -2329,7 +2330,7 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
   const M = schlossMaterials();
   const bb = boundsOf(b.outer);
   const baseY = fh.avgY;
-  const floorAbs = fh.avgY + 0.12;
+  const floorAbs = fh.maxY + 0.25;
   const floorY = floorAbs - baseY;
   const yBot = floorY - 6.5;
 
@@ -2504,8 +2505,8 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
   attic.position.set(cx, southTop + 1.1, rzS - 0.27);
   attic.castShadow = true;
   castle.add(attic);
-  const atticCap = new THREE.Mesh(new THREE.BoxGeometry(rx1 - rx0, 0.25, 1.0), M.zinc);
-  atticCap.position.set(cx, southTop + 1.1, zS);
+  const atticCap = new THREE.Mesh(new THREE.BoxGeometry(rx1 - rx0, 0.25, 0.8), M.roof);
+  atticCap.position.set(cx, southTop + 0.15, zS + 0.15);
   castle.add(atticCap);
 
   addChimney(castle, M, rx0 + 2.5, southTop + 2.4, zS - wS * 0.5);
@@ -2598,8 +2599,8 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
   rBox(x0 + wW, zN, eInnerX, zN + wN, baseY + northTop + 0.4);
 
   // 5. INNENHOF + SÜD-DURCHFAHRT + TREPPE + SCHLOSSTURM
-  const court = new THREE.Mesh(new THREE.BoxGeometry(eInnerX - (x0 + wW), 0.5, zS - wS - (zN + wN)), M.cobble);
-  court.position.set((x0 + wW + eInnerX) / 2, floorY - 0.25, (zN + wN + zS - wS) / 2);
+  const court = new THREE.Mesh(new THREE.BoxGeometry(eInnerX - (x0 + wW), 2.5, zS - wS - (zN + wN)), M.cobble);
+  court.position.set((x0 + wW + eInnerX) / 2, floorY - 1.25, (zN + wN + zS - wS) / 2);
   court.receiveShadow = true;
   castle.add(court);
   rBox(x0 + wW, zN + wN, eInnerX, zS - wS, floorAbs);
@@ -2613,10 +2614,18 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
   const stairBottom = Math.min(terrainHeight(stBotPt.x, stBotPt.z), floorAbs - 0.31);
   addStepRampRotated(castle, M.cobble, origX, origZ, ux, uz, baseY, rzS + 6.5, rzS, cx - gateW / 2 - 0.6, cx + gateW / 2 + 0.6, stairBottom, floorAbs, 'z');
 
-  // Schlossturm at rotated SW corner
-  buildSchlossturm(castle, M, x0 + 4.42, zS - 4.42, yBot, baseY);
-  const tw = x0 + 4.42, tz = zS - 4.42;
-  rBox(tw - 4.25, tz - 4.25, tw + 4.25, tz + 4.25, baseY + 34.5);
+  // Place Schlossturm directly on the actual round tower base detected from the Bastille polygon
+  if (schlossTowerPos) {
+    const dxT = schlossTowerPos.x - origX, dzT = schlossTowerPos.z - origZ;
+    const lxT = dxT * ca - dzT * sa;
+    const lzT = dxT * sa + dzT * ca;
+    buildSchlossturm(castle, M, lxT, lzT, yBot, baseY);
+    rBox(lxT - 4.3, lzT - 4.3, lxT + 4.3, lzT + 4.3, baseY + 34.5);
+  } else {
+    buildSchlossturm(castle, M, x0 + 4.42, zS - 4.42, yBot, baseY);
+    const tw = x0 + 4.42, tz = zS - 4.42;
+    rBox(tw - 4.25, tz - 4.25, tw + 4.25, tz + 4.25, baseY + 34.5);
+  }
 }
 
 // ===========================================================================
@@ -2641,6 +2650,96 @@ function extrudePolygonWithNormalizedUV(shape, depth, uScale = 4.2) {
 }
 
 
+// Detects circular arc vertices belonging to the Schlossturm base on the Bastille polygon
+function extractBastilleTowerArc(ring) {
+  const n = ring.length;
+  const isArcVert = new Array(n).fill(false);
+  for (let i = 0; i < n; i++) {
+    const prev = ring[(i - 1 + n) % n], curr = ring[i], next = ring[(i + 1) % n];
+    const d1 = Math.hypot(curr.x - prev.x, curr.y - prev.y);
+    const d2 = Math.hypot(next.x - curr.x, next.y - curr.y);
+    if (d1 < 3.4 && d2 < 3.4) isArcVert[i] = true;
+  }
+
+  // Find longest contiguous run of arc vertices
+  let bestRun = [], curRun = [];
+  for (let k = 0; k < n * 2; k++) {
+    const idx = k % n;
+    if (isArcVert[idx]) {
+      if (curRun.length < n) curRun.push(idx);
+    } else {
+      if (curRun.length > bestRun.length) bestRun = curRun;
+      curRun = [];
+    }
+  }
+  if (curRun.length > bestRun.length) bestRun = curRun;
+
+  let tower = null;
+  const arcSet = new Set(bestRun);
+  if (bestRun.length >= 3) {
+    const pA = ring[bestRun[0]];
+    const pB = ring[bestRun[Math.floor(bestRun.length / 2)]];
+    const pC = ring[bestRun[bestRun.length - 1]];
+    const ax = pA.x, ay = -pA.y, bx = pB.x, by = -pB.y, cx = pC.x, cy = -pC.y;
+    const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+    if (Math.abs(d) > 1e-3) {
+      const ux = ((ax * ax + ay * ay) * (by - cy) + (bx * bx + by * by) * (cy - ay) + (cx * cx + cy * cy) * (ay - by)) / d;
+      const uz = ((ax * ax + ay * ay) * (cx - bx) + (bx * bx + by * by) * (ax - cx) + (cx * cx + cy * cy) * (bx - ax)) / d;
+      const r = Math.hypot(ux - ax, uz - ay);
+      if (r >= 2.8 && r <= 6.8) tower = { x: ux, z: uz, r };
+    }
+    if (!tower) {
+      let sx = 0, sz = 0;
+      for (const idx of bestRun) { sx += ring[idx].x; sz += -ring[idx].y; }
+      tower = { x: sx / bestRun.length, z: sz / bestRun.length, r: 4.2 };
+    }
+  }
+
+  // Clean polygonal ring excluding interior curved tower vertices (for accurate roof fitting!)
+  const roofRing = [];
+  for (let i = 0; i < n; i++) {
+    if (!arcSet.has(i) || i === bestRun[0] || i === bestRun[bestRun.length - 1]) {
+      roofRing.push(ring[i]);
+    }
+  }
+  return { tower, arcSet, roofRing: roofRing.length >= 3 ? roofRing : ring };
+}
+
+// Builds a roof whose eaves match every wall edge of an arbitrary polygon 1:1
+function addPolygonRoof(group, ring, h, rh, mat) {
+  const orient = footprintOrientation(ring);
+  const ca = Math.cos(orient.angle), sa = Math.sin(orient.angle);
+  const uMin = orient.minX, uMax = orient.maxX;
+  const vMin = orient.minZ, vMax = orient.maxZ;
+  const inset = Math.min((uMax - uMin) * 0.22, (vMax - vMin) * 0.45);
+  const uA = uMin + inset, uB = uMax - inset, vMid = (vMin + vMax) * 0.5;
+
+  const toLocal = p => {
+    const vx = p.x - orient.cx, vz = -p.y - orient.cz;
+    return { u: vx * ca - vz * sa, v: vx * sa + vz * ca };
+  };
+  const toWorldXZ = (u, v) => ({
+    x: orient.cx + u * ca + v * sa,
+    z: orient.cz - u * sa + v * ca
+  });
+
+  const n = ring.length;
+  for (let i = 0; i < n; i++) {
+    const p0 = ring[i], p1 = ring[(i + 1) % n];
+    const l0 = toLocal(p0), l1 = toLocal(p1);
+    const q0u = Math.max(uA, Math.min(uB, l0.u));
+    const q1u = Math.max(uA, Math.min(uB, l1.u));
+    const w0 = { x: p0.x, z: -p0.y }, w1 = { x: p1.x, z: -p1.y };
+    const r0 = toWorldXZ(q0u, vMid), r1 = toWorldXZ(q1u, vMid);
+
+    if (Math.hypot(r1.x - r0.x, r1.z - r0.z) > 0.08) {
+      addQuad(group, [[w0.x, h, w0.z], [w1.x, h, w1.z], [r1.x, h + rh, r1.z], [r0.x, h + rh, r0.z]], mat);
+    } else {
+      addTriangle(group, [[w0.x, h, w0.z], [w1.x, h, w1.z], [r0.x, h + rh, r0.z]], mat);
+    }
+  }
+}
+
 function buildBastille(group, b, spec, fh) {
   const M = schlossMaterials();
   const shape = shapeFromBuilding(b);
@@ -2653,62 +2752,62 @@ function buildBastille(group, b, spec, fh) {
   plinth.position.y = -plinthDepth + 0.05;
   group.add(plinth);
 
+  const info = extractBastilleTowerArc(b.outer);
+
   const bodyGeo = extrudePolygonWithNormalizedUV(shape, h, 4.2);
   const body = new THREE.Mesh(bodyGeo, [M.slate, M.bastillePlaster]);
   body.castShadow = body.receiveShadow = true;
   group.add(body);
 
-  for (const p of b.outer) {
+  // Yellow Eckquader ONLY at sharp building corners (never around the round tower base!)
+  const n = b.outer.length;
+  for (let i = 0; i < n; i++) {
+    if (info.arcSet.has(i)) continue;
+    const prev = b.outer[(i - 1 + n) % n], p = b.outer[i], next = b.outer[(i + 1) % n];
+    const d1 = Math.hypot(p.x - prev.x, p.y - prev.y);
+    const d2 = Math.hypot(next.x - p.x, next.y - p.y);
+    if (d1 < 3.4 || d2 < 3.4) continue;
     const quoin = new THREE.Mesh(new THREE.BoxGeometry(0.46, h, 0.46), M.bastilleQuoin);
     quoin.position.set(p.x, h / 2, -p.y);
     quoin.castShadow = true;
     group.add(quoin);
   }
 
-  // Orient roof, Ziergiebel & portal strictly to the true polygon orientation (no oversized bounding box!)
-  const orient = footprintOrientation(b.outer);
-  const wrap = new THREE.Group();
-  wrap.position.set(orient.cx, 0, orient.cz);
-  wrap.rotation.y = orient.angle;
-  group.add(wrap);
-
-  const x0 = orient.minX, x1 = orient.maxX, z0 = orient.minZ, z1 = orient.maxZ;
-  const cxL = (x0 + x1) / 2, czL = (z0 + z1) / 2;
+  // Exact polygon-hugging slate roof (fits underlying walls 1:1, skips the round tower base!)
   const rh = 4.2;
+  addPolygonRoof(group, info.roofRing, h, rh, M.slate);
 
-  if (orient.dy >= orient.dx) {
-    const xm = cxL;
-    addQuad(wrap, [[x0, h, z1], [xm, h + rh, z1], [xm, h + rh, z0], [x0, h, z0]], M.slate);
-    addQuad(wrap, [[xm, h + rh, z1], [x1, h, z1], [x1, h, z0], [xm, h + rh, z0]], M.slate);
-    addTriangle(wrap, [[x0, h, z1], [xm, h + rh, z1], [x1, h, z1]], M.slate);
-    addTriangle(wrap, [[x0, h, z0], [x1, h, z0], [xm, h + rh, z0]], M.slate);
-  } else {
-    gableRoofX(wrap, M.slate, x0, x1, z0, z1, h, rh);
+  // Find longest South/Burgplatz-facing wall edge for Sandstone Gateway Portal & Ziergiebel
+  let bestEdge = null, bestLen = -1;
+  for (let i = 0; i < info.roofRing.length; i++) {
+    const a = info.roofRing[i], q = info.roofRing[(i + 1) % info.roofRing.length];
+    const edx = q.x - a.x, edz = -(q.y - a.y);
+    const len = Math.hypot(edx, edz);
+    if (len > bestLen && (-a.y > -boundsOf(info.roofRing).cy || edx < 0)) {
+      bestLen = len; bestEdge = { a, q, edx, edz, len };
+    }
   }
-
-  // White stepped Renaissance Ziergiebel + sandstone portal facing Burgplatz (+Z / -X side)
-  const gableFaceZ = z1 + 0.14;
-  const zier = new THREE.Mesh(new THREE.BoxGeometry(Math.min(7.2, orient.dx * 0.55), rh * 0.86, 0.26), M.bastilleGable);
-  zier.position.set(x0 + Math.min(4.8, orient.dx * 0.35), h + rh * 0.43, gableFaceZ);
-  wrap.add(zier);
-  const crest = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.85, 0.32), M.trimLight);
-  crest.position.set(x0 + Math.min(4.8, orient.dx * 0.35), h + rh * 0.92, gableFaceZ);
-  wrap.add(crest);
-
-  const px = x0 + 2.2, pz = z1 + 0.18;
-  const portal = new THREE.Mesh(new THREE.BoxGeometry(3.4, 5.0, 0.44), M.stone);
-  portal.position.set(px, 2.5, pz);
-  portal.castShadow = true;
-  wrap.add(portal);
-  const archVoid = new THREE.Mesh(new THREE.BoxGeometry(1.9, 3.5, 0.50), M.dark);
-  archVoid.position.set(px, 1.75, pz);
-  wrap.add(archVoid);
-  const arms = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.0, 0.50), M.trimLight);
-  arms.position.set(px, 4.25, pz);
-  wrap.add(arms);
-  const butt = new THREE.Mesh(new THREE.BoxGeometry(0.9, 3.0, 1.0), M.stone);
-  butt.position.set(x0 - 0.15, 1.5, pz - 0.15);
-  wrap.add(butt);
+  if (bestEdge) {
+    const { a, edx, edz, len } = bestEdge;
+    const ang = -Math.atan2(edz, edx);
+    const ex = a.x + edx * 0.25, ez = -a.y + edz * 0.25;
+    const pGroup = new THREE.Group();
+    pGroup.position.set(ex, 0, ez);
+    pGroup.rotation.y = ang;
+    const portal = new THREE.Mesh(new THREE.BoxGeometry(3.4, 5.0, 0.46), M.stone);
+    portal.position.set(0, 2.5, 0.16);
+    pGroup.add(portal);
+    const archVoid = new THREE.Mesh(new THREE.BoxGeometry(1.9, 3.5, 0.52), M.dark);
+    archVoid.position.set(0, 1.75, 0.16);
+    pGroup.add(archVoid);
+    const arms = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.0, 0.52), M.trimLight);
+    arms.position.set(0, 4.25, 0.16);
+    pGroup.add(arms);
+    const zier = new THREE.Mesh(new THREE.BoxGeometry(Math.min(6.4, len * 0.5), rh * 0.8, 0.28), M.bastilleGable);
+    zier.position.set(len * 0.22, h + rh * 0.4, 0.12);
+    pGroup.add(zier);
+    group.add(pGroup);
+  }
 }
 
 function buildHofdamenhaus(group, b, spec, fh) {
@@ -2736,7 +2835,7 @@ function buildHofdamenhaus(group, b, spec, fh) {
 
   const cxL = (orient.minX + orient.maxX) / 2, czL = (orient.minZ + orient.maxZ) / 2;
   const rh = 4.2;
-  hipRoofX(wrap, M.slate, orient.minX - 0.2, orient.maxX + 0.2, orient.minZ - 0.2, orient.maxZ + 0.2, h, rh);
+  addPolygonRoof(group, b.outer, h, 4.2, M.slate);
   addDormer(wrap, M, cxL, h + 0.45, orient.maxZ - 0.7, M.slate, 'z');
   const spire = new THREE.Mesh(new THREE.ConeGeometry(0.42, 2.5, 6), M.slate);
   spire.position.set(cxL - 1.0, h + rh + 1.0, czL);
@@ -3401,6 +3500,7 @@ function flushTiles() {
 function clearWorld() {
   schlossMats = null;
   schlossEastGate = null;
+  schlossTowerPos = null;
   for (const o of worldObjects) {
     scene.remove(o);
     if (genericMats && genericMats.includes(o.material)) o.geometry.dispose();
@@ -3907,6 +4007,14 @@ async function build(data) {
         if (!best || a > bestA) { if (best) best.skip = true; best = w; bestA = a; }
         else if (!(w.tags && w.tags.name)) w.skip = true;
       }
+    }
+  }
+
+  // Pre-detect exact round base of Schlossturm from Bastille OSM polygon before building Stadtschloss
+  for (const w of list) {
+    if (w.spec && w.spec.style === 'bastille') {
+      const info = extractBastilleTowerArc(w.outer);
+      if (info.tower) { schlossTowerPos = info.tower; break; }
     }
   }
 
