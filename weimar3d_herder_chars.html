@@ -463,20 +463,33 @@ function rebuildIlmIndexFromPts(pts) {
   rebuildIlmIndexFromPts(pts);
 })();
 
-// Stitch real OSM waterway=river ("Ilm") segments from upstream South -> downstream North
-function buildIlmFromOSM(riverWays) {
-  if (!riverWays || riverWays.length < 3) return false;
+let ilmOsmLoaded = false;
+let ilmLoadPromise = null;
+
+function buildIlmFromOSM(elements) {
   const chains = [];
-  for (const w of riverWays) {
-    if (!w.geometry || w.geometry.length < 2) continue;
-    const pts = w.geometry.map(p => [(p.lon - LON) * MX, (p.lat - LAT) * MZ]);
+  const pushGeom = (geom) => {
+    if (!geom || geom.length < 2) return;
+    const pts = geom.map(p => [(p.lon - LON) * MX, (p.lat - LAT) * MZ]);
     const mid = pts[Math.floor(pts.length / 2)];
-    if (Math.hypot(mid[0], mid[1]) > 14000) continue;
+    if (Math.hypot(mid[0], mid[1]) > 14000) return;
     chains.push(pts);
+  };
+
+  for (const e of elements || []) {
+    if (e.type === 'way' && e.tags && e.tags.waterway === 'river' && e.geometry) {
+      if (!e.tags.name || e.tags.name === 'Ilm') pushGeom(e.geometry);
+    } else if (e.type === 'relation' && e.tags && e.tags.waterway === 'river' && e.members) {
+      if (!e.tags.name || e.tags.name === 'Ilm') {
+        for (const m of e.members) {
+          if (m.type === 'way' && m.geometry && m.role !== 'side_stream') pushGeom(m.geometry);
+        }
+      }
+    }
   }
   if (chains.length < 3) return false;
 
-  // Start from southernmost upstream segment
+  // Start from southernmost upstream point (Taubach / Mellingen)
   let startIdx = 0, minN = Infinity;
   for (let i = 0; i < chains.length; i++) {
     if (chains[i][0][1] < minN) { minN = chains[i][0][1]; startIdx = i; }
@@ -485,45 +498,74 @@ function buildIlmFromOSM(riverWays) {
   used[startIdx] = true;
   const ordered = [...chains[startIdx]];
 
+  // Chain downstream segments end-to-start, skipping duplicate island side-channels
   for (let step = 1; step < chains.length; step++) {
     const end = ordered[ordered.length - 1];
-    let bestI = -1, bestD = 320, rev = false;
+    let bestI = -1, bestD = 350, rev = false;
     for (let i = 0; i < chains.length; i++) {
       if (used[i]) continue;
       const c = chains[i];
       const dStart = Math.hypot(c[0][0] - end[0], c[0][1] - end[1]);
       if (dStart < bestD) { bestD = dStart; bestI = i; rev = false; }
       const dEnd = Math.hypot(c[c.length - 1][0] - end[0], c[c.length - 1][1] - end[1]);
-      if (dEnd < bestD * 0.75) { bestD = dEnd; bestI = i; rev = true; }
+      if (dEnd < bestD * 0.65) { bestD = dEnd; bestI = i; rev = true; }
     }
     if (bestI < 0) break;
     used[bestI] = true;
     const seg = rev ? chains[bestI].slice().reverse() : chains[bestI];
-    // Skip short parallel braid if its end loops back near already-visited river
-    const segEnd = seg[seg.length - 1];
-    if (Math.hypot(segEnd[0] - end[0], segEnd[1] - end[1]) < 8) continue;
-    for (let k = (bestD < 1.5 ? 1 : 0); k < seg.length; k++) {
-      ordered.push(seg[k]);
+    const segMid = seg[Math.floor(seg.length / 2)];
+    // Skip parallel island braid if midpoint is already right next to the stitched channel
+    let dup = false;
+    for (let k = Math.max(0, ordered.length - 40); k < ordered.length; k++) {
+      if (Math.hypot(ordered[k][0] - segMid[0], ordered[k][1] - segMid[1]) < 16) { dup = true; break; }
     }
+    if (dup && Math.hypot(seg[seg.length - 1][0] - end[0], seg[seg.length - 1][1] - end[1]) < 35) continue;
+    for (let k = (bestD < 1.5 ? 1 : 0); k < seg.length; k++) ordered.push(seg[k]);
   }
-  if (ordered.length < 20) return false;
+  if (ordered.length < 25) return false;
 
-  // Subsample to <= 16 m steps for smooth water ribbon & bank queries
   const dense = [ordered[0]];
   for (let i = 1; i < ordered.length; i++) {
     const a = dense[dense.length - 1], b = ordered[i];
     const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (d < 1.0) continue;
-    const sub = Math.max(1, Math.ceil(d / 15));
+    const sub = Math.max(1, Math.ceil(d / 12));
     for (let k = 1; k <= sub; k++) {
       const f = k / sub;
       dense.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]);
     }
   }
+
   rebuildIlmIndexFromPts(dense);
   rebuildGroundMesh();
   rebuildRiverMesh();
+  ilmOsmLoaded = true;
+  if (typeof mapBaseDirty !== 'undefined') mapBaseDirty = true;
   return true;
+}
+
+async function ensureIlmFromOSM() {
+  if (ilmOsmLoaded) return true;
+  if (ilmLoadPromise) return ilmLoadPromise;
+  const ILM_QUERY = `[out:json][timeout:30];(way["waterway"="river"](50.93,11.24,51.03,11.43);relation["waterway"="river"](50.93,11.24,51.03,11.43););out geom;`;
+  ilmLoadPromise = (async () => {
+    for (const server of SERVERS) {
+      try {
+        const res = await fetch(server, {
+          method: 'POST',
+          body: 'data=' + encodeURIComponent(ILM_QUERY),
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+        });
+        if (!res.ok) continue;
+        const json = await res.json();
+        if (buildIlmFromOSM(json.elements)) return true;
+      } catch (e) {
+        console.warn('Ilm fetch failed', server, e);
+      }
+    }
+    return false;
+  })();
+  return ilmLoadPromise;
 }
 
 function ilmClosest(x, z) {
@@ -644,8 +686,8 @@ function terrainHeight(x, z) {
   const floodY = Math.max(waterY + 2.5, Math.min(platY, waterY + 6.2));
 
   // Realistic ~12-14 m Ilm channel width (chHalf = 7.4..11.5 m) so bank buildings stay dry!
-  const chHalf = 7.4 + Math.min(4.2, Math.hypot(E, N) * 0.0016);
-  const bankEnd = chHalf + 8.5;
+  const chHalf = 6.4 + Math.min(3.0, Math.hypot(E, N) * 0.0012);
+  const bankEnd = chHalf + 7.5;
 
   let h;
   if (ic.dist <= chHalf) {
@@ -815,7 +857,7 @@ function rebuildRiverMesh() {
   const cWater = new THREE.Color('#36708e');
   const cFoam = new THREE.Color('#dff5ff');
   const tmp = new THREE.Color();
-  const halfW = 6.2; // true ~12.4 m Weimar Ilm width!
+  const halfW = 5.6;
 
   for (let i = 0; i < ILM_LUT.length; i++) {
     const p = ILM_LUT[i];
@@ -4571,7 +4613,8 @@ async function build(data) {
   }
 
   // Update ground + Ilm river to exact OSM GPS course BEFORE placing buildings, Sternbrücke, roads & trees!
-  const ilmFromOsm = buildIlmFromOSM(riverWays);
+  let ilmFromOsm = buildIlmFromOSM(riverWays);
+  if (!ilmFromOsm) ilmFromOsm = await ensureIlmFromOSM();
 
   // Stadtschloss: doppelte Outer-Ringe der OSM-Relation unterdrücken;
   // benannte Teilgebäude (z. B. Residenz-Café) bleiben erhalten
@@ -4638,7 +4681,7 @@ async function build(data) {
   mapBaseDirty = true;
   unstick();
   updateStreetBar(player.x, player.z);
-  status(`${count} Gebäude · ${landmarkCount} Landmarken · ${roadWays.length} OSM-Wege (${roadMeshes.length} Straßen-Meshes) · ${ilmFromOsm ? 'OSM-Ilm aktiv' : 'Fallback-Ilm'}`);
+  status(`${count} Gebäude · ${landmarkCount} Landmarken · ${ilmFromOsm ? 'OSM-Ilm aktiv (' + ILM_LUT.length + ' Pkt)' : 'Fallback-Ilm'}`);
   $('charModal').style.display = 'block';
   } finally { building = false; }
 }
