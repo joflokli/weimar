@@ -144,18 +144,20 @@ const smoothstep = t => {
 const ILM_CTRL = [
   [-5000, 3200],
   [-2000, 1250],
-  [-813,   545],  // east of Römisches Haus
-  [-434,   460],  // west of Goethes Gartenhaus
-  [-110,   336],  // right along the eastern edge of Reithaus
-  [  86,   310],  // Sternbrücke (50.98027, 11.33413)
-  [ 187,   334],  // Kegelbrücke (50.98118, 11.33447)
-  [ 550,   420],  // Brühl / Friedensbrücke
-  [ 834,   951],  // Ilmviadukt (50.98699, 11.34327)
-  [1220,  1420],  // Webicht / Karolinenpromenade
-  [1510,  1960],  // north-west edge of Tiefurt
-  [1675,  2380],  // north of Schloss Tiefurt (50.99389, 11.36361)
-  [1950,  2950],  // Kromsdorf bend
-  [4000,  5500]
+  [-1367,  703],  // Hängebrücke/Schaukelbrücke (50.96722, 11.33972), östlicher Parkteil
+  [ -933,  435],  // Römisches Haus am Westufer (50.97111, 11.33556)
+  [ -377,  455],  // Goethes Gartenhaus am Osthang (50.97611, 11.33689) – Fluss westlich davon
+  [   90,  274],  // Sternbrücke (50.98031, 11.33361), westlichste Ausdehnung des Parks
+  [  271,  252],  // Kegelbrücke (50.98193, 11.33283), Burgmühle/Ilmwehr
+  [  402,  298],  // Fuß des Goethe- und Schiller-Archivs reicht an die Ilm (50.98311, 11.33380)
+  [  577,  209],  // Friedensbrücke B7 (50.98469, 11.33268) – Biegung der Ilm um das Horn
+  [  700,  430],  // Ilmknie am Kirschberg, Übergang ins Webicht
+  [  834,  951],  // Ilmviadukt (50.98699, 11.34327)
+  [ 1220, 1800],  // Webicht / Karolinenpromenade, Richtung Tiefurter Brücke
+  [ 1510, 2100],  // nordwestlicher Rand von Tiefurt
+  [ 1675, 2380],  // nördlich von Schloss Tiefurt (50.99389, 11.36361)
+  [ 1950, 2950],  // Kromsdorf bend
+  [ 4000, 5500]
 ];
 function ilmAxisE(N) {
   if (N <= ILM_CTRL[0][0]) return ILM_CTRL[0][1];
@@ -193,8 +195,8 @@ function ilmClosest(x, z) {
 const ILM_WEIRS = [
   { N: -1445, drop: 1.2, name: 'Wehr Klostermühle (Oberweimar)' },
   { N:  -590, drop: 1.4, name: 'Wehr Sägemühle (Park an der Ilm)' },
-  { N:   334, drop: 1.4, name: 'Burgmühlenwehr (Kegelbrücke / Stadtschloss)' },
-  { N:   700, drop: 1.2, name: 'Wehr Karlsmühle (Brühl)' }
+  { N:   275, drop: 1.4, name: 'Burgmühlenwehr (Kegelbrücke / Stadtschloss)' },
+  { N:   380, drop: 1.2, name: 'Wehr Karlsmühle (Brühl)' }
 ];
 
 function ilmWaterLevel(N) {
