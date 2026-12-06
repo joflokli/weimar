@@ -140,121 +140,174 @@ const smoothstep = t => {
   return c * c * (3 - 2 * c);
 };
 
-// Real-world Ilm course through Weimar: [N (m north of Markt), E (m east of Markt)]
-const ILM_CTRL = [
-  [-5000, 3200],
-  [-2000, 1250],
-  [-1367,  703],  // Hängebrücke/Schaukelbrücke (50.96722, 11.33972), östlicher Parkteil
-  [ -933,  435],  // Römisches Haus am Westufer (50.97111, 11.33556)
-  [ -377,  455],  // Goethes Gartenhaus am Osthang (50.97611, 11.33689) – Fluss westlich davon
-  [   90,  274],  // Sternbrücke (50.98031, 11.33361), westlichste Ausdehnung des Parks
-  [  271,  252],  // Kegelbrücke (50.98193, 11.33283), Burgmühle/Ilmwehr
-  [  402,  222],  // Ilm westlich des Goethe- und Schiller-Archivs (50.98311, 11.33380)
-  [  577,  209],  // Friedensbrücke B7 (50.98469, 11.33268) – Biegung der Ilm um das Horn
-  [  700,  430],  // Ilmknie am Kirschberg, Übergang ins Webicht
-  [  834,  951],  // Ilmviadukt (50.98699, 11.34327)
-  [ 1220, 1800],  // Webicht / Karolinenpromenade, Richtung Tiefurter Brücke
-  [ 1510, 2100],  // nordwestlicher Rand von Tiefurt
-  [ 1675, 2380],  // nördlich von Schloss Tiefurt (50.99389, 11.36361)
-  [ 1950, 2950],  // Kromsdorf bend
-  [ 4000, 5500]
-];
-function ilmAxisE(N) {
-  if (N <= ILM_CTRL[0][0]) return ILM_CTRL[0][1];
-  const last = ILM_CTRL.length - 1;
-  if (N >= ILM_CTRL[last][0]) return ILM_CTRL[last][1];
-  let i = 0;
-  while (i < last - 1 && N > ILM_CTRL[i + 1][0]) i++;
-  const p0 = ILM_CTRL[Math.max(0, i - 1)][1];
-  const p1 = ILM_CTRL[i][1];
-  const p2 = ILM_CTRL[i + 1][1];
-  const p3 = ILM_CTRL[Math.min(last, i + 2)][1];
-  const t = (N - ILM_CTRL[i][0]) / (ILM_CTRL[i + 1][0] - ILM_CTRL[i][0]);
-  const t2 = t * t, t3 = t2 * t;
-  return 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
-}
 
-// Precomputed deterministic LUT for the Ilm curve (eliminates Newton divergence & terrain spikes)
+// Real-world Ilm course traced 1:1 from Google Maps (Taubach -> Ehringsdorf -> Oberweimar ->
+// Park an der Ilm -> Sternbrücke -> Friedensbrücke -> Ilmviadukt -> Tiefurt horseshoe -> Kromsdorf -> Denstedt)
+const ILM_PATH = [
+  [ 5600, -5200],  // upstream SE beyond Taubach
+  [ 4370, -3500],  // Taubach (Ilmtalstraße)
+  [ 3520, -3060],  // Taubach west bend
+  [ 2610, -2620],  // Taubach -> Ehringsdorf
+  [ 1630, -2170],  // Ehringsdorf (Kipperquelle)
+  [ 1350, -1890],  // Walkmühle Ehringsdorf
+  [ 1060, -1605],  // Klostermühle Oberweimar (50.96507, 11.34482)
+  [  703, -1367],  // Schaukelbrücke / Park an der Ilm Süd
+  [  440,  -933],  // Römisches Haus
+  [  455,  -377],  // Goethes Gartenhaus
+  [  273,    96],  // Sternbrücke (50.98038, 11.33358)
+  [  245,   271],  // Kegelbrücke / Burgmühle
+  [  218,   402],  // Goethe- & Schiller-Archiv
+  [  212,   577],  // Friedensbrücke / Weimar Atrium
+  [  358,   745],  // Kirschberg bend
+  [  688,   846],  // Schießhaus west bend
+  [  951,   834],  // Ilmviadukt (Sechsbogenbrücke)
+  [ 1420,   740],  // East of Ilmviadukt (south dip along Webicht)
+  [ 1840,   700],  // Tiefurter Allee / Webicht bend
+  [ 2120,   890],  // Bike Park Weimar / SW Tiefurt
+  [ 2195,  1225],  // Schlosspark Tiefurt south
+  [ 2300,  1670],  // Schloss Tiefurt west/north horseshoe
+  [ 2650,  1415],  // Schloss Tiefurt east dip
+  [ 2860,  1890],  // Tiefurt -> Kromsdorf
+  [ 2825,  2340],  // Kromsdorf-Süd
+  [ 2755,  2760],  // Schloss Kromsdorf (51.0043, 11.3690)
+  [ 3210,  3040],  // North bend toward Denstedt
+  [ 3710,  2360],  // Burg Denstedt (51.0007, 11.3826)
+  [ 5070,  2560]   // Downstream East beyond Denstedt
+];
+
+// Catmull-Rom LUT along the 2D Ilm polyline with exact downstream arc-length s (meters)
 const ILM_LUT = [];
-for (let N = -5000; N <= 4000; N += 50) {
-  ILM_LUT.push({ n: N, e: ilmAxisE(N) });
-}
+(function buildIlmLut() {
+  const n = ILM_PATH.length;
+  let s = 0, prevE = ILM_PATH[0][0], prevN = ILM_PATH[0][1];
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = ILM_PATH[Math.max(0, i - 1)];
+    const p1 = ILM_PATH[i];
+    const p2 = ILM_PATH[i + 1];
+    const p3 = ILM_PATH[Math.min(n - 1, i + 2)];
+    const segLen = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+    const steps = Math.max(4, Math.ceil(segLen / 18));
+    for (let k = (i === 0 ? 0 : 1); k <= steps; k++) {
+      const t = k / steps, t2 = t * t, t3 = t2 * t;
+      const e = 0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3);
+      const nCoord = 0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3);
+      s += Math.hypot(e - prevE, nCoord - prevN);
+      ILM_LUT.push({ e, n: nCoord, s });
+      prevE = e; prevN = nCoord;
+    }
+  }
+})();
 
 function ilmClosest(x, z) {
   const N = -z;
-  let bestD2 = Infinity, bestN = N, bestE = ilmAxisE(N);
+  let bestD2 = Infinity, bestE = ILM_LUT[0].e, bestN = ILM_LUT[0].n, bestS = 0;
+  let bestTx = 0, bestTn = 1;
   for (let i = 0; i < ILM_LUT.length - 1; i++) {
     const a = ILM_LUT[i], b = ILM_LUT[i + 1];
-    if (b.n < N - 2600 || a.n > N + 2600) continue;
     const vx = b.e - a.e, vn = b.n - a.n;
-    const wx = x - a.e, wn = N - a.n;
     const len2 = vx * vx + vn * vn || 1;
-    const t = Math.max(0, Math.min(1, (wx * vx + wn * vn) / len2));
+    const t = Math.max(0, Math.min(1, ((x - a.e) * vx + (N - a.n) * vn) / len2));
     const pe = a.e + t * vx, pn = a.n + t * vn;
     const d2 = (x - pe) * (x - pe) + (N - pn) * (N - pn);
     if (d2 < bestD2) {
       bestD2 = d2;
-      bestE = pe;
-      bestN = pn;
+      bestE = pe; bestN = pn;
+      bestS = a.s + t * (b.s - a.s);
+      const len = Math.sqrt(len2);
+      bestTx = vx / len; bestTn = vn / len;
     }
   }
   const dist = Math.sqrt(bestD2);
-  const riverEAtZ = ilmAxisE(N);
-  // Outside the narrow meander corridor, West of Ilm is strictly < 0 and East of Ilm is strictly > 0
-  let sign;
-  if (Math.abs(x - riverEAtZ) > 160) {
-    sign = x >= riverEAtZ ? 1 : -1;
-  } else {
-    const de = (ilmAxisE(bestN + 2) - ilmAxisE(bestN - 2)) * 0.25;
-    sign = (x - bestE - de * (N - bestN)) >= 0 ? 1 : -1;
-  }
-  return { n: bestN, e: bestE, dist, signedDist: sign * dist };
+  // Right-hand bank normal looking downstream (+East when flowing North)
+  const sign = ((x - bestE) * bestTn - (N - bestN) * bestTx) >= 0 ? 1 : -1;
+  return { n: bestN, e: bestE, s: bestS, dist, signedDist: sign * dist };
 }
 
-// 4 real Ilm weirs / waterfalls in Weimar (upstream south -> downstream north)
+// Compatibility helper for core Weimar north-south band (N = -1800..650)
+function ilmAxisE(N) {
+  let bestE = 273, bestDn = Infinity;
+  for (const p of ILM_LUT) {
+    if (p.s > 8400) break; // before Ilmviadukt east bend
+    const dn = Math.abs(p.n - N);
+    if (dn < bestDn) { bestDn = dn; bestE = p.e; }
+  }
+  return bestE;
+}
+
+// 4 real Ilm weirs mapped to exact downstream arc-length s along ILM_LUT
+function arcSAtN(targetN) {
+  let bestS = 0, bestDn = Infinity;
+  for (const p of ILM_LUT) {
+    if (p.s > 8200) break;
+    const dn = Math.abs(p.n - targetN);
+    if (dn < bestDn) { bestDn = dn; bestS = p.s; }
+  }
+  return bestS;
+}
+
 const ILM_WEIRS = [
-  { N: -1445, drop: 1.2, name: 'Wehr Klostermühle (Oberweimar)' },
-  { N:  -590, drop: 1.4, name: 'Wehr Sägemühle (Park an der Ilm)' },
-  { N:   275, drop: 1.4, name: 'Burgmühlenwehr (Kegelbrücke / Stadtschloss)' },
-  { N:   380, drop: 1.2, name: 'Wehr Karlsmühle (Brühl)' }
+  { N: -1605, s: arcSAtN(-1605), drop: 1.2, name: 'Wehr Klostermühle (Oberweimar)' },
+  { N:  -590, s: arcSAtN( -590), drop: 1.4, name: 'Wehr Sägemühle (Park an der Ilm)' },
+  { N:   275, s: arcSAtN(  275), drop: 1.4, name: 'Burgmühlenwehr (Kegelbrücke / Stadtschloss)' },
+  { N:   380, s: arcSAtN(  380), drop: 1.2, name: 'Wehr Karlsmühle (Brühl)' }
 ];
 
-function ilmWaterLevel(N) {
-  let y = -4.9 - 0.0020 * N;
+const S_MARKT = arcSAtN(0);
+function ilmWaterLevelByS(s) {
+  let y = -4.9 - 0.0017 * (s - S_MARKT);
   for (const w of ILM_WEIRS) {
-    y -= w.drop * smoothstep((N - (w.N - 4)) / 8);
+    y -= w.drop * smoothstep((s - (w.s - 4)) / 8);
   }
   return y;
 }
+function ilmWaterLevel(N) {
+  return ilmWaterLevelByS(arcSAtN(N));
+}
 
-function plateauHeight(E, N, dPerp) {
-  // 1. Thüringer Becken to the West (Weimar-West, Tröbsdorf, Gaberndorf ~270–280 m NHN)
+// True Weimar elevation model calibrated to Google Maps Gelände contours (200 m / 300 m / 400 m NHN; 0 m = 208.6 m NHN)
+function plateauHeight(E, N, ic) {
+  // 1. Thüringer Becken to the West (Weimar-West ~245 m, Tröbsdorf ~275 m, Gaberndorf ~274 m NHN)
   const westDist = Math.max(0, -E - 220);
-  const westRise = 64 * (1 - Math.exp(-westDist / 2400)) * smoothstep((-E - 140) / 360);
+  const westRise = 64 * (1 - Math.exp(-westDist / 2200)) * smoothstep((-E - 140) / 360);
 
-  // 2. Gradual southward rise toward Ilm-Saale-Platte (Schönblick ~260 m, Gelmeroda ~330 m, Belvedere ~305 m NHN)
-  const southDist = Math.max(0, -N - 500);
-  const southRise = 96 * smoothstep(southDist / 4800) + 0.005 * Math.max(0, southDist - 2200);
+  // 2. Southward rise toward Ilm-Saale-Platte (Schönblick ~260 m, Belvedere ~305 m, Gelmeroda ~330 m NHN)
+  const southDist = Math.max(0, -N - 480);
+  const southRise = 94 * smoothstep(southDist / 4500) + 0.006 * Math.max(0, southDist - 2100);
 
-  // 3. Gentle Kirschbachtal depression running SW -> NE just west of Schönblick
+  // 3. West/SW tributary valleys clearly visible on Google Maps Gelände:
+  //    - Kirschbachtal (SW -> NE west of Schönblick)
   const kx = E + 1500 - 0.55 * (N + 800);
-  const inKirsch = smoothstep((N + 3400) / 800) * smoothstep((250 - N) / 600);
-  const kirschbach = -16 * Math.exp(-(kx * kx) / (2 * 360 * 360)) * inKirsch;
+  const inKirsch = smoothstep((N + 3500) / 800) * smoothstep((250 - N) / 600);
+  const kirschbach = -16 * Math.exp(-(kx * kx) / (2 * 380 * 380)) * inKirsch;
 
-  // 4. Großer Ettersberg ridge to the NW/North (peaks ~478 m NHN = +270 m above Markt)
-  const ebMask = smoothstep((N - 1350) / 1400) * smoothstep((2100 - E) / 2600);
-  const ebNorthFade = 1 - 0.45 * smoothstep((N - 4700) / 1800);
-  const ettersberg = 195 * ebMask * ebNorthFade;
+  //    - Lottenbach / Schützengraben crease (Tröbsdorf/West -> center)
+  const lx = N - 120 + 0.16 * E;
+  const inLotte = smoothstep((E + 4200) / 800) * smoothstep((-E - 80) / 400);
+  const lottenbach = -12 * Math.exp(-(lx * lx) / (2 * 340 * 340)) * inLotte;
 
-  // 5. Gentle eastern slopes (Webicht, Horn, Oberweimar) — strictly East of the Ilm
-  const eastSlope = dPerp > 115
-    ? 68 * (1 - Math.exp(-(dPerp - 115) / 1500))
+  //    - Asbachtal crease (NW -> Weimarhallenpark -> Friedensbrücke)
+  const ax = N - 580 + 0.38 * E;
+  const inAsbach = smoothstep((E + 3200) / 700) * smoothstep((150 - E) / 450);
+  const asbach = -14 * Math.exp(-(ax * ax) / (2 * 360 * 360)) * inAsbach;
+
+  // 4. Großer Ettersberg ridge (NW/N: Buchenwald ~435 m, summit ~478 m NHN; Schöndorf lower on NE shoulder ~280 m)
+  const ebSouth = smoothstep((N - 1350) / 1350);
+  const ebEast = smoothstep((2050 - E) / 2500);
+  const ebNorthFade = 1 - 0.42 * smoothstep((N - 4700) / 1800);
+  const ettersberg = 198 * ebSouth * ebEast * ebNorthFade;
+
+  // 5. East & SE upland hills beyond the Ilm valley (Webicht ~260 m, Horn, Süßenborn / Taubach hills ~275 m)
+  const eastField = ic.signedDist > 0
+    ? 64 * (1 - Math.exp(-Math.max(0, ic.dist - 120) / 1250))
     : 0;
+  // Keep Tiefurt & Kromsdorf wide valley floor near ~200-220 m NHN as shown by the 200 m contour on Google Maps!
+  const valleyWide = smoothstep((ic.s - 8000) / 2000) * Math.exp(-Math.max(0, ic.dist - 180) / 750);
+  const eastHill = eastField * (1 - 0.55 * valleyWide);
 
-  // 6. Gentle northward slope beyond Schöndorf
-  const northPlain = 18 * smoothstep((N - 500) / 1800);
+  // 6. Gentle north plain beyond Schöndorf / Kromsdorf
+  const northPlain = 16 * smoothstep((N - 700) / 1900);
 
-  return Math.max(0, westRise + southRise + kirschbach + ettersberg + eastSlope + northPlain);
+  return Math.max(0, westRise + southRise + kirschbach + lottenbach + asbach + ettersberg + eastHill + northPlain);
 }
 
 function terrainHeight(x, z) {
@@ -262,40 +315,44 @@ function terrainHeight(x, z) {
   const E = x;
   const ic = ilmClosest(x, z);
   const dIlm = ic.signedDist;
-  const waterY = ilmWaterLevel(ic.n);
-  const platY = plateauHeight(E, N, dIlm);
+  const waterY = ilmWaterLevelByS(ic.s);
+  const platY = plateauHeight(E, N, ic);
 
-  const southValley = N < -900 ? Math.min(8, (-N - 900) * 0.003) : 0;
-  const floodY = Math.max(waterY + 2.6, Math.min(platY, waterY + 5.8 + southValley));
+  // Wide flat floodplain along the Ilm (200 m contour hugs the river banks in Tiefurt/Kromsdorf/Taubach)
+  const floodY = Math.max(waterY + 2.5, Math.min(platY, waterY + 6.2));
 
-let h;
-  if (ic.dist <= 11.5) {
-    h = waterY - 1.6;
+  let h;
+  if (ic.dist <= 10.5) {
+    h = waterY - 1.7;
+  } else if (ic.dist < 22) {
+    h = (waterY - 1.7) + ((waterY + 2.5) - (waterY - 1.7)) * smoothstep((ic.dist - 10.5) / 11.5);
   } else if (dIlm < 0) {
-    const d = -dIlm;
-    if (d < 36) {
-      h = (waterY - 1.6) + (platY - (waterY - 1.6)) * smoothstep((d - 11.5) / 14);
+    // Left / West bank (gently rises from floodplain onto city plateau or Ettersberg)
+    if (ic.dist < 110) {
+      h = (waterY + 2.5) + (floodY - (waterY + 2.5)) * smoothstep((ic.dist - 22) / 88);
+    } else if (ic.dist < 280) {
+      h = floodY + (platY - floodY) * smoothstep((ic.dist - 110) / 170);
     } else {
       h = platY;
     }
   } else {
-    if (dIlm < 20) {
-      h = (waterY - 1.6) + ((waterY + 2.6) - (waterY - 1.6)) * smoothstep((dIlm - 11.5) / 8.5);
-    } else if (dIlm < 115) {
-      h = (waterY + 2.6) + (floodY - (waterY + 2.6)) * smoothstep((dIlm - 20) / 95);
-    } else if (dIlm < 260) {
-      h = floodY + (platY - floodY) * smoothstep((dIlm - 115) / 145);
+    // Right / East bank (Park an der Ilm meadow, Tiefurt meadow, Horn & Webicht slope)
+    if (ic.dist < 125) {
+      h = (waterY + 2.5) + (floodY - (waterY + 2.5)) * smoothstep((ic.dist - 22) / 103);
+    } else if (ic.dist < 290) {
+      h = floodY + (platY - floodY) * smoothstep((ic.dist - 125) / 165);
     } else {
       h = platY;
     }
   }
 
-  const archivHill = 0.15 * Math.max(0, Math.min(dIlm, 120) - 14) * smoothstep((N - 280) / 160) * smoothstep((620 - N) / 220);
+  // Goethe- & Schiller-Archiv hill on the East bank (N = 320..560)
+  const archivHill = 0.14 * Math.max(0, Math.min(dIlm, 120) - 18) * smoothstep((N - 280) / 160) * smoothstep((620 - N) / 220);
   h += archivHill;
 
   const coreFlat = smoothstep((Math.hypot(E, N) - 280) / 500);
-  h += 0.35 * coreFlat * Math.sin(E * 0.004) * Math.cos(N * 0.004);
-  return Math.max(-20, Math.min(320, h));
+  h += 0.30 * coreFlat * Math.sin(E * 0.004) * Math.cos(N * 0.004);
+  return Math.max(-22, Math.min(320, h));
 }
 
 function makeGroundTexture() {
@@ -324,33 +381,17 @@ function makeGroundTexture() {
 }
 
 {
-  const segs = 360;
-  const cols = segs + 1;
+  const segs = 400;
   const geo = new THREE.PlaneGeometry(2, 2, segs, segs);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
   const uv = geo.attributes.uv;
   const colors = new Float32Array(pos.count * 3);
 
-  const warp = u => 2600 * u + 7400 * u * u * u * u * u;
+  const warp = u => 2000 * u + 8000 * u * u * u * u * u;
   for (let i = 0; i < pos.count; i++) {
     pos.setX(i, warp(pos.getX(i)));
     pos.setZ(i, warp(pos.getZ(i)));
-  }
-
-  for (let r = 0; r < cols; r++) {
-    const rowBase = r * cols;
-    const N = -pos.getZ(rowBase);
-    if (Math.abs(N) > 4500) continue;
-    const ilmE = ilmAxisE(N);
-    let bestC = 0, bestDist = Infinity;
-    for (let c = 2; c < cols - 2; c++) {
-      const d = Math.abs(pos.getX(rowBase + c) - ilmE);
-      if (d < bestDist) { bestDist = d; bestC = c; }
-    }
-    pos.setX(rowBase + bestC, ilmE);
-    if (pos.getX(rowBase + bestC - 1) > ilmE - 10) pos.setX(rowBase + bestC - 1, ilmE - 10);
-    if (pos.getX(rowBase + bestC + 1) < ilmE + 10) pos.setX(rowBase + bestC + 1, ilmE + 10);
   }
 
   const cRiverBed = new THREE.Color('#3c686f');
@@ -393,15 +434,13 @@ function makeGroundTexture() {
     const urbanWeight = Math.max(0, 1 - distCore / 1200) * Math.min(1, Math.max(0, (y + 2.5) / 3.0));
     tmp.lerp(cUrban, urbanWeight * 0.72);
 
-    if (Math.abs(N) < 4800) {
-      if (dIlm < 14) {
-        tmp.copy(cRiverBed).lerp(cBankGrass, Math.max(0, (dIlm - 7) / 7));
-      } else if (dIlmSigned < 0 && dIlm < 38) {
-        tmp.lerp(cBankGrass, 1 - (dIlm - 14) / 24);
-      } else if (dIlmSigned >= 0 && dIlm < 145) {
-        const parkW = 1 - (dIlm - 14) / 131;
-        tmp.lerp(cPark, parkW * 0.78);
-      }
+    if (dIlm < 14) {
+      tmp.copy(cRiverBed).lerp(cBankGrass, Math.max(0, (dIlm - 7) / 7));
+    } else if (dIlmSigned < 0 && dIlm < 38) {
+      tmp.lerp(cBankGrass, 1 - (dIlm - 14) / 24);
+    } else if (dIlmSigned >= 0 && dIlm < 145) {
+      const parkW = 1 - (dIlm - 14) / 131;
+      tmp.lerp(cPark, parkW * 0.78);
     }
 
     const slopeW = Math.min(0.52, Math.max(0, (slope - 0.06) * 2.0));
@@ -426,7 +465,7 @@ function makeGroundTexture() {
   scene.add(ground);
 }
 
-// Smooth Ilm river ribbon mesh (6 m steps) + 4 weir cascades & stone weir sills
+// Smooth 2D Ilm river ribbon mesh following ILM_LUT (Taubach -> Tiefurt -> Kromsdorf -> Denstedt)
 {
   const c = document.createElement('canvas');
   c.width = 64; c.height = 64;
@@ -449,32 +488,32 @@ function makeGroundTexture() {
   const cWater = new THREE.Color('#36708e');
   const cFoam = new THREE.Color('#dff5ff');
   const tmp = new THREE.Color();
-  const halfW = 9.0;
-  let step = 0;
+  const halfW = 8.8;
 
-  for (let N = -4500; N <= 4500; N += 6) {
-    const cx = ilmAxisE(N);
-    const cz = -N;
-    const tx = ilmAxisE(N + 3) - ilmAxisE(N - 3);
-    const tz = -6;
+  for (let i = 0; i < ILM_LUT.length; i++) {
+    const p = ILM_LUT[i];
+    const pPrev = ILM_LUT[Math.max(0, i - 1)];
+    const pNext = ILM_LUT[Math.min(ILM_LUT.length - 1, i + 1)];
+    const tx = pNext.e - pPrev.e;
+    const tz = -(pNext.n - pPrev.n);
     const len = Math.hypot(tx, tz) || 1;
     const nx = -tz / len, nz = tx / len;
+    const cx = p.e, cz = -p.n;
     const lx = cx - nx * halfW, lz = cz - nz * halfW;
     const rx = cx + nx * halfW, rz = cz + nz * halfW;
 
-    const y = ilmWaterLevel(N);
-    const grad = Math.abs(ilmWaterLevel(N + 2) - ilmWaterLevel(N - 2)) / 4;
+    const y = ilmWaterLevelByS(p.s);
+    const grad = Math.abs(ilmWaterLevelByS(p.s + 2) - ilmWaterLevelByS(p.s - 2)) / 4;
     const foam = Math.min(1, Math.max(0, (grad - 0.02) * 8));
     tmp.copy(cWater).lerp(cFoam, foam);
 
     positions.push(lx, y, lz, rx, y, rz);
-    uvs.push(0, step * 0.2, 1, step * 0.2);
+    uvs.push(0, p.s * 0.035, 1, p.s * 0.035);
     rColors.push(tmp.r, tmp.g, tmp.b, tmp.r, tmp.g, tmp.b);
-    if (step > 0) {
-      const a = (step - 1) * 2, b = a + 1, c2 = step * 2, d = c2 + 1;
+    if (i > 0) {
+      const a = (i - 1) * 2, b = a + 1, c2 = i * 2, d = c2 + 1;
       indices.push(a, b, c2, b, d, c2);
     }
-    step++;
   }
   const rGeo = new THREE.BufferGeometry();
   rGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -494,14 +533,15 @@ function makeGroundTexture() {
     const cx = ilmAxisE(w.N), cz = -w.N;
     const tx = ilmAxisE(w.N + 5) - ilmAxisE(w.N - 5);
     const angle = Math.atan2(tx, 10);
-    const wy = ilmWaterLevel(w.N - 4);
-    const sill = new THREE.Mesh(new THREE.BoxGeometry(17, w.drop + 0.6, 2.2), weirMat);
+    const wy = ilmWaterLevelByS(w.s - 4);
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(17.5, w.drop + 0.6, 2.2), weirMat);
     sill.position.set(cx, wy - w.drop * 0.5 - 0.15, cz);
     sill.rotation.y = angle;
     sill.castShadow = sill.receiveShadow = true;
     scene.add(sill);
   }
 }
+
 
 let buildings = [], grid = new Map(), cityMeshes = [];
 let streetGrid = new Map(), highwayGrid = new Map(), treeMeshes = [];
@@ -2187,7 +2227,7 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
 
   // 2. SÜDFLÜGEL (South Wing)
   const southTop = 13.2;
-  const southX0 = x0 + wW;
+  const southX0 = x0 + 7.2;
   const risHalf = Math.min(11.0, Math.max(8.5, (eInnerX - southX0) * 0.22));
   const rx0 = cx - risHalf, rx1 = cx + risHalf;
 
@@ -2317,14 +2357,14 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
   castle.add(makeLionStatue(M, x0 - 2.3, floorY - 0.15, lpZ - 4.15, -1));
   castle.add(makeLionStatue(M, x0 - 2.3, floorY - 0.15, lpZ + 4.15, -1));
 
-  mkTexturedBox(x0, yBot, swStart, southX0, westPavH, zS,
-    [M.bay3Arched(3), M.bay3Arched(3), M.facade, M.facade, M.bay3Rect(3), M.facade]);
-  const swRail = new THREE.Mesh(new THREE.PlaneGeometry(zS - swStart, 1.05), M.westBalustrade(6));
+  mkTexturedBox(x0, yBot, swStart, x0 + wW, westPavH, zS - wS,
+    [M.bay3Arched(3), M.bay3Arched(3), M.facade, M.facade, M.facade, M.facade]);
+  const swRail = new THREE.Mesh(new THREE.PlaneGeometry(zS - wS - swStart, 1.05), M.westBalustrade(6));
   swRail.rotation.y = Math.PI / 2;
-  swRail.position.set(x0 + 0.1, westPavH + 0.52, (swStart + zS) / 2);
+  swRail.position.set(x0 + 0.1, westPavH + 0.52, (swStart + zS - wS) / 2);
   castle.add(swRail);
-  hipRoofZ(castle, M.slate, x0 + 0.2, southX0 - 0.2, swStart, zS - 0.2, westPavH, 2.2);
-  rBox(x0, swStart, southX0, zS, baseY + westPavH + 0.4);
+  hipRoofZ(castle, M.slate, x0 + 0.2, x0 + wW - 0.2, swStart, zS - wS, westPavH, 2.2);
+  rBox(x0, swStart, x0 + wW, zS - wS, baseY + westPavH + 0.4);
 
   // 4. NORDFLÜGEL (North Wing)
   const northTop = 12.8;
@@ -2382,13 +2422,12 @@ function extrudePolygonWithNormalizedUV(shape, depth, uScale = 4.2) {
   return geo;
 }
 
+
 function buildBastille(group, b, spec, fh) {
   const M = schlossMaterials();
-  const bb = boundsOf(b.outer);
   const shape = shapeFromBuilding(b);
   const h = b.height || 11.8;
 
-  // Subterranean plinth so sloped Burgplatz edge never floats
   const plinthDepth = Math.max(1.5, fh.avgY - fh.minY + 1.5);
   const plinthGeo = new THREE.ExtrudeGeometry(shape, { depth: plinthDepth, bevelEnabled: false });
   plinthGeo.rotateX(-Math.PI / 2);
@@ -2396,13 +2435,11 @@ function buildBastille(group, b, spec, fh) {
   plinth.position.y = -plinthDepth + 0.05;
   group.add(plinth);
 
-  // Exact OSM polygon extrusion with crisp pixel-art blue-grey plaster + red sash windows!
   const bodyGeo = extrudePolygonWithNormalizedUV(shape, h, 4.2);
   const body = new THREE.Mesh(bodyGeo, [M.slate, M.bastillePlaster]);
   body.castShadow = body.receiveShadow = true;
   group.add(body);
 
-  // Authentic yellow Eckquader (corner quoins) at every exterior polygon corner
   for (const p of b.outer) {
     const quoin = new THREE.Mesh(new THREE.BoxGeometry(0.46, h, 0.46), M.bastilleQuoin);
     quoin.position.set(p.x, h / 2, -p.y);
@@ -2410,51 +2447,54 @@ function buildBastille(group, b, spec, fh) {
     group.add(quoin);
   }
 
-  // Dark-slate gable roof strictly fitted to the Torhaus footprint (never clips Stadtschloss!)
-  const x0 = bb.minX, x1 = bb.maxX, z0 = -bb.minY, z1 = -bb.maxY;
-  const rh = 4.4;
-  if (bb.dy >= bb.dx) {
-    // N-S ridge facing South onto Burgplatz (Photos 1 & 2)
-    const xMid = bb.cx;
-    addQuad(group, [[x0, h, z0], [xMid, h + rh, z0], [xMid, h + rh, z1], [x0, h, z1]], M.slate);
-    addQuad(group, [[xMid, h + rh, z0], [x1, h, z0], [x1, h, z1], [xMid, h + rh, z1]], M.slate);
-    addTriangle(group, [[x0, h, z0], [xMid, h + rh, z0], [x1, h, z0]], M.slate);
-    addTriangle(group, [[x0, h, z1], [x1, h, z1], [xMid, h + rh, z1]], M.slate);
+  // Orient roof, Ziergiebel & portal strictly to the true polygon orientation (no oversized bounding box!)
+  const orient = footprintOrientation(b.outer);
+  const wrap = new THREE.Group();
+  wrap.position.set(orient.cx, 0, orient.cz);
+  wrap.rotation.y = orient.angle;
+  group.add(wrap);
+
+  const x0 = orient.minX, x1 = orient.maxX, z0 = orient.minZ, z1 = orient.maxZ;
+  const cxL = (x0 + x1) / 2, czL = (z0 + z1) / 2;
+  const rh = 4.2;
+
+  if (orient.dy >= orient.dx) {
+    const xm = cxL;
+    addQuad(wrap, [[x0, h, z1], [xm, h + rh, z1], [xm, h + rh, z0], [x0, h, z0]], M.slate);
+    addQuad(wrap, [[xm, h + rh, z1], [x1, h, z1], [x1, h, z0], [xm, h + rh, z0]], M.slate);
+    addTriangle(wrap, [[x0, h, z1], [xm, h + rh, z1], [x1, h, z1]], M.slate);
+    addTriangle(wrap, [[x0, h, z0], [x1, h, z0], [xm, h + rh, z0]], M.slate);
   } else {
-    gableRoofX(group, M.slate, x0, x1, z1, z0, h, rh);
+    gableRoofX(wrap, M.slate, x0, x1, z0, z1, h, rh);
   }
 
-  // White-cream stepped/scrolled Renaissance Ziergiebel on the South gable facing Burgplatz (Photos 1 & 2)
-  const gx = bb.minX + Math.min(5.2, bb.dx * 0.45);
-  const gableZ = -bb.minY + 0.16;
-  const zier = new THREE.Mesh(new THREE.BoxGeometry(Math.min(7.4, bb.dx * 0.56), rh * 0.88, 0.28), M.bastilleGable);
-  zier.position.set(gx, h + rh * 0.44, gableZ);
-  group.add(zier);
-  const crest = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.9, 0.34), M.trimLight);
-  crest.position.set(gx, h + rh * 0.95, gableZ);
-  group.add(crest);
+  // White stepped Renaissance Ziergiebel + sandstone portal facing Burgplatz (+Z / -X side)
+  const gableFaceZ = z1 + 0.14;
+  const zier = new THREE.Mesh(new THREE.BoxGeometry(Math.min(7.2, orient.dx * 0.55), rh * 0.86, 0.26), M.bastilleGable);
+  zier.position.set(x0 + Math.min(4.8, orient.dx * 0.35), h + rh * 0.43, gableFaceZ);
+  wrap.add(zier);
+  const crest = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.85, 0.32), M.trimLight);
+  crest.position.set(x0 + Math.min(4.8, orient.dx * 0.35), h + rh * 0.92, gableFaceZ);
+  wrap.add(crest);
 
-  // Iconic Left-Side Buff Sandstone Arched Gateway Portal + Buttress + Saxon Coat of Arms (Photos 1 & 2)
-  const px = bb.minX + 2.3;
-  const pz = -bb.minY + 0.22;
-  const portal = new THREE.Mesh(new THREE.BoxGeometry(3.6, 5.2, 0.48), M.stone);
-  portal.position.set(px, 2.6, pz);
+  const px = x0 + 2.2, pz = z1 + 0.18;
+  const portal = new THREE.Mesh(new THREE.BoxGeometry(3.4, 5.0, 0.44), M.stone);
+  portal.position.set(px, 2.5, pz);
   portal.castShadow = true;
-  group.add(portal);
-  const archVoid = new THREE.Mesh(new THREE.BoxGeometry(2.0, 3.6, 0.54), M.dark);
-  archVoid.position.set(px, 1.8, pz);
-  group.add(archVoid);
-  const arms = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.1, 0.54), M.trimLight);
-  arms.position.set(px, 4.35, pz);
-  group.add(arms);
-  const butt = new THREE.Mesh(new THREE.BoxGeometry(0.95, 3.2, 1.1), M.stone);
-  butt.position.set(bb.minX - 0.15, 1.6, pz - 0.2);
-  group.add(butt);
+  wrap.add(portal);
+  const archVoid = new THREE.Mesh(new THREE.BoxGeometry(1.9, 3.5, 0.50), M.dark);
+  archVoid.position.set(px, 1.75, pz);
+  wrap.add(archVoid);
+  const arms = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.0, 0.50), M.trimLight);
+  arms.position.set(px, 4.25, pz);
+  wrap.add(arms);
+  const butt = new THREE.Mesh(new THREE.BoxGeometry(0.9, 3.0, 1.0), M.stone);
+  butt.position.set(x0 - 0.15, 1.5, pz - 0.15);
+  wrap.add(butt);
 }
 
 function buildHofdamenhaus(group, b, spec, fh) {
   const M = schlossMaterials();
-  const bb = boundsOf(b.outer);
   const shape = shapeFromBuilding(b);
   const h = b.height || 9.6;
 
@@ -2470,23 +2510,28 @@ function buildHofdamenhaus(group, b, spec, fh) {
   body.castShadow = body.receiveShadow = true;
   group.add(body);
 
-  // Steep hipped dark-slate roof + slender pointed slate pinnacle (Photos 1 & 2)
-  const rh = 4.4;
-  hipRoofX(group, M.slate, bb.minX - 0.25, bb.maxX + 0.25, -bb.maxY - 0.25, -bb.minY + 0.25, h, rh);
-  addDormer(group, M, bb.cx, h + 0.5, -bb.minY - 0.8, M.slate, 'z');
-  const spire = new THREE.Mesh(new THREE.ConeGeometry(0.45, 2.6, 6), M.slate);
-  spire.position.set(bb.cx - 1.2, h + rh + 1.1, -bb.cy);
-  group.add(spire);
+  const orient = footprintOrientation(b.outer);
+  const wrap = new THREE.Group();
+  wrap.position.set(orient.cx, 0, orient.cz);
+  wrap.rotation.y = orient.angle;
+  group.add(wrap);
 
-  // Projecting 1-story Erker (oriel bay) on the South face (Photo 2)
-  const oriel = new THREE.Mesh(new THREE.BoxGeometry(3.0, 3.5, 1.3), M.hofdamenhausBay);
-  oriel.position.set(bb.cx - 0.8, 3.0, -bb.minY + 0.6);
+  const cxL = (orient.minX + orient.maxX) / 2, czL = (orient.minZ + orient.maxZ) / 2;
+  const rh = 4.2;
+  hipRoofX(wrap, M.slate, orient.minX - 0.2, orient.maxX + 0.2, orient.minZ - 0.2, orient.maxZ + 0.2, h, rh);
+  addDormer(wrap, M, cxL, h + 0.45, orient.maxZ - 0.7, M.slate, 'z');
+  const spire = new THREE.Mesh(new THREE.ConeGeometry(0.42, 2.5, 6), M.slate);
+  spire.position.set(cxL - 1.0, h + rh + 1.0, czL);
+  wrap.add(spire);
+
+  const oriel = new THREE.Mesh(new THREE.BoxGeometry(2.8, 3.4, 1.2), M.hofdamenhausBay);
+  oriel.position.set(cxL - 0.6, 2.9, orient.maxZ + 0.55);
   oriel.castShadow = true;
-  group.add(oriel);
-  const orielCap = new THREE.Mesh(new THREE.ConeGeometry(2.0, 1.2, 4), M.slate);
+  wrap.add(oriel);
+  const orielCap = new THREE.Mesh(new THREE.ConeGeometry(1.9, 1.1, 4), M.slate);
   orielCap.rotation.y = Math.PI / 4;
-  orielCap.position.set(bb.cx - 0.8, 5.35, -bb.minY + 0.6);
-  group.add(orielCap);
+  orielCap.position.set(cxL - 0.6, 5.2, orient.maxZ + 0.55);
+  wrap.add(orielCap);
 }
 
 // Helper for Buchenwald & Hauptstaatsarchiv orientation
@@ -2612,56 +2657,40 @@ function buildHauptstaatsarchiv(group, b, spec, fh) {
 function buildSternbruecke() {
   const M = schlossMaterials();
 
-  // 1. Try exact OSM Sternbrücke / Leibnizallee coordinates from highwayGrid if loaded
-  let wx = 244.1, wz = -102.3, ex = 302.9, ez = -90.2;
-  const sternPts = [];
-  for (let i = 5; i <= 9; i++) {
-    for (let j = 1; j <= 4; j++) {
-      for (const seg of highwayGrid.get(i + ',' + j) || []) {
-        if (seg.name === 'Sternbrücke') {
-          sternPts.push({ x: seg.ax, z: -seg.ay }, { x: seg.bx, z: -seg.by });
-        }
-      }
-    }
-  }
-  if (sternPts.length >= 2) {
-    sternPts.sort((a, b) => a.x - b.x);
-    const pW = sternPts[0], pE = sternPts[sternPts.length - 1];
-    const d = Math.hypot(pE.x - pW.x, pE.z - pW.z);
-    if (d > 25 && d < 95) {
-      const mx = (pW.x + pE.x) / 2, mz = (pW.z + pE.z) / 2;
-      const ux0 = (pE.x - pW.x) / d, uz0 = (pE.z - pW.z) / d;
-      // Span true 60 m centered on the Ilm crossing along the exact OSM bridge vector
-      wx = mx - ux0 * 30; wz = mz - uz0 * 30;
-      ex = mx + ux0 * 30; ez = mz + uz0 * 30;
-    }
-  }
-
-  const dx = ex - wx, dz = ez - wz;
-  const len = Math.hypot(dx, dz) || 60;
-  const ux = dx / len, uz = dz / len;
+  // Straight ray directly out of the Stadtschloss East Wing Ionic Loggia center across the Ilm
+  const gate = schlossEastGate || { x: 205, z: -108, ux: Math.cos(-0.22), uz: -Math.sin(-0.22) };
+  const ux = gate.ux, uz = gate.uz;
   const yaw = -Math.atan2(uz, ux);
-  const cx = (wx + ex) / 2, cz = (wz + ez) / 2;
-  const bridgeHalf = len / 2; // 30 m -> 60 m total bridge
-  const wHalf = 3.5;          // 7.0 m wide
 
-  // Low, realistic bank-level deck (Photo 5)
+  // Intersect ray with the Ilm centerline
+  let tRiver = 62;
+  for (let t = 25; t < 110; t += 0.5) {
+    const px = gate.x + ux * t, pz = gate.z + uz * t;
+    if (Math.abs(px - ilmAxisE(-pz)) < 1.0) { tRiver = t; break; }
+  }
+  const cx = gate.x + ux * tRiver, cz = gate.z + uz * tRiver;
+
+  const bridgeHalf = 29; // 58 m stone bridge centered over the Ilm & riverbanks
+  const wHalf = 3.5;     // 7.0 m wide
+  const wx = cx - ux * bridgeHalf, wz = cz - uz * bridgeHalf;
+  const ex = cx + ux * bridgeHalf, ez = cz + uz * bridgeHalf;
+
   const yWestBank = terrainHeight(wx, wz);
   const yEastBank = terrainHeight(ex, ez);
-  const deckY = Math.max(ilmWaterLevel(-cz) + 3.4, Math.min(yWestBank, yEastBank) + 0.65);
+  const deckY = Math.max(ilmWaterLevel(-cz) + 3.4, Math.min(yWestBank, yEastBank) + 0.6);
 
   const g = new THREE.Group();
   g.position.set(cx, 0, cz);
   g.rotation.y = yaw;
 
-  // Cobblestone deck (60 m x 7 m)
+  // 1. Cobblestone bridge deck (58 m x 7 m)
   const deck = new THREE.Mesh(new THREE.BoxGeometry(bridgeHalf * 2, 0.5, wHalf * 2), M.cobble);
   deck.position.set(0, deckY - 0.25, 0);
   deck.castShadow = deck.receiveShadow = true;
   g.add(deck);
   addRotatedBoxCollider(cx, cz, ux, uz, -bridgeHalf, bridgeHalf, -wHalf, wHalf, deckY, deckY - 0.7);
 
-  // Iconic 4-Arch + 2 Circular Flood-Oculi Limestone Walls (Photo 5)
+  // 2. Iconic 4-Arch + 2 Circular Flood-Oculi Limestone Walls + End Abutments
   const yBed = ilmWaterLevel(-cz) - 2.6;
   const wallShape = new THREE.Shape();
   wallShape.moveTo(-bridgeHalf, yBed);
@@ -2680,12 +2709,12 @@ function buildSternbruecke() {
     h.lineTo(x0, yBed);
     wallShape.holes.push(h);
   };
-  addArchHole(-28.5, -20.0, deckY - 2.3, 1.7);
-  addArchHole(-17.8,  -1.6, deckY - 2.7, 2.2);
-  addArchHole(  1.6,  17.8, deckY - 2.7, 2.2);
-  addArchHole( 20.0,  28.5, deckY - 2.3, 1.7);
+  addArchHole(-27.5, -19.5, deckY - 2.3, 1.7);
+  addArchHole(-17.4,  -1.6, deckY - 2.7, 2.2);
+  addArchHole(  1.6,  17.4, deckY - 2.7, 2.2);
+  addArchHole( 19.5,  27.5, deckY - 2.3, 1.7);
 
-  for (const ox of [0, 18.9]) {
+  for (const ox of [0, 18.4]) {
     const oc = new THREE.Path();
     oc.absarc(ox, deckY - 1.45, 0.9, 0, Math.PI * 2, false);
     wallShape.holes.push(oc);
@@ -2697,13 +2726,13 @@ function buildSternbruecke() {
     wall.castShadow = wall.receiveShadow = true;
     g.add(wall);
 
-    const rail = new THREE.Mesh(new THREE.PlaneGeometry(bridgeHalf * 2, 1.05), M.ironRingRail(27));
+    const rail = new THREE.Mesh(new THREE.PlaneGeometry(bridgeHalf * 2, 1.05), M.ironRingRail(26));
     rail.position.set(0, deckY + 0.525, side * (wHalf - 0.08));
     g.add(rail);
     addRotatedBoxCollider(cx, cz, ux, uz, -bridgeHalf, bridgeHalf, side * (wHalf - 0.15) - 0.15, side * (wHalf - 0.15) + 0.15, deckY + 1.05, deckY - 0.4);
   }
 
-  // Two Red-Sandstone Kettenpfeiler Pillars with Spheres at the East Entrance (Photo 7)
+  // 3. Two Red-Sandstone Kettenpfeiler Pillars with Spheres at the East Bridge Entrance (Photo 7)
   const yPillar = Math.max(deckY, yEastBank);
   for (const side of [-1, 1]) {
     const pxL = bridgeHalf + 0.6, pzL = side * (wHalf + 0.35);
@@ -2721,30 +2750,39 @@ function buildSternbruecke() {
     addRotatedBoxCollider(cx, cz, ux, uz, pxL - 0.65, pxL + 0.65, pzL - 0.65, pzL + 0.65, yPillar + 4.2, yPillar - 1);
   }
 
-  // Short ground-hugging cobblestone transitions onto the West park apron & East Leibnizallee
-  const groundStrip = (u0, u1, yStart, yEnd) => {
-    const segs = 6;
-    for (let i = 0; i < segs; i++) {
-      const t0 = i / segs, t1 = (i + 1) / segs;
-      const ua = u0 + (u1 - u0) * t0, ub = u0 + (u1 - u0) * t1;
-      const ya = yStart + (yEnd - yStart) * t0, yb = yStart + (yEnd - yStart) * t1;
-      const top = Math.max(ya, yb);
-      const pad = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(ub - ua) + 0.15, 0.45, wHalf * 2), M.cobble);
-      pad.position.set((ua + ub) / 2, top - 0.225, 0);
+  // 4. Terrain-hugging cobblestone avenue segments (sampled every 2 m — zero buried/floating gaps!)
+  const terrainPath = (u0, u1, blendToDeckSide) => {
+    const step = 2.0;
+    const count = Math.max(2, Math.ceil((u1 - u0) / step));
+    const du = (u1 - u0) / count;
+    for (let i = 0; i < count; i++) {
+      const ua = u0 + i * du, ub = ua + du, um = (ua + ub) / 2;
+      const wxM = cx + ux * um, wzM = cz + uz * um;
+      let y = terrainHeight(wxM, wzM) + 0.12;
+      if (blendToDeckSide === 'west' && um > -bridgeHalf - 8) {
+        const t = smoothstep((um - (-bridgeHalf - 8)) / 8);
+        y = y * (1 - t) + deckY * t;
+      } else if (blendToDeckSide === 'east' && um < bridgeHalf + 8) {
+        const t = smoothstep((bridgeHalf + 8 - um) / 8);
+        y = y * (1 - t) + deckY * t;
+      }
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(du + 0.15, 0.36, wHalf * 2), M.cobble);
+      pad.position.set(um, y - 0.16, 0);
       pad.receiveShadow = true;
       g.add(pad);
-      addRotatedBoxCollider(cx, cz, ux, uz, Math.min(ua, ub), Math.max(ua, ub), -wHalf, wHalf, top, top - 0.6);
+      addRotatedBoxCollider(cx, cz, ux, uz, ua, ub, -wHalf, wHalf, y, y - 0.6);
     }
   };
-  const westEnd = { x: cx - ux * (bridgeHalf + 8), z: cz - uz * (bridgeHalf + 8) };
-  groundStrip(-bridgeHalf - 8, -bridgeHalf, terrainHeight(westEnd.x, westEnd.z) + 0.05, deckY);
 
-  const eastEnd = { x: cx + ux * (bridgeHalf + 12), z: cz + uz * (bridgeHalf + 12) };
-  groundStrip(bridgeHalf, bridgeHalf + 12, deckY, terrainHeight(eastEnd.x, eastEnd.z) + 0.05);
+  // West cobblestone park forecourt path: from Stadtschloss East Wing Portal -> West Bridge Abutment
+  terrainPath(-tRiver + 0.5, -bridgeHalf, 'west');
+  // East cobblestone road: from East Bridge Pillars -> straight onto Über dem Kegeltor / Leibnizallee
+  terrainPath(bridgeHalf, bridgeHalf + 34, 'east');
 
   scene.add(g);
   worldObjects.push(g);
 }
+
 
 function addLandmarkBuilding(b, spec) {
   const fh = footprintHeights(b);
@@ -2891,7 +2929,7 @@ function llToXZ(lat, lon) {
 
 function canPlantTree(x, z) {
   const N = -z;
-  if (Math.abs(x - ilmAxisE(N)) <= 11.5) return false;
+  if (ilmClosest(x, z).dist <= 12.0) return false;
   for (const [dx, dz] of [[0, 0], [2.2, 0], [-2.2, 0], [0, 2.2], [0, -2.2]]) {
     if (buildingAt(x + dx, z + dz)) return false;
   }
@@ -3045,12 +3083,14 @@ function buildTrees(osmTrees) {
     pushTree(x, z, type, h * 0.8, h);
   }
 
-  for (let N = 180; N <= 2500; N += 24) {
-    const cx = ilmAxisE(N);
+  // 2. Ilm riverbanks along the full meandering path (Ilmviadukt -> Tiefurt -> Kromsdorf -> Denstedt)
+  for (let i = 30; i < ILM_LUT.length; i += 2) {
+    const p = ILM_LUT[i];
+    if (p.n < 180) continue;
     for (const side of [-1, 1]) {
-      if (rng() < 0.75) {
-        const x = cx + side * (13 + rng() * 16);
-        const z = -N + (rng() - 0.5) * 14;
+      if (rng() < 0.72) {
+        const x = p.e + side * (13 + rng() * 16);
+        const z = -p.n + (rng() - 0.5) * 14;
         const h = 8.5 + rng() * 5;
         pushTree(x, z, rng() < 0.6 ? 'park' : 'oak', h * 0.78, h);
       }
@@ -3154,8 +3194,11 @@ function detectCurrentStreet(x, z) {
   const cx = Math.floor(x / SCELL), cy = Math.floor(py / SCELL);
 
   // 0. Exact Sternbrücke deck corridor & Leibnizallee East approach
-  if (distToSegmentSq(x, z, 244.1, -102.3, 302.9, -90.2) < 6 * 6) return 'Sternbrücke';
-  if (x >= 303 && x <= 780 && distToSegmentSq(x, z, 302.9, -90.2, 780, 7.5) < 22 * 22) return 'Leibnizallee';
+  const gEast = schlossEastGate || { x: 205, z: -108, ux: Math.cos(-0.22), uz: -Math.sin(-0.22) };
+  const sbX0 = gEast.x + gEast.ux * 32, sbZ0 = gEast.z + gEast.uz * 32;
+  const sbX1 = gEast.x + gEast.ux * 92, sbZ1 = gEast.z + gEast.uz * 92;
+  if (distToSegmentSq(x, z, sbX0, sbZ0, sbX1, sbZ1) < 6 * 6) return 'Sternbrücke';
+  if (x >= sbX1 && x <= 780 && distToSegmentSq(x, z, sbX1, sbZ1, sbX1 + gEast.ux * 450, sbZ1 + gEast.uz * 450) < 22 * 22) return 'Leibnizallee';
 
   // 1. Named plaza/bridge zones right under the player (Burgplatz, Sternbrücke, Marktplatz...)
   for (const wz of WEIMAR_ZONES) {
@@ -3197,7 +3240,7 @@ function detectCurrentStreet(x, z) {
 
   // 5. Park an der Ilm fallback (only East of Burgplatz/Stadtschloss or South of Burgplatz)
   const N = -z;
-  if (N >= -1750 && N <= 250 && (x > 215 || N < 35) && Math.abs(x - ilmAxisE(N)) < 165) return 'Park an der Ilm';
+  if (N >= -1750 && N <= 250 && (x > 215 || N < 35) && ilmClosest(x, z).dist < 165) return 'Park an der Ilm';
   if (N > 350 && N < 1550 && x > 650 && x < 2200) return 'Webicht';
   if (N > 2600 && x < 1500) return 'Ettersberg';
   if (N < -1400 && x > 800 && x < 1800) return 'Oberweimar';
@@ -3846,10 +3889,14 @@ function drawHUD() {
 
   mctx.save();
   mctx.beginPath();
-  for (let y = py - R - 20; y <= py + R + 20; y += 10) {
-    const x = ilmAxisE(y);
-    if (y === py - R - 20) mctx.moveTo(X(x), Y(y));
-    else mctx.lineTo(X(x), Y(y));
+  let started = false;
+  for (const pt of ILM_LUT) {
+    if (Math.abs(pt.e - px) > R + 120 || Math.abs(pt.n - py) > R + 120) {
+      started = false;
+      continue;
+    }
+    if (!started) { mctx.moveTo(X(pt.e), Y(pt.n)); started = true; }
+    else mctx.lineTo(X(pt.e), Y(pt.n));
   }
   mctx.strokeStyle = 'rgba(92, 137, 75, 0.38)';
   mctx.lineWidth = Math.max(18, 70 * S);
