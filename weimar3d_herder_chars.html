@@ -174,21 +174,41 @@ function ilmAxisE(N) {
   return 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
 }
 
+// Precomputed deterministic LUT for the Ilm curve (eliminates Newton divergence & terrain spikes)
+const ILM_LUT = [];
+for (let N = -5000; N <= 4000; N += 50) {
+  ILM_LUT.push({ n: N, e: ilmAxisE(N) });
+}
+
 function ilmClosest(x, z) {
-  let n = -z;
-  for (let it = 0; it < 3; it++) {
-    const e = ilmAxisE(n);
-    const de = (ilmAxisE(n + 2) - ilmAxisE(n - 2)) * 0.25;
-    const err = (e - x) * de + (n + z);
-    n -= err / (de * de + 1);
+  const N = -z;
+  let bestD2 = Infinity, bestN = N, bestE = ilmAxisE(N);
+  for (let i = 0; i < ILM_LUT.length - 1; i++) {
+    const a = ILM_LUT[i], b = ILM_LUT[i + 1];
+    if (b.n < N - 2600 || a.n > N + 2600) continue;
+    const vx = b.e - a.e, vn = b.n - a.n;
+    const wx = x - a.e, wn = N - a.n;
+    const len2 = vx * vx + vn * vn || 1;
+    const t = Math.max(0, Math.min(1, (wx * vx + wn * vn) / len2));
+    const pe = a.e + t * vx, pn = a.n + t * vn;
+    const d2 = (x - pe) * (x - pe) + (N - pn) * (N - pn);
+    if (d2 < bestD2) {
+      bestD2 = d2;
+      bestE = pe;
+      bestN = pn;
+    }
   }
-  const e = ilmAxisE(n);
-  const dx = x - e;
-  const dn = -z - n;
-  const dist = Math.hypot(dx, dn);
-  const de = (ilmAxisE(n + 2) - ilmAxisE(n - 2)) * 0.25;
-  const sign = (dx - de * dn) >= 0 ? 1 : -1;
-  return { n, e, dist, signedDist: sign * dist };
+  const dist = Math.sqrt(bestD2);
+  const riverEAtZ = ilmAxisE(N);
+  // Outside the narrow meander corridor, West of Ilm is strictly < 0 and East of Ilm is strictly > 0
+  let sign;
+  if (Math.abs(x - riverEAtZ) > 160) {
+    sign = x >= riverEAtZ ? 1 : -1;
+  } else {
+    const de = (ilmAxisE(bestN + 2) - ilmAxisE(bestN - 2)) * 0.25;
+    sign = (x - bestE - de * (N - bestN)) >= 0 ? 1 : -1;
+  }
+  return { n: bestN, e: bestE, dist, signedDist: sign * dist };
 }
 
 // 4 real Ilm weirs / waterfalls in Weimar (upstream south -> downstream north)
@@ -208,13 +228,33 @@ function ilmWaterLevel(N) {
 }
 
 function plateauHeight(E, N, dPerp) {
-  const westRise  = 0.024  * Math.max(0, -E - 180) * smoothstep((-E - 120) / 300);
-  const northRise = 0.021  * Math.max(0,  N - 450) * smoothstep((N - 400) / 400);
-  const southRise = 0.0325 * Math.max(0, -N - 600) * smoothstep((-N - 500) / 500);
+  // 1. Thüringer Becken to the West (Weimar-West, Tröbsdorf, Gaberndorf ~270–280 m NHN)
+  const westDist = Math.max(0, -E - 220);
+  const westRise = 64 * (1 - Math.exp(-westDist / 2400)) * smoothstep((-E - 140) / 360);
+
+  // 2. Gradual southward rise toward Ilm-Saale-Platte (Schönblick ~260 m, Gelmeroda ~330 m, Belvedere ~305 m NHN)
+  const southDist = Math.max(0, -N - 500);
+  const southRise = 96 * smoothstep(southDist / 4800) + 0.005 * Math.max(0, southDist - 2200);
+
+  // 3. Gentle Kirschbachtal depression running SW -> NE just west of Schönblick
+  const kx = E + 1500 - 0.55 * (N + 800);
+  const inKirsch = smoothstep((N + 3400) / 800) * smoothstep((250 - N) / 600);
+  const kirschbach = -16 * Math.exp(-(kx * kx) / (2 * 360 * 360)) * inKirsch;
+
+  // 4. Großer Ettersberg ridge to the NW/North (peaks ~478 m NHN = +270 m above Markt)
+  const ebMask = smoothstep((N - 1350) / 1400) * smoothstep((2100 - E) / 2600);
+  const ebNorthFade = 1 - 0.45 * smoothstep((N - 4700) / 1800);
+  const ettersberg = 195 * ebMask * ebNorthFade;
+
+  // 5. Gentle eastern slopes (Webicht, Horn, Oberweimar) — strictly East of the Ilm
   const eastSlope = dPerp > 115
-    ? 0.048 * Math.min(950, dPerp - 115) + 0.008 * Math.max(0, dPerp - 1065)
+    ? 68 * (1 - Math.exp(-(dPerp - 115) / 1500))
     : 0;
-  return westRise + northRise + southRise + eastSlope;
+
+  // 6. Gentle northward slope beyond Schöndorf
+  const northPlain = 18 * smoothstep((N - 500) / 1800);
+
+  return Math.max(0, westRise + southRise + kirschbach + ettersberg + eastSlope + northPlain);
 }
 
 function terrainHeight(x, z) {
@@ -254,8 +294,8 @@ function terrainHeight(x, z) {
   h += archivHill;
 
   const coreFlat = smoothstep((Math.hypot(E, N) - 280) / 500);
-  h += 0.25 * coreFlat * Math.sin(E * 0.008) * Math.cos(N * 0.007);
-  return Math.max(-20, Math.min(260, h));
+  h += 0.35 * coreFlat * Math.sin(E * 0.004) * Math.cos(N * 0.004);
+  return Math.max(-20, Math.min(320, h));
 }
 
 function makeGroundTexture() {
