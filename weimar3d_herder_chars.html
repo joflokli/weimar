@@ -1079,9 +1079,9 @@ function detectExtraLandmark(tags, outer) {
     return { name: name || 'mon ami (Jugend- und Kulturzentrum)', style: 'monami', height: 12.6, roof: 'hipped', roofColor: '#4a5057', wall: '#dcded9', trim: '#a65442', feature: 'monami' };
   }
 
-  // mon ami Nord- & Südkolonnade (Kasseturm <-> mon ami <-> Niketempel / Radio Lotte)
+  // mon ami Nord- & Südkolonnade (strictly N-S along mon ami's Goetheplatz front, excludes Scherfgasse backyards!)
   const lvCol = tags && tags['building:levels'] ? parseFloat(String(tags['building:levels']).replace(',', '.')) : 1;
-  if (bb.cx > -295 && bb.cx < -205 && bb.cy > 175 && bb.cy < 305 && areaAbs < 280 && (!Number.isFinite(lvCol) || lvCol <= 1.5)) {
+  if (bb.cx > -285 && bb.cx < -242 && bb.cy > 185 && bb.cy < 298 && bb.dy > bb.dx * 1.15 && areaAbs < 240 && (!Number.isFinite(lvCol) || lvCol <= 1.5)) {
     const oCol = footprintOrientation(outer);
     if (oCol.dy < 9.5 && oCol.dx > 9.0) {
       return { name: name || 'mon ami Kolonnade', style: 'monami_colonnade', height: 4.6, roof: 'gable', roofColor: '#333a44', wall: '#b8856b', trim: '#333a44', feature: 'monami_colonnade', noAabb: true };
