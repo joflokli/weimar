@@ -4499,7 +4499,7 @@ function buildDNT(group, b, spec, fh) {
   // Exact Google-Maps-calibrated bounds locked to OSM footprint corners (South wall = z1, West wall = x0, East front = x1)
   const x0 = orient.minX, x1 = orient.maxX;
   const z1 = orient.maxZ;                       // straight continuous South wall (Dingelstedtstr.)
-  const z0 = Math.min(orient.minZ, z1 - 62.90); // North edge of 62.90 m West U-Wing
+  const z0 = orient.minZ; // North edge of 62.90 m West U-Wing
 
   const audSpan = 34.34;                        // Image 6: exact DNT East front N-S width
   const audMinZ = z1 - audSpan;
@@ -4770,22 +4770,33 @@ function buildDNT(group, b, spec, fh) {
   //    + STAGE TOWER (Bühnenturm) nested in its SE corner right behind the Auditorium!
   // =========================================================================
   const westH = 15.2;
-  const wEndX = westSplitX + 0.5;                // 39.30 m deep E-W
-  const barW = 14.5;                             // thick ~14.5 m pitched roof bars (compact inner grey flat roof!)
+  const wEndX = westSplitX + 0.5;
+  const northBarEndX = wEndX - 9.0; // cut cleanly at red line (Image 3) -> clears Rewe parking lot!
+  const barW = 13.0;
   const westRearMat = new THREE.MeshLambertMaterial({ map: dntWestRearTex });
   const northRearMat = new THREE.MeshLambertMaterial({ map: dntSide4Tex(8) });
   const flatWellMat = new THREE.MeshLambertMaterial({ color: 0x4b5158 });
 
-  mkBox(x0, yBot, z0, wEndX, floorY, z1, M.stone);
-  // Compact recessed dark-grey flat inner roof well (matches Google Maps Image 2!)
-  mkBox(x0 + barW - 0.5, floorY, z0 + barW - 0.5, wEndX - 0.5, floorY + westH - 1.4, z1 - barW + 0.5, flatWellMat);
+  // Stage Tower (Bühnenturm) at SE corner of West block
+  const stX0 = wEndX - 20.5, stX1 = wEndX + 0.5;
+  const stZ0 = z1 - 24.5, stZ1 = z1 - 1.0;
+  const stH = 24.5;
 
-  // 1. West Main Bar along 22 Heinrich-Heine-Straße (62.90 m long N-S, Photo 6!)
+  mkBox(x0, yBot, z0, northBarEndX, floorY, z1, M.stone);
+  mkBox(northBarEndX, yBot, stZ0, wEndX, floorY, z1, M.stone);
+
+  // Recessed dark-grey flat roof ONLY in the center of the West roof (Image 4) — cream walls on all sides!
+  mkBox(
+    x0 + barW - 0.5, floorY, z0 + barW - 0.5,
+    northBarEndX - 0.4, floorY + westH - 1.2, z1 - barW + 0.5,
+    [delMat, stageSideMat, flatWellMat, M.stone, stageSideMat, delMat]
+  );
+
+  // 1. West Main Bar along 22 Heinrich-Heine-Straße (Photo 6)
   mkBox(x0, floorY, z0, x0 + barW, floorY + westH, z1,
     [stageSideMat, westRearMat, M.roof, M.stone, hummelMat, northRearMat]);
   hipRoofZ(wrap, M.roof, x0 - 0.25, x0 + barW + 0.25, z0 - 0.25, z1 + 0.25, floorY + westH, 4.0);
 
-  // Central West Personnel/Artist Entrance Canopy & Steps (22 Heinrich-Heine-Str., Photo 6!)
   const wMidZ = (z0 + z1) / 2;
   const wCanopy = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.28, 10.0), M.frameDark);
   wCanopy.position.set(x0 - 1.25, floorY + 3.8, wMidZ);
@@ -4795,24 +4806,23 @@ function buildDNT(group, b, spec, fh) {
   wSteps.position.set(x0 - 1.2, floorY + 0.25, wMidZ);
   wrap.add(wSteps);
 
-  // 2. North Bar extending 39.30 m East (stops cleanly at westSplitX -> leaves delivery yard OPEN!)
-  mkBox(x0 + barW, floorY, z0, wEndX, floorY + westH, z0 + barW,
+  // 2. North Bar trimmed to northBarEndX (leaves Rewe parking lot & delivery yard open!)
+  mkBox(x0 + barW, floorY, z0, northBarEndX, floorY + westH, z0 + barW,
     [delMat, stageSideMat, M.roof, M.stone, stageSideMat, northRearMat]);
-  hipRoofX(wrap, M.roof, x0 + barW - 0.25, wEndX + 0.25, z0 - 0.25, z0 + barW + 0.25, floorY + westH, 3.8);
+  hipRoofX(wrap, M.roof, x0 + barW - 0.25, northBarEndX + 0.25, z0 - 0.25, z0 + barW + 0.25, floorY + westH, 3.8);
 
-  // 3. South Bar along 6 Hummelstraße / Dingelstedtstraße (Photo 5!)
+  // 3. South Bar along 6 Hummelstraße / Dingelstedtstraße
   mkBox(x0 + barW, floorY, z1 - barW, wEndX, floorY + westH, z1,
     [stageSideMat, stageSideMat, M.roof, M.stone, hummelMat, stageSideMat]);
   hipRoofX(wrap, M.roof, x0 + barW - 0.25, wEndX + 0.25, z1 - barW - 0.25, z1 + 0.25, floorY + westH, 3.8);
 
-  // 4. Stage Tower (Bühnenturm) rising directly at the SE corner of the West U-Wing (under Google Maps red pin!)
-  const stX0 = wEndX - 20.5, stX1 = wEndX + 0.5;
-  const stZ0 = z1 - 24.5, stZ1 = z1 - 1.0;
-  const stH = 24.5;
+  // 4. Stage Tower (Bühnenturm)
   mkBox(stX0, floorY, stZ0, stX1, floorY + stH, stZ1,
     [stageSideMat, stageSideMat, M.roof, M.stone, hummelMat, delMat]);
   hipRoofX(wrap, M.roof, stX0 - 0.3, stX1 + 0.3, stZ0 - 0.3, stZ1 + 0.3, floorY + stH, 5.4);
-  rBox(x0, z0, wEndX, z1, floorAbs + stH);
+
+  rBox(x0, z0, northBarEndX, z1, floorAbs + westH);
+  rBox(stX0, stZ0, stX1, z1, floorAbs + stH);
 
   // Row of slender Lombardy poplars along South Hummelstraße/Dingelstedtstraße (Photo 5 & Image 2!)
   const popTrunkMat = new THREE.MeshLambertMaterial({ color: 0x564232 });
@@ -4832,9 +4842,9 @@ function buildDNT(group, b, spec, fh) {
   // =========================================================================
   // C. THEATERPLATZ PAVING (Exact Google Maps Measurements: 35.53 m E-W x 40.57 m N-S!)
   // =========================================================================
-  const plazaX0 = fx1 + 3.6, plazaX1 = plazaX0 + 35.53;
-  const plazaHalfW = 40.57 / 2; // 20.285 m each side of midAudZ
-  const plazaZ0 = midAudZ - plazaHalfW, plazaZ1 = midAudZ + plazaHalfW;
+  // Theaterplatz trimmed strictly to the red lines (flush with DNT front & stops before Wielandstr.)
+  const plazaX0 = fx1 + 3.6, plazaX1 = plazaX0 + 25.5;
+  const plazaZ0 = audMinZ + 0.5, plazaZ1 = audMaxZ - 0.5;
 
   const porphyryTex = pxCanvasTex(64, 64, (ctx) => {
     ctx.fillStyle = '#925a55'; ctx.fillRect(0, 0, 64, 64);
@@ -4857,7 +4867,7 @@ function buildDNT(group, b, spec, fh) {
   wrap.add(plazaMesh);
 
   // Grey granite cobblestone border framing East (Wielandstr.), North & South (Dingelstedtstr.) edges
-  const borderW = 3.0;
+  const borderW = 1.8;
   const eBorder = new THREE.Mesh(new THREE.BoxGeometry(borderW, 0.36, plazaZ1 - plazaZ0 + borderW * 2), M.cobble);
   eBorder.position.set(plazaX1 + borderW / 2, plazaY - 0.16, midAudZ);
   eBorder.receiveShadow = true;
@@ -4870,7 +4880,7 @@ function buildDNT(group, b, spec, fh) {
   }
 
   // Pale light-grey granite center square around Goethe-Schiller Monument
-  const monX = plazaX0 + 17.5;
+  const monX = plazaX0 + 13.2;
   const monSqTex = pxCanvasTex(64, 64, (ctx) => {
     ctx.fillStyle = '#c8ccc8'; ctx.fillRect(0, 0, 64, 64);
     for (let y = 0; y < 64; y += 16) for (let x = 0; x < 64; x += 16) {
@@ -4981,10 +4991,10 @@ function buildDNT(group, b, spec, fh) {
   // =========================================================================
   const ironMat = new THREE.MeshLambertMaterial({ color: 0x262b30 });
   const corners = [
-    [plazaX0 + 2.5, plazaZ0 + 2.2],
-    [plazaX0 + 2.5, plazaZ1 - 2.2],
-    [plazaX1 - 2.5, plazaZ0 + 2.2],
-    [plazaX1 - 2.5, plazaZ1 - 2.2]
+    [plazaX0 + 2.0, plazaZ0 + 1.8],
+    [plazaX0 + 2.0, plazaZ1 - 1.8],
+    [plazaX1 - 2.0, plazaZ0 + 1.8],
+    [plazaX1 - 2.0, plazaZ1 - 1.8]
   ];
 
   for (const [lx, lz] of corners) {
