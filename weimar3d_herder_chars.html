@@ -76,7 +76,7 @@ import * as THREE from 'three';
 
 const LAT = 50.9795, LON = 11.3297;          // Start: Marktplatz
 const MX = 111320 * Math.cos(LAT * Math.PI / 180), MZ = 111320;
-const QUERY = `[out:json][timeout:180];area["de:amtlicher_gemeindeschluessel"="16055000"]->.a;(way["building"](area.a);relation["building"](area.a);way["highway"]["name"](area.a);node["natural"="tree"](area.a););out geom;`;
+const QUERY = `[out:json][timeout:180];area["de:amtlicher_gemeindeschluessel"="16055000"]->.a;(way["building"](area.a);relation["building"](area.a);way["highway"](area.a);node["natural"="tree"](area.a););out geom;`;
 const SERVERS = ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
 const $ = id => document.getElementById(id);
 const status = t => $('status').textContent = t;
@@ -365,7 +365,7 @@ const ILM_PATH = [
   [  440,  -933],  // Römisches Haus
   [  455,  -377],  // Goethes Gartenhaus
   [  273,    96],  // Sternbrücke (50.98038, 11.33358)
-  [  245,   271],  // Kegelbrücke / Burgmühle
+  [  220,   271],  // Kegelbrücke / Burgmühle (50.98193, 11.33283)
   [  218,   402],  // Goethe- & Schiller-Archiv
   [  212,   577],  // Friedensbrücke / Weimar Atrium
   [  358,   745],  // Kirschberg bend
@@ -374,9 +374,10 @@ const ILM_PATH = [
   [ 1420,   740],  // East of Ilmviadukt (south dip along Webicht)
   [ 1840,   700],  // Tiefurter Allee / Webicht bend
   [ 2120,   890],  // Bike Park Weimar / SW Tiefurt
-  [ 2195,  1225],  // Schlosspark Tiefurt south
-  [ 2300,  1670],  // Schloss Tiefurt west/north horseshoe
-  [ 2650,  1415],  // Schloss Tiefurt east dip
+  [ 2160,  1480],  // Schlosspark Tiefurt West edge
+  [ 2260,  1750],  // Schloss Tiefurt North horseshoe
+  [ 2520,  1710],  // Schloss Tiefurt NE bend
+  [ 2680,  1430],  // Schloss Tiefurt East dip
   [ 2860,  1890],  // Tiefurt -> Kromsdorf
   [ 2825,  2340],  // Kromsdorf-Süd
   [ 2755,  2760],  // Schloss Kromsdorf (51.0043, 11.3690)
@@ -531,15 +532,16 @@ function terrainHeight(x, z) {
   // Wide flat floodplain along the Ilm (200 m contour hugs the river banks in Tiefurt/Kromsdorf/Taubach)
   const floodY = Math.max(waterY + 2.5, Math.min(platY, waterY + 6.2));
 
+  const chHalf = 10.5 + Math.min(8.0, Math.hypot(E, N) * 0.0025);
   let h;
-  if (ic.dist <= 10.5) {
+  if (ic.dist <= chHalf) {
     h = waterY - 1.7;
-  } else if (ic.dist < 22) {
-    h = (waterY - 1.7) + ((waterY + 2.5) - (waterY - 1.7)) * smoothstep((ic.dist - 10.5) / 11.5);
+  } else if (ic.dist < chHalf + 11.5) {
+    h = (waterY - 1.7) + ((waterY + 2.5) - (waterY - 1.7)) * smoothstep((ic.dist - chHalf) / 11.5);
   } else if (dIlm < 0) {
     // Left / West bank (gently rises from floodplain onto city plateau or Ettersberg)
     if (ic.dist < 110) {
-      h = (waterY + 2.5) + (floodY - (waterY + 2.5)) * smoothstep((ic.dist - 22) / 88);
+      h = (waterY + 2.5) + (floodY - (waterY + 2.5)) * smoothstep((ic.dist - chHalf - 11.5) / 88);
     } else if (ic.dist < 280) {
       h = floodY + (platY - floodY) * smoothstep((ic.dist - 110) / 170);
     } else {
@@ -548,7 +550,7 @@ function terrainHeight(x, z) {
   } else {
     // Right / East bank (Park an der Ilm meadow, Tiefurt meadow, Horn & Webicht slope)
     if (ic.dist < 125) {
-      h = (waterY + 2.5) + (floodY - (waterY + 2.5)) * smoothstep((ic.dist - 22) / 103);
+      h = (waterY + 2.5) + (floodY - (waterY + 2.5)) * smoothstep((ic.dist - chHalf - 11.5) / 103);
     } else if (ic.dist < 290) {
       h = floodY + (platY - floodY) * smoothstep((ic.dist - 125) / 165);
     } else {
@@ -755,6 +757,7 @@ function makeGroundTexture() {
 
 let buildings = [], grid = new Map(), cityMeshes = [];
 let streetGrid = new Map(), highwayGrid = new Map(), treeMeshes = [];
+let roadMeshes = [], roadDrawList = [];
 const CELL = 25, SCELL = 40;
 
 const LANDMARKS = new Map([
@@ -3690,6 +3693,9 @@ function clearWorld() {
   streetGrid = new Map(); highwayGrid = new Map();
   treeMeshes.forEach(m => { scene.remove(m); disposeObject(m); });
   treeMeshes = [];
+  roadMeshes.forEach(m => { scene.remove(m); disposeObject(m); });
+  roadMeshes = [];
+  roadDrawList = [];
 }
 
 // ---------------------------------------------------------------------------
@@ -3738,6 +3744,210 @@ function canPlantTree(x, z) {
     if (buildingAt(x + dx, z + dz)) return false;
   }
   return true;
+}
+
+// ---------------------------------------------------------------------------
+// 3D Roads & Footpaths (Google Maps / Google Earth surfaces + bridge spans)
+// ---------------------------------------------------------------------------
+function makeRoadTexture(kind) {
+  const c = document.createElement('canvas');
+  c.width = 48; c.height = 48;
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+
+  if (kind === 'asphalt') {
+    ctx.fillStyle = '#4e5258'; ctx.fillRect(0, 0, 48, 48);
+    for (let i = 0; i < 220; i++) {
+      ctx.fillStyle = i % 3 === 0 ? '#43474d' : (i % 3 === 1 ? '#5b6067' : '#4a4e54');
+      ctx.fillRect((i * 17) % 48, (i * 29) % 48, 2, 1);
+    }
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    ctx.fillRect(2, 0, 1, 48); ctx.fillRect(45, 0, 1, 48);
+  } else if (kind === 'cobble') {
+    ctx.fillStyle = '#979189'; ctx.fillRect(0, 0, 48, 48);
+    for (let y = 0; y < 48; y += 6) {
+      const off = (y / 6) % 2 ? 3 : 0;
+      for (let x = -6; x < 48; x += 6) {
+        const v = (x * 3 + y * 5 + off) % 5;
+        ctx.fillStyle = v === 0 ? '#aba49c' : (v === 1 ? '#7d7770' : '#979189');
+        ctx.fillRect(x + off + 1, y + 1, 4, 4);
+      }
+    }
+  } else if (kind === 'gravel') {
+    ctx.fillStyle = '#c8bd9f'; ctx.fillRect(0, 0, 48, 48);
+    for (let i = 0; i < 240; i++) {
+      ctx.fillStyle = i % 3 === 0 ? '#b4a889' : (i % 3 === 1 ? '#dad0b5' : '#c0b496');
+      ctx.fillRect((i * 19) % 48, (i * 31) % 48, 2, 1);
+    }
+  } else {
+    // Paved sidewalk / stone walkway
+    ctx.fillStyle = '#ada79d'; ctx.fillRect(0, 0, 48, 48);
+    for (let y = 0; y < 48; y += 8) {
+      ctx.fillStyle = '#999288'; ctx.fillRect(0, y, 48, 1);
+      for (let x = ((y / 8) % 2) * 8; x < 48; x += 16) ctx.fillRect(x, y, 1, 8);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+function classifyRoad(tags, midX, midZ) {
+  const hw = (tags.highway || '').toLowerCase();
+  const surf = (tags.surface || '').toLowerCase();
+  const inAltstadt = Math.hypot(midX, midZ) < 460;
+
+  let width = 3.0, yOff = 0.08, tier = 'street', bucket = 'asphalt';
+  if (['motorway', 'trunk', 'primary', 'primary_link'].includes(hw)) {
+    width = 8.4; yOff = 0.12; tier = 'major'; bucket = 'asphalt';
+  } else if (['secondary', 'secondary_link', 'tertiary', 'tertiary_link'].includes(hw)) {
+    width = 6.8; yOff = 0.11; tier = 'major'; bucket = 'asphalt';
+  } else if (['residential', 'unclassified', 'road'].includes(hw)) {
+    width = 5.4; yOff = 0.09; tier = 'street';
+    bucket = inAltstadt ? 'cobble' : 'asphalt';
+  } else if (hw === 'living_street') {
+    width = 4.6; yOff = 0.09; tier = 'street'; bucket = 'cobble';
+  } else if (hw === 'pedestrian') {
+    width = 4.6; yOff = 0.08; tier = 'path'; bucket = 'cobble';
+  } else if (hw === 'service') {
+    width = 3.5; yOff = 0.08; tier = 'street';
+    bucket = inAltstadt ? 'cobble' : 'asphalt';
+  } else if (hw === 'cycleway') {
+    width = 2.6; yOff = 0.07; tier = 'path';
+    bucket = Math.hypot(midX, midZ) > 550 ? 'gravel' : 'paving';
+  } else if (['footway', 'path', 'bridleway'].includes(hw)) {
+    width = 2.0; yOff = 0.06; tier = 'path';
+    const inPark = ilmClosest(midX, midZ).dist < 220 || Math.hypot(midX, midZ) > 480;
+    bucket = inPark ? 'gravel' : 'paving';
+  } else if (hw === 'steps') {
+    width = 2.2; yOff = 0.08; tier = 'path'; bucket = 'paving';
+  } else if (hw === 'track') {
+    width = 2.6; yOff = 0.06; tier = 'path'; bucket = 'gravel';
+  } else {
+    return null;
+  }
+
+  // Explicit OSM surface tag always wins
+  if (['cobblestone', 'sett', 'unhewn_cobblestone'].includes(surf)) bucket = 'cobble';
+  else if (['asphalt', 'concrete', 'tarmac'].includes(surf)) bucket = 'asphalt';
+  else if (['gravel', 'fine_gravel', 'compacted', 'dirt', 'earth', 'ground', 'sand', 'unpaved', 'pebblestone'].includes(surf)) bucket = 'gravel';
+  else if (['paving_stones', 'paved', 'stone'].includes(surf)) bucket = 'paving';
+
+  return { width, yOff, tier, bucket };
+}
+
+function buildRoads(roadWays) {
+  roadMeshes.forEach(m => { scene.remove(m); disposeObject(m); });
+  roadMeshes = [];
+  roadDrawList = [];
+
+  const buckets = {
+    asphalt: { pos: [], uv: [], idx: [] },
+    cobble:  { pos: [], uv: [], idx: [] },
+    gravel:  { pos: [], uv: [], idx: [] },
+    paving:  { pos: [], uv: [], idx: [] }
+  };
+
+  for (const w of roadWays) {
+    const t = w.tags || {};
+    const hw = (t.highway || '').toLowerCase();
+    if (['proposed', 'construction', 'abandoned', 'platform', 'elevator', 'corridor'].includes(hw)) continue;
+    if (t.tunnel && t.tunnel !== 'no') continue;
+    if (t.name === 'Sternbrücke') continue; // custom 4-arch 3D bridge already exists
+
+    const pts = w.pts;
+    if (pts.length < 2) continue;
+    const midP = pts[Math.floor(pts.length / 2)];
+    const spec = classifyRoad(t, midP.x, -midP.y);
+    if (!spec) continue;
+
+    const isBridge = !!(t.bridge && t.bridge !== 'no');
+    // Skip custom Sternbrücke & Stadtschloss court footprint overlaps for bridges
+    if (isBridge && Math.hypot(midP.x - 273, -midP.y - (-96)) < 25) continue;
+
+    // Sample points every ~6 m so long roads hug rolling terrain cleanly
+    const sampled = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
+      const segLen = Math.hypot(b.x - a.x, b.y - a.y);
+      if (segLen < 0.2) continue;
+      roadDrawList.push({ ax: a.x, ay: a.y, bx: b.x, by: b.y, tier: spec.tier });
+      const steps = Math.max(1, Math.ceil(segLen / 6));
+      for (let k = (i === 0 ? 0 : 1); k <= steps; k++) {
+        const f = k / steps;
+        sampled.push({ x: a.x + (b.x - a.x) * f, z: -(a.y + (b.y - a.y) * f) });
+      }
+    }
+    if (sampled.length < 2) continue;
+
+    // Compute vertex elevations (bridges span straight bank-to-bank above water!)
+    const ys = new Array(sampled.length);
+    if (isBridge) {
+      const yA = terrainHeight(sampled[0].x, sampled[0].z) + spec.yOff;
+      const yB = terrainHeight(sampled[sampled.length - 1].x, sampled[sampled.length - 1].z) + spec.yOff;
+      for (let i = 0; i < sampled.length; i++) {
+        const f = i / (sampled.length - 1);
+        const ic = ilmClosest(sampled[i].x, sampled[i].z);
+        const minSpanY = ic.dist < 22 ? ilmWaterLevelByS(ic.s) + 2.4 : -Infinity;
+        ys[i] = Math.max(minSpanY, yA + (yB - yA) * f);
+      }
+    } else {
+      for (let i = 0; i < sampled.length; i++) {
+        ys[i] = terrainHeight(sampled[i].x, sampled[i].z) + spec.yOff;
+      }
+    }
+
+    const tgt = buckets[spec.bucket];
+    const halfW = spec.width * 0.5;
+    let distAcc = 0;
+    const baseIdx = tgt.pos.length / 3;
+
+    for (let i = 0; i < sampled.length; i++) {
+      const p = sampled[i];
+      const pPrev = sampled[Math.max(0, i - 1)];
+      const pNext = sampled[Math.min(sampled.length - 1, i + 1)];
+      const tx = pNext.x - pPrev.x, tz = pNext.z - pPrev.z;
+      const tLen = Math.hypot(tx, tz) || 1;
+      const nx = -tz / tLen, nz = tx / tLen;
+      if (i > 0) distAcc += Math.hypot(p.x - sampled[i - 1].x, p.z - sampled[i - 1].z);
+
+      tgt.pos.push(
+        p.x - nx * halfW, ys[i], p.z - nz * halfW,
+        p.x + nx * halfW, ys[i], p.z + nz * halfW
+      );
+      tgt.uv.push(0, distAcc / 4, 1, distAcc / 4);
+
+      if (i > 0) {
+        const a = baseIdx + (i - 1) * 2, b = a + 1, c2 = baseIdx + i * 2, d = c2 + 1;
+        tgt.idx.push(a, b, c2, b, d, c2);
+      }
+    }
+  }
+
+  for (const kind of ['asphalt', 'cobble', 'gravel', 'paving']) {
+    const b = buckets[kind];
+    if (!b.idx.length) continue;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
+    geo.setIndex(b.idx);
+    geo.computeVertexNormals();
+    const mat = new THREE.MeshLambertMaterial({
+      map: makeRoadTexture(kind),
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+    roadMeshes.push(mesh);
+  }
 }
 
 function makeTreeTexture(variant) {
@@ -4131,23 +4341,27 @@ async function build(data) {
   clearWorld();
   status('Gebäude werden erzeugt …');
   const osmTrees = [];
+  const roadWays = [];
   highwayGrid = new Map();
   streetGrid = new Map();
 
   const list = [];
   for (const e of data.elements || []) {
-    if (e.type === 'way' && e.tags && e.tags.highway && e.tags.name && e.geometry) {
+    if (e.type === 'way' && e.tags && e.tags.highway && e.geometry) {
       const pts = e.geometry.map(project);
-      for (let i = 0; i < pts.length - 1; i++) {
-        const a = pts[i], b = pts[i + 1];
-        const seg = { name: e.tags.name, ax: a.x, ay: a.y, bx: b.x, by: b.y };
-        const minX = Math.floor(Math.min(a.x, b.x) / SCELL), maxX = Math.floor(Math.max(a.x, b.x) / SCELL);
-        const minY = Math.floor(Math.min(a.y, b.y) / SCELL), maxY = Math.floor(Math.max(a.y, b.y) / SCELL);
-        for (let gx = minX; gx <= maxX; gx++) {
-          for (let gy = minY; gy <= maxY; gy++) {
-            const k = gx + ',' + gy;
-            if (!highwayGrid.has(k)) highwayGrid.set(k, []);
-            highwayGrid.get(k).push(seg);
+      roadWays.push({ tags: e.tags, pts });
+      if (e.tags.name) {
+        for (let i = 0; i < pts.length - 1; i++) {
+          const a = pts[i], b = pts[i + 1];
+          const seg = { name: e.tags.name, ax: a.x, ay: a.y, bx: b.x, by: b.y };
+          const minX = Math.floor(Math.min(a.x, b.x) / SCELL), maxX = Math.floor(Math.max(a.x, b.x) / SCELL);
+          const minY = Math.floor(Math.min(a.y, b.y) / SCELL), maxY = Math.floor(Math.max(a.y, b.y) / SCELL);
+          for (let gx = minX; gx <= maxX; gx++) {
+            for (let gy = minY; gy <= maxY; gy++) {
+              const k = gx + ',' + gy;
+              if (!highwayGrid.has(k)) highwayGrid.set(k, []);
+              highwayGrid.get(k).push(seg);
+            }
           }
         }
       }
@@ -4237,6 +4451,7 @@ async function build(data) {
   }
   flushTiles();
   buildSternbruecke();
+  buildRoads(roadWays);
   buildTrees(osmTrees);
   unstick();
   updateStreetBar(player.x, player.z);
@@ -4735,18 +4950,22 @@ function drawHUD() {
     }
   }
 
-  if (highwayGrid.size) {
-    mctx.strokeStyle = 'rgba(255,255,255,0.28)';
-    mctx.lineWidth = 1.5;
-    mctx.beginPath();
-    const drawn = new Set();
-    for (let i = Math.floor((px - R) / SCELL); i <= Math.floor((px + R) / SCELL); i++)
-      for (let j = Math.floor((py - R) / SCELL); j <= Math.floor((py + R) / SCELL); j++)
-        for (const seg of highwayGrid.get(i + ',' + j) || []) {
-          if (drawn.has(seg)) continue; drawn.add(seg);
-          mctx.moveTo(X(seg.ax), Y(seg.ay)); mctx.lineTo(X(seg.bx), Y(seg.by));
-        }
-    mctx.stroke();
+  if (roadDrawList.length) {
+    const drawTier = (tier, color, lw) => {
+      mctx.strokeStyle = color;
+      mctx.lineWidth = lw;
+      mctx.beginPath();
+      for (const s of roadDrawList) {
+        if (s.tier !== tier) continue;
+        if (Math.max(s.ax, s.bx) < px - R - 20 || Math.min(s.ax, s.bx) > px + R + 20) continue;
+        if (Math.max(s.ay, s.by) < py - R - 20 || Math.min(s.ay, s.by) > py + R + 20) continue;
+        mctx.moveTo(X(s.ax), Y(s.ay)); mctx.lineTo(X(s.bx), Y(s.by));
+      }
+      mctx.stroke();
+    };
+    drawTier('path', 'rgba(235, 224, 198, 0.55)', 1.2);
+    drawTier('street', 'rgba(255, 255, 255, 0.58)', 2.6);
+    drawTier('major', '#ffd966', 4.0);
   }
   mctx.restore();
 
