@@ -41,7 +41,8 @@ html,body{margin:0;height:100%;overflow:hidden;font:14px system-ui,sans-serif}
 .ccard canvas{background:#0f141a;border-radius:8px;border:1px solid #ffffff1a}
 .ccard .ctitle{font-weight:700;font-size:15px}
 .ccard .cdesc{font-size:12px;opacity:.82;line-height:1.35}
-body.nohud #ui,body.nohud #compass,body.nohud #mini,body.nohud #streetbar{display:none}
+#busPrompt{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#0d131aee;color:#fff;border:1px solid #43c84a;border-radius:8px;padding:7px 14px;font-size:13px;font-weight:600;letter-spacing:.2px;display:none;z-index:5;pointer-events:none;box-shadow:0 8px 24px #000a;white-space:nowrap}
+body.nohud #ui,body.nohud #compass,body.nohud #mini,body.nohud #streetbar,body.nohud #busPrompt{display:none}
 #mapOverlay{position:fixed;inset:18px;background:#10161df7;color:#fff;border:2px solid #ffffff33;border-radius:14px;z-index:8;display:none;flex-direction:column;overflow:hidden;box-shadow:0 24px 70px #000d}
 #mapHead{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;background:#182029;border-bottom:1px solid #ffffff22;flex-wrap:wrap}
 #mapHead .title{font-weight:700;font-size:15px;color:#ffd54a}
@@ -88,6 +89,7 @@ body.nohud #ui,body.nohud #compass,body.nohud #mini,body.nohud #streetbar{displa
 <canvas id="mini" width="240" height="240"></canvas>
 <div id="streetbar"><span class="tag">Ort</span><span class="name" id="streetName">Marktplatz</span></div>
 <div id="con"><div id="log">Befehle: tm · tcl · tfc · set time day|morning|night|&lt;0-24&gt; · set timescale &lt;n&gt; · tp &lt;Ort|list&gt; · char · help</div><input id="cmd" autocomplete="off" spellcheck="false"></div>
+<div id="busPrompt"></div>
 <div id="osm">Gebäude/Straßen © OSM (ODbL) · Höhen/Wehre: Stat. Jahrbuch Weimar &amp; TLUBN</div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <script type="module">
@@ -231,6 +233,14 @@ let sunDir = [200, 280, 150];
 let moonDir = [-200, -280, 150];
 let theatreLights = [];
 
+let busNightFactor = 0;
+let busBraking = false;
+let linienbus = null;
+let inBus = false;
+let busMovedByPlayer = false;
+let busCamYawOff = 0;
+let busCamPitch = 0.08;
+
 const _cSkyDay = new THREE.Color(0xcfe4ff);
 const _cSkyGold = new THREE.Color(0xffad78);
 const _cSkyDusk = new THREE.Color(0x3a5182);
@@ -336,10 +346,12 @@ function updateDayNight(dt = 0) {
 
   // 4b. Klassische Theaterplatz-Laternen bei Dämmerung & Nacht automatisch einschalten
   const lampFactor = clamp01((0.12 - se) / 0.18);
+  busNightFactor = lampFactor;
   for (const l of theatreLights) {
     l.light.intensity = 28 * lampFactor;
     l.bulbMat.color.setHex(lampFactor > 0.08 ? 0xffe29a : 0xd8e0e6);
   }
+  if (linienbus) linienbus.setNightFactor(busNightFactor, busBraking);
 
   // 5. Uhrzeit im HUD
   const clockEl = $('clockInfo');
@@ -1205,6 +1217,7 @@ const FAST_TRAVEL = [
     label: '99423 · Altstadt & Zentrum',
     places: [
       { id:'markt', name:'Marktplatz & Rathaus', lat:50.9795, lon:11.3297, landmarkId:27244393 },
+      { id:'goetheplatz', name:'Goetheplatz (Linienbus)', lat:50.98155, lon:11.32465 },
       { id:'dnt', name:'Deutsches Nationaltheater', lat:50.9795, lon:11.3245, landmarkId:22719769 },
       { id:'schloss', name:'Stadtschloss & Herderkirche', lat:50.9806, lon:11.3316, landmarkId:1535311 },
       { id:'goethe', name:'Goethes Wohnhaus (Frauenplan)', lat:50.9776, lon:11.3287, landmarkId:3145143 }
@@ -6962,6 +6975,7 @@ async function build(data) {
   buildSternbruecke();
   buildRoads(roadWays);
   buildTrees(osmTrees);
+  if (!busMovedByPlayer) placeBusAtGoetheplatz();
   mapBaseDirty = true;
   unstick();
   updateStreetBar(player.x, player.z);
@@ -7253,6 +7267,649 @@ function groundY(x, z) {
   return terrainHeight(x, z);
 }
 
+// ===========================================================================
+// WEIMARER LINIENBUS – Solaris Urbino 12 hydrogen (12.00 x 2.55 x 3.30 m)
+// ===========================================================================
+const BUS_LENGTH = 12.0;
+const BUS_WIDTH = 2.55;
+const BUS_HEIGHT = 3.3;
+const BUS_WHEELBASE = 5.9;
+const BUS_FRONT_OVERHANG = 2.7;
+const BUS_REAR_OVERHANG = 3.4;
+const BUS_FRONT_AXLE_Z = BUS_LENGTH / 2 - BUS_FRONT_OVERHANG; // +3.30 m
+const BUS_REAR_AXLE_Z = -BUS_LENGTH / 2 + BUS_REAR_OVERHANG;  // -2.60 m
+const BUS_HALF_W = BUS_WIDTH / 2;
+const BUS_HALF_L = BUS_LENGTH / 2;
+
+function makeBusCanvasTex(w, h, draw, pixelated = false) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  if (pixelated) ctx.imageSmoothingEnabled = false;
+  draw(ctx, w, h);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  if (pixelated) {
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+  }
+  return tex;
+}
+
+function makeBusSideLiveryTex(frontOnRight) {
+  return makeBusCanvasTex(1024, 256, (ctx, W, H) => {
+    ctx.save();
+    if (!frontOnRight) { ctx.translate(W, 0); ctx.scale(-1, 1); }
+
+    ctx.fillStyle = '#eff2f5';
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = 'rgba(40, 52, 66, 0.14)';
+    ctx.lineWidth = 2;
+    for (const sx of [210, 440, 680, 860]) {
+      ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, H); ctx.stroke();
+    }
+
+    const grad = ctx.createLinearGradient(0, H, 680, 20);
+    grad.addColorStop(0.0, '#0078c8');
+    grad.addColorStop(0.35, '#19a9e0');
+    grad.addColorStop(0.65, '#43c84a');
+    grad.addColorStop(1.0, '#8fe02a');
+    ctx.beginPath();
+    ctx.moveTo(0, H);
+    ctx.lineTo(0, 24);
+    ctx.bezierCurveTo(120, 12, 180, 118, 300, 116);
+    ctx.bezierCurveTo(420, 114, 480, 165, 620, 175);
+    ctx.bezierCurveTo(680, 180, 720, 224, 745, H);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(0, 58);
+    ctx.bezierCurveTo(115, 42, 195, 140, 325, 134);
+    ctx.bezierCurveTo(435, 130, 515, 196, 650, 212);
+    ctx.lineTo(650, H); ctx.lineTo(0, H); ctx.closePath();
+    ctx.fillStyle = 'rgba(130, 232, 255, 0.22)';
+    ctx.fill();
+
+    for (const [bx, by, br] of [[42,72,14],[84,110,20],[136,86,11],[174,142,16],[230,162,22],[285,140,12],[65,182,18],[150,205,14],[355,180,16],[420,196,12],[495,215,10]]) {
+      ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(225, 250, 255, 0.28)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)'; ctx.lineWidth = 2; ctx.stroke();
+    }
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+    ctx.font = 'bold 74px system-ui, sans-serif';
+    ctx.fillText('H₂', 330, 208);
+
+    ctx.fillStyle = '#232830';
+    ctx.fillRect(0, H - 18, W, 18);
+    ctx.restore();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 26px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    if (frontOnRight) {
+      ctx.fillText('Wir bewegen', 112, 162);
+      ctx.fillText('Weimar!', 112, 194);
+      ctx.font = 'bold 23px system-ui, sans-serif';
+      ctx.fillText('www.sw-weimar.de', 475, 224);
+    } else {
+      ctx.fillText('Wir bewegen', W - 112, 162);
+      ctx.fillText('Weimar!', W - 112, 194);
+      ctx.font = 'bold 23px system-ui, sans-serif';
+      ctx.fillText('www.sw-weimar.de', W - 475, 224);
+    }
+  });
+}
+
+function makeBusRoofPodTex() {
+  return makeBusCanvasTex(1024, 128, (ctx, W, H) => {
+    ctx.fillStyle = '#e7ecef'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#242b34';
+    ctx.font = '600 34px Georgia, serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('Friedrich von Schiller  1759 – 1805', W * 0.52, H * 0.56);
+    ctx.fillStyle = '#1f252d'; ctx.fillRect(0, H - 10, W, 10);
+  });
+}
+
+function makeBusLedTex(text, w = 512, h = 96, fontSize = 54) {
+  return makeBusCanvasTex(w, h, (ctx, W, H) => {
+    ctx.fillStyle = '#0a0d11'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#ff9d1c';
+    ctx.font = `bold ${fontSize}px monospace`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, W / 2, H / 2 + 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    for (let y = 0; y < H; y += 4) ctx.fillRect(0, y, W, 1);
+    for (let x = 0; x < W; x += 4) ctx.fillRect(x, 0, 1, H);
+  });
+}
+
+function makeBusPlateTex() {
+  return makeBusCanvasTex(256, 64, (ctx, W, H) => {
+    ctx.fillStyle = '#f5f7fa'; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = '#1d232a'; ctx.lineWidth = 4; ctx.strokeRect(2, 2, W - 4, H - 4);
+    ctx.fillStyle = '#003399'; ctx.fillRect(4, 4, 28, H - 8);
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 18px sans-serif'; ctx.fillText('D', 11, H - 12);
+    ctx.fillStyle = '#11151a'; ctx.font = 'bold 38px monospace';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('WE·SW 212', W / 2 + 12, H / 2 + 2);
+  });
+}
+
+function makeBusRearTex() {
+  return makeBusCanvasTex(512, 512, (ctx, W, H) => {
+    const grad = ctx.createLinearGradient(0, 0, W, H);
+    grad.addColorStop(0, '#eef2f5'); grad.addColorStop(0.28, '#2cb8e8');
+    grad.addColorStop(0.75, '#0078c8'); grad.addColorStop(1, '#08589c');
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#14191f'; ctx.fillRect(28, 22, W - 56, 130);
+    for (const [bx, by, br] of [[95,250,24],[150,310,16],[410,260,28],[360,340,18]]) {
+      ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(220,248,255,0.25)'; ctx.fill();
+    }
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 42px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('Wir bewegen Weimar!', W / 2, 260);
+    ctx.font = 'bold 28px system-ui, sans-serif'; ctx.fillStyle = '#d7f7ff';
+    ctx.fillText('Solaris Urbino 12 hydrogen', W / 2, 312);
+    ctx.fillStyle = '#20262e'; ctx.fillRect(0, H - 64, W, 64);
+  });
+}
+
+function makeBusWheel(tireMat, rimMat, hubMat) {
+  const wheel = new THREE.Group();
+  const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.51, 0.51, 0.29, 20), tireMat);
+  tire.rotation.z = Math.PI / 2; tire.castShadow = true; wheel.add(tire);
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.31, 0.305, 16), rimMat);
+  rim.rotation.z = Math.PI / 2; wheel.add(rim);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.32, 10), hubMat);
+  hub.rotation.z = Math.PI / 2; wheel.add(hub);
+  for (let i = 0; i < 4; i++) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.325, 0.045, 0.48), hubMat);
+    bar.rotation.x = (i / 4) * Math.PI; wheel.add(bar);
+  }
+  return wheel;
+}
+
+function createWeimarLinienbus() {
+  const root = new THREE.Group();
+  root.name = 'WeimarerLinienbus';
+
+  const whiteBodyMat = new THREE.MeshLambertMaterial({ color: 0xeef2f5 });
+  const roofPodMat = new THREE.MeshLambertMaterial({ color: 0xe4e9ed });
+  const darkTrimMat = new THREE.MeshLambertMaterial({ color: 0x1a1f26 });
+  const bumperMat = new THREE.MeshLambertMaterial({ color: 0x242a33 });
+  const redMirrorMat = new THREE.MeshLambertMaterial({ color: 0xe33a24 });
+  const glassMat = new THREE.MeshLambertMaterial({ color: 0x1b2b36, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide });
+  const windshieldMat = new THREE.MeshLambertMaterial({ color: 0x1e303c, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide });
+  const floorMat = new THREE.MeshLambertMaterial({ color: 0x3b414a });
+  const ceilingMat = new THREE.MeshLambertMaterial({ color: 0xd9dfe5 });
+  const seatMat = new THREE.MeshLambertMaterial({ color: 0x19578c });
+  const seatBackMat = new THREE.MeshLambertMaterial({ color: 0x2a313a });
+  const railMat = new THREE.MeshLambertMaterial({ color: 0xe8c434 });
+  const dashMat = new THREE.MeshLambertMaterial({ color: 0x2a3038 });
+  const tireMat = new THREE.MeshLambertMaterial({ color: 0x1c1f24 });
+  const rimMat = new THREE.MeshLambertMaterial({ color: 0xbac2ca });
+  const hubMat = new THREE.MeshLambertMaterial({ color: 0x2f3640 });
+  const doorGlowMat = new THREE.MeshBasicMaterial({ color: 0x38d95b });
+
+  const leftFlankMat = new THREE.MeshLambertMaterial({ map: makeBusSideLiveryTex(false) });
+  const rightFlankMat = new THREE.MeshLambertMaterial({ map: makeBusSideLiveryTex(true) });
+  const roofTextMat = new THREE.MeshLambertMaterial({ map: makeBusRoofPodTex() });
+  const rearFlankMat = new THREE.MeshLambertMaterial({ map: makeBusRearTex() });
+  const plateMat = new THREE.MeshLambertMaterial({ map: makeBusPlateTex() });
+
+  const frontLedMat = new THREE.MeshBasicMaterial({ map: makeBusLedTex('2  Goetheplatz', 512, 96, 50), color: 0xd8d8d8 });
+  const sideLedMat = new THREE.MeshBasicMaterial({ map: makeBusLedTex('2', 128, 96, 68), color: 0xd8d8d8 });
+  const rearLedMat = new THREE.MeshBasicMaterial({ map: makeBusLedTex('2', 128, 96, 68), color: 0xd8d8d8 });
+  const headlightMat = new THREE.MeshBasicMaterial({ color: 0xcfd6de });
+  const taillightMat = new THREE.MeshBasicMaterial({ color: 0x6b1414 });
+  const brakeLightMat = new THREE.MeshBasicMaterial({ color: 0x5c1111 });
+  const markerAmberMat = new THREE.MeshBasicMaterial({ color: 0x7a4c14 });
+  const interiorStripMat = new THREE.MeshBasicMaterial({ color: 0xc2cbd4 });
+  const dashScreenMat = new THREE.MeshBasicMaterial({ color: 0x224466 });
+  const headBeamMat = new THREE.MeshBasicMaterial({
+    color: 0xfff5d8, transparent: true, opacity: 0.0, depthWrite: false,
+    blending: THREE.AdditiveBlending, side: THREE.DoubleSide
+  });
+
+  const floorY = 0.36, beltY = 1.18, roofY = 2.74;
+  const floorDeck = new THREE.Mesh(new THREE.BoxGeometry(BUS_WIDTH - 0.06, 0.14, BUS_LENGTH - 0.14), floorMat);
+  floorDeck.position.set(0, floorY - 0.05, 0);
+  floorDeck.castShadow = floorDeck.receiveShadow = true;
+  root.add(floorDeck);
+
+  const lowerH = beltY - floorY + 0.06;
+  const leftLower = new THREE.Mesh(new THREE.BoxGeometry(0.08, lowerH, BUS_LENGTH - 0.2), [
+    leftFlankMat, floorMat, darkTrimMat, darkTrimMat, whiteBodyMat, whiteBodyMat
+  ]);
+  leftLower.position.set(BUS_HALF_W - 0.04, floorY + lowerH / 2 - 0.03, 0);
+  leftLower.castShadow = leftLower.receiveShadow = true;
+  root.add(leftLower);
+
+  for (const [z0, z1] of [[-5.9, -4.51], [-3.19, -0.11], [1.21, 3.99], [5.31, 5.9]]) {
+    const segGeo = new THREE.BoxGeometry(0.08, lowerH, z1 - z0);
+    const uvAttr = segGeo.attributes.uv;
+    const u0 = (z0 + 5.9) / 11.8, u1 = (z1 + 5.9) / 11.8;
+    for (let vi = 4; vi < 8; vi++) uvAttr.setX(vi, uvAttr.getX(vi) < 0.5 ? u0 : u1);
+    uvAttr.needsUpdate = true;
+    const seg = new THREE.Mesh(segGeo, [floorMat, rightFlankMat, darkTrimMat, darkTrimMat, whiteBodyMat, whiteBodyMat]);
+    seg.position.set(-BUS_HALF_W + 0.04, floorY + lowerH / 2 - 0.03, (z0 + z1) / 2);
+    seg.castShadow = seg.receiveShadow = true;
+    root.add(seg);
+  }
+
+  for (const sx of [-1, 1]) {
+    for (const wz of [BUS_FRONT_AXLE_Z, BUS_REAR_AXLE_Z]) {
+      const arch = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.72, 1.32), darkTrimMat);
+      arch.position.set(sx * (BUS_HALF_W - 0.035), 0.56, wz);
+      root.add(arch);
+    }
+  }
+
+  const frontLower = new THREE.Mesh(new THREE.BoxGeometry(BUS_WIDTH, 0.88, 0.16), whiteBodyMat);
+  frontLower.position.set(0, floorY + 0.42, BUS_HALF_L - 0.08); frontLower.castShadow = true; root.add(frontLower);
+  const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(BUS_WIDTH + 0.02, 0.24, 0.18), bumperMat);
+  frontBumper.position.set(0, floorY + 0.06, BUS_HALF_L - 0.04); root.add(frontBumper);
+  const badge = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.04), rimMat);
+  badge.position.set(0, floorY + 0.62, BUS_HALF_L + 0.01); root.add(badge);
+  const frontPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.12), plateMat);
+  frontPlate.position.set(0, floorY + 0.22, BUS_HALF_L + 0.06); root.add(frontPlate);
+
+  const rearWall = new THREE.Mesh(new THREE.BoxGeometry(BUS_WIDTH, roofY - floorY, 0.16), [
+    darkTrimMat, darkTrimMat, darkTrimMat, darkTrimMat, darkTrimMat, rearFlankMat
+  ]);
+  rearWall.position.set(0, (roofY + floorY) / 2, -BUS_HALF_L + 0.08); rearWall.castShadow = true; root.add(rearWall);
+  const rearPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.12), plateMat);
+  rearPlate.position.set(0, floorY + 0.32, -BUS_HALF_L - 0.01); rearPlate.rotation.y = Math.PI; root.add(rearPlate);
+
+  const winH = roofY - beltY, winY = (roofY + beltY) / 2;
+  for (const sx of [-1, 1]) {
+    for (const pz of [-5.88, -4.52, -3.18, -1.65, -0.12, 1.22, 2.65, 3.98, 5.32, 5.9]) {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.09, winH, 0.11), darkTrimMat);
+      p.position.set(sx * (BUS_HALF_W - 0.045), winY, pz); root.add(p);
+    }
+    const cant = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.22, BUS_LENGTH - 0.06), darkTrimMat);
+    cant.position.set(sx * (BUS_HALF_W - 0.05), roofY - 0.11, 0); root.add(cant);
+  }
+
+  const leftGlass = new THREE.Mesh(new THREE.PlaneGeometry(BUS_LENGTH - 0.24, winH - 0.18), glassMat);
+  leftGlass.position.set(BUS_HALF_W - 0.03, winY - 0.05, 0); leftGlass.rotation.y = Math.PI / 2; root.add(leftGlass);
+  const rightGlass = new THREE.Mesh(new THREE.PlaneGeometry(BUS_LENGTH - 0.24, winH - 0.18), glassMat);
+  rightGlass.position.set(-BUS_HALF_W + 0.03, winY - 0.05, 0); rightGlass.rotation.y = -Math.PI / 2; root.add(rightGlass);
+
+  for (const dz of [4.65, 0.55, -3.85]) {
+    const doorLowGlass = new THREE.Mesh(new THREE.PlaneGeometry(1.24, lowerH - 0.08), glassMat);
+    doorLowGlass.position.set(-BUS_HALF_W + 0.03, floorY + lowerH / 2, dz);
+    doorLowGlass.rotation.y = -Math.PI / 2; root.add(doorLowGlass);
+    const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.06, roofY - floorY - 0.12, 0.05), darkTrimMat);
+    mullion.position.set(-BUS_HALF_W + 0.04, (roofY + floorY) / 2, dz); root.add(mullion);
+    const doorLed = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.72), doorGlowMat);
+    doorLed.position.set(-BUS_HALF_W + 0.01, roofY - 0.16, dz); root.add(doorLed);
+  }
+
+  const windshield = new THREE.Mesh(new THREE.PlaneGeometry(BUS_WIDTH - 0.18, roofY - beltY + 0.08), windshieldMat);
+  windshield.position.set(0, winY - 0.02, BUS_HALF_L - 0.04); root.add(windshield);
+  const frontHeader = new THREE.Mesh(new THREE.BoxGeometry(BUS_WIDTH, 0.42, 0.24), darkTrimMat);
+  frontHeader.position.set(0, roofY - 0.06, BUS_HALF_L - 0.1); root.add(frontHeader);
+
+  // Red Solaris front-right mirror arm + left mirror
+  const redArmH = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.11, 0.68), redMirrorMat);
+  redArmH.position.set(-BUS_HALF_W - 0.08, roofY - 0.22, BUS_HALF_L + 0.26); root.add(redArmH);
+  const redArmV = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.46, 0.12), redMirrorMat);
+  redArmV.position.set(-BUS_HALF_W - 0.08, roofY - 0.42, BUS_HALF_L + 0.56); root.add(redArmV);
+  const leftMirror = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.36, 0.12), darkTrimMat);
+  leftMirror.position.set(BUS_HALF_W + 0.14, roofY - 0.52, BUS_HALF_L - 0.15); root.add(leftMirror);
+
+  // Roof & H2 tank fairing pod (reaches 3.30 m)
+  const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(BUS_WIDTH - 0.04, 0.12, BUS_LENGTH - 0.06), [
+    darkTrimMat, darkTrimMat, roofPodMat, ceilingMat, darkTrimMat, darkTrimMat
+  ]);
+  roofSlab.position.set(0, roofY + 0.04, 0); roofSlab.castShadow = true; root.add(roofSlab);
+  const podH = BUS_HEIGHT - (roofY + 0.06);
+  const podMain = new THREE.Mesh(new THREE.BoxGeometry(BUS_WIDTH - 0.16, podH, 9.4), [
+    roofTextMat, roofTextMat, roofPodMat, roofPodMat, roofPodMat, roofPodMat
+  ]);
+  podMain.position.set(0, roofY + 0.06 + podH / 2, -0.35); podMain.castShadow = true; root.add(podMain);
+  const podNose = new THREE.Mesh(new THREE.BoxGeometry(BUS_WIDTH - 0.18, podH * 0.72, 1.4), roofPodMat);
+  podNose.position.set(0, roofY + 0.06 + podH * 0.34, 4.95); podNose.rotation.x = 0.24; root.add(podNose);
+  const podTail = new THREE.Mesh(new THREE.BoxGeometry(BUS_WIDTH - 0.2, podH * 0.76, 0.9), roofPodMat);
+  podTail.position.set(0, roofY + 0.06 + podH * 0.35, -5.4); podTail.rotation.x = -0.22; root.add(podTail);
+
+  // Amber LED destination displays
+  const frontLed = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 0.31), frontLedMat);
+  frontLed.position.set(0, roofY - 0.05, BUS_HALF_L + 0.03); root.add(frontLed);
+  const sideLedL = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.28), sideLedMat);
+  sideLedL.position.set(BUS_HALF_W + 0.01, roofY - 0.22, 3.6); sideLedL.rotation.y = Math.PI / 2; root.add(sideLedL);
+  const sideLedR = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.28), sideLedMat);
+  sideLedR.position.set(-BUS_HALF_W - 0.01, roofY - 0.22, 3.6); sideLedR.rotation.y = -Math.PI / 2; root.add(sideLedR);
+  const rearLed = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.32), rearLedMat);
+  rearLed.position.set(0, roofY - 0.34, -BUS_HALF_L - 0.01); rearLed.rotation.y = Math.PI; root.add(rearLed);
+
+  // Interior cockpit, steering wheel, seats, handrails & ceiling LED strips
+  const dash = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.62, 0.62), dashMat);
+  dash.position.set(0.62, floorY + 0.62, 5.42); root.add(dash);
+  const dashScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.16), dashScreenMat);
+  dashScreen.position.set(0.75, floorY + 0.96, 5.13); dashScreen.rotation.y = Math.PI; dashScreen.rotation.x = 0.45; root.add(dashScreen);
+  const steerCol = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.56, 8), darkTrimMat);
+  steerCol.position.set(0.76, floorY + 0.86, 5.18); steerCol.rotation.x = -0.58; root.add(steerCol);
+  const steerPivot = new THREE.Group();
+  steerPivot.position.set(0.76, floorY + 1.1, 5.04); steerPivot.rotation.x = -0.58;
+  steerPivot.add(new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.025, 8, 18), darkTrimMat));
+  steerPivot.add(new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.04, 0.03), darkTrimMat));
+  root.add(steerPivot);
+
+  const drvBase = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.45, 0.46), seatBackMat);
+  drvBase.position.set(0.76, floorY + 0.34, 4.48); root.add(drvBase);
+  const drvBack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.66, 0.1), seatMat);
+  drvBack.position.set(0.76, floorY + 0.82, 4.28); root.add(drvBack);
+
+  const driverMesh = new THREE.Group();
+  const drvWhite = new THREE.MeshLambertMaterial({ color: 0xf2f2f2 });
+  const dTorso = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.52, 0.24), drvWhite);
+  dTorso.position.set(0.76, floorY + 0.95, 4.46); driverMesh.add(dTorso);
+  const dHead = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.28, 0.26), drvWhite);
+  dHead.position.set(0.76, floorY + 1.38, 4.48); driverMesh.add(dHead);
+  for (const ax of [-0.24, 0.24]) {
+    const dArm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.46), drvWhite);
+    dArm.position.set(0.76 + ax, floorY + 1.08, 4.74); driverMesh.add(dArm);
+  }
+  driverMesh.visible = false;
+  root.add(driverMesh);
+
+  const addSeatPair = (xPos, zPos) => {
+    const c = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.1, 0.42), seatMat);
+    c.position.set(xPos, floorY + 0.46, zPos); root.add(c);
+    const b = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.56, 0.08), seatMat);
+    b.position.set(xPos, floorY + 0.74, zPos - 0.18); root.add(b);
+  };
+  for (const sz of [3.2, 2.2, 1.2, -0.6, -1.6, -2.6, -3.6, -4.6]) addSeatPair(0.76, sz);
+  for (const sz of [3.2, 2.2, -1.1, -2.1, -4.9]) addSeatPair(-0.76, sz);
+  const rearBench = new THREE.Mesh(new THREE.BoxGeometry(BUS_WIDTH - 0.24, 0.14, 0.48), seatMat);
+  rearBench.position.set(0, floorY + 0.62, -5.52); root.add(rearBench);
+  const rearBenchBack = new THREE.Mesh(new THREE.BoxGeometry(BUS_WIDTH - 0.24, 0.58, 0.1), seatMat);
+  rearBenchBack.position.set(0, floorY + 0.94, -5.74); root.add(rearBenchBack);
+
+  for (const hx of [-0.34, 0.34]) {
+    const topRail = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 9.6, 6), railMat);
+    topRail.rotation.x = Math.PI / 2; topRail.position.set(hx, roofY - 0.46, -0.4); root.add(topRail);
+    for (const hz of [3.5, 1.4, -0.8, -3.0, -4.8]) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, roofY - floorY - 0.04, 6), railMat);
+      pole.position.set(hx, (roofY + floorY) / 2, hz); root.add(pole);
+    }
+  }
+  for (const lx of [-0.55, 0.55]) {
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.04, 9.8), interiorStripMat);
+    strip.position.set(lx, roofY - 0.04, -0.25); root.add(strip);
+  }
+
+  // Exterior headlights, taillights, markers & interior cabin PointLights
+  for (const sx of [-1, 1]) {
+    const lens = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.06), headlightMat);
+    lens.position.set(sx * 0.92, floorY + 0.34, BUS_HALF_L + 0.01); root.add(lens);
+    const beam = new THREE.Mesh(new THREE.ConeGeometry(2.1, 14.5, 12, 1, true), headBeamMat);
+    beam.rotation.x = -Math.PI / 2 + 0.08;
+    beam.position.set(sx * 0.92, floorY + 0.12, BUS_HALF_L + 7.2); root.add(beam);
+  }
+  const headSpotL = new THREE.SpotLight(0xfff4d6, 0, 44, Math.PI / 4.2, 0.55, 1.35);
+  headSpotL.position.set(0.92, floorY + 0.42, BUS_HALF_L + 0.08);
+  const headTargetL = new THREE.Object3D(); headTargetL.position.set(0.6, -0.4, BUS_HALF_L + 22);
+  root.add(headTargetL); headSpotL.target = headTargetL; root.add(headSpotL);
+
+  const headSpotR = new THREE.SpotLight(0xfff4d6, 0, 44, Math.PI / 4.2, 0.55, 1.35);
+  headSpotR.position.set(-0.92, floorY + 0.42, BUS_HALF_L + 0.08);
+  const headTargetR = new THREE.Object3D(); headTargetR.position.set(-0.6, -0.4, BUS_HALF_L + 22);
+  root.add(headTargetR); headSpotR.target = headTargetR; root.add(headSpotR);
+
+  for (const sx of [-1, 1]) {
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.52, 0.05), taillightMat);
+    tail.position.set(sx * 1.08, floorY + 0.68, -BUS_HALF_L - 0.01); root.add(tail);
+    const brake = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.24, 0.055), brakeLightMat);
+    brake.position.set(sx * 1.08, floorY + 1.08, -BUS_HALF_L - 0.012); root.add(brake);
+    const topRed = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.05), taillightMat);
+    topRed.position.set(sx * 1.06, roofY - 0.04, -BUS_HALF_L - 0.01); root.add(topRed);
+    for (const mz of [-4.9, -1.8, 1.5, 4.6]) {
+      const marker = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.06, 0.14), markerAmberMat);
+      marker.position.set(sx * (BUS_HALF_W + 0.005), floorY + 0.18, mz); root.add(marker);
+    }
+  }
+  const centerBrake = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.05), brakeLightMat);
+  centerBrake.position.set(0, roofY - 0.04, -BUS_HALF_L - 0.01); root.add(centerBrake);
+  const rearRedLight = new THREE.PointLight(0xff2820, 0, 9, 1.8);
+  rearRedLight.position.set(0, floorY + 0.72, -BUS_HALF_L - 0.45); root.add(rearRedLight);
+
+  const cabinLightFront = new THREE.PointLight(0xfff1cc, 0, 13, 1.45);
+  cabinLightFront.position.set(0, roofY - 0.24, 2.2); root.add(cabinLightFront);
+  const cabinLightRear = new THREE.PointLight(0xfff1cc, 0, 13, 1.45);
+  cabinLightRear.position.set(0, roofY - 0.24, -2.5); root.add(cabinLightRear);
+
+  // Steering front wheels & driven rear wheels
+  const frontSteerPivots = [], spinWheels = [];
+  for (const sx of [-1, 1]) {
+    const knuckle = new THREE.Group();
+    knuckle.position.set(sx * (BUS_HALF_W - 0.16), 0.51, BUS_FRONT_AXLE_Z);
+    const w = makeBusWheel(tireMat, rimMat, hubMat);
+    knuckle.add(w); root.add(knuckle);
+    frontSteerPivots.push(knuckle); spinWheels.push(w);
+  }
+  for (const sx of [-1, 1]) {
+    const w = makeBusWheel(tireMat, rimMat, hubMat);
+    w.position.set(sx * (BUS_HALF_W - 0.16), 0.51, BUS_REAR_AXLE_Z);
+    root.add(w); spinWheels.push(w);
+  }
+
+  root.rotation.order = 'YXZ';
+  const ctrl = {
+    root, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, speed: 0, steerAngle: 0, wheelSpin: 0, driverMesh,
+    setPose(x, y, z, yaw, pitch = 0, roll = 0) {
+      ctrl.x = x; ctrl.y = y; ctrl.z = z; ctrl.yaw = yaw; ctrl.pitch = pitch; ctrl.roll = roll;
+      root.position.set(x, y, z); root.rotation.set(pitch, yaw, roll);
+    },
+    setNightFactor(nightFactor, braking = false) {
+      const nf = Math.max(0, Math.min(1, nightFactor));
+      const lightsOn = nf > 0.08;
+      headlightMat.color.setHex(lightsOn ? 0xfffce8 : 0xcfd6de);
+      headSpotL.intensity = 55 * nf;
+      headSpotR.intensity = 55 * nf;
+      headBeamMat.opacity = 0.12 * nf;
+      const brakeGlow = braking ? 1.0 : 0.0;
+      taillightMat.color.setHex(lightsOn ? 0xff2c22 : 0x6b1414);
+      brakeLightMat.color.setHex(brakeGlow > 0.5 ? 0xff3b24 : (lightsOn ? 0xc81c16 : 0x5c1111));
+      rearRedLight.intensity = 5.5 * Math.max(nf * 0.7, brakeGlow);
+      markerAmberMat.color.setHex(lightsOn ? 0xffa824 : 0x7a4c14);
+      const ledTint = lightsOn ? 0xffffff : 0xd0d0d0;
+      frontLedMat.color.setHex(ledTint); sideLedMat.color.setHex(ledTint); rearLedMat.color.setHex(ledTint);
+      interiorStripMat.color.setHex(lightsOn ? 0xfff3d1 : 0xc2cbd4);
+      dashScreenMat.color.setHex(lightsOn ? 0x44c8ff : 0x224466);
+      cabinLightFront.intensity = 12.5 * nf;
+      cabinLightRear.intensity = 12.5 * nf;
+    },
+    setDriverVisible(v) { driverMesh.visible = v; },
+    updateVisuals(dt) {
+      ctrl.wheelSpin += (ctrl.speed / 0.51) * dt;
+      for (const w of spinWheels) w.rotation.x = ctrl.wheelSpin;
+      for (const p of frontSteerPivots) p.rotation.y = ctrl.steerAngle;
+      steerPivot.rotation.z = -ctrl.steerAngle * 5.2;
+      root.position.set(ctrl.x, ctrl.y, ctrl.z);
+      root.rotation.set(ctrl.pitch, ctrl.yaw, ctrl.roll);
+    },
+    isNearPlayer(px, pz) {
+      const dx = px - ctrl.x, dz = pz - ctrl.z;
+      const sy = Math.sin(ctrl.yaw), cy = Math.cos(ctrl.yaw);
+      const along = dx * sy + dz * cy, across = dx * cy - dz * sy;
+      return Math.abs(along) < BUS_HALF_L + 2.2 && Math.abs(across) < BUS_HALF_W + 2.6;
+    },
+    getWorldPoint(lx, ly, lz) {
+      const sy = Math.sin(ctrl.yaw), cy = Math.cos(ctrl.yaw);
+      return { x: ctrl.x + lx * cy + lz * sy, y: ctrl.y + ly, z: ctrl.z - lx * sy + lz * cy };
+    }
+  };
+  return ctrl;
+}
+
+function busHullBlocked(cx, cz, cyaw, baseFeet) {
+  const sy = Math.sin(cyaw), cy = Math.cos(cyaw);
+  const pts = [
+    [BUS_HALF_W - 0.12, BUS_HALF_L - 0.25], [-(BUS_HALF_W - 0.12), BUS_HALF_L - 0.25],
+    [BUS_HALF_W - 0.12, 0], [-(BUS_HALF_W - 0.12), 0],
+    [BUS_HALF_W - 0.12, -(BUS_HALF_L - 0.25)], [-(BUS_HALF_W - 0.12), -(BUS_HALF_L - 0.25)]
+  ];
+  for (const [lx, lz] of pts) {
+    if (blocked(cx + lx * cy + lz * sy, cz - lx * sy + lz * cy, baseFeet, 0.3)) return true;
+  }
+  return false;
+}
+
+function sampleBusTerrain(cx, cz, cyaw) {
+  const sy = Math.sin(cyaw), cy = Math.cos(cyaw);
+  const pt = (lx, lz) => terrainHeight(cx + lx * cy + lz * sy, cz - lx * sy + lz * cy);
+  const hFL = pt(BUS_HALF_W - 0.2, BUS_FRONT_AXLE_Z), hFR = pt(-(BUS_HALF_W - 0.2), BUS_FRONT_AXLE_Z);
+  const hRL = pt(BUS_HALF_W - 0.2, BUS_REAR_AXLE_Z),  hRR = pt(-(BUS_HALF_W - 0.2), BUS_REAR_AXLE_Z);
+  return {
+    y: (hFL + hFR + hRL + hRR) * 0.25,
+    pitch: Math.atan2((hRL + hRR) * 0.5 - (hFL + hFR) * 0.5, BUS_WHEELBASE),
+    roll: Math.atan2((hFL + hRL) * 0.5 - (hFR + hRR) * 0.5, BUS_WIDTH - 0.4)
+  };
+}
+
+function placeBusAtGoetheplatz() {
+  if (!linienbus) { linienbus = createWeimarLinienbus(); scene.add(linienbus.root); }
+  const [gx, gz] = llToXZ(50.98155, 11.32465);
+  let bestX = gx, bestZ = gz, bestYaw = -0.18;
+  if (roadDrawList.length) {
+    let bestScore = Infinity;
+    for (const s of roadDrawList) {
+      if (s.tier !== 'major' && s.tier !== 'street') continue;
+      const mx = (s.ax + s.bx) * 0.5, mz = -((s.ay + s.by) * 0.5);
+      const d = Math.hypot(mx - gx, mz - gz);
+      if (d > 52 || Math.hypot(s.bx - s.ax, s.by - s.ay) < 6) continue;
+      const yaw = Math.atan2(s.bx - s.ax, -(s.by - s.ay));
+      if (busHullBlocked(mx, mz, yaw, terrainHeight(mx, mz) + 0.25)) continue;
+      const score = d + (s.tier === 'major' ? 0 : 8);
+      if (score < bestScore) { bestScore = score; bestX = mx; bestZ = mz; bestYaw = yaw; }
+    }
+  }
+  if (busHullBlocked(bestX, bestZ, bestYaw, terrainHeight(bestX, bestZ) + 0.25)) {
+    outer: for (let r = 2; r <= 48; r += 2) {
+      for (let k = 0; k < 16; k++) {
+        const a = (k / 16) * Math.PI * 2;
+        const tx = gx + Math.cos(a) * r, tz = gz + Math.sin(a) * r;
+        if (!busHullBlocked(tx, tz, bestYaw, terrainHeight(tx, tz) + 0.25)) { bestX = tx; bestZ = tz; break outer; }
+      }
+    }
+  }
+  const surf = sampleBusTerrain(bestX, bestZ, bestYaw);
+  linienbus.speed = 0; linienbus.steerAngle = 0;
+  linienbus.setPose(bestX, surf.y, bestZ, bestYaw, surf.pitch, surf.roll);
+  linienbus.setNightFactor(busNightFactor, false);
+}
+
+function enterBus() {
+  if (!linienbus || inBus || freeCam) return;
+  inBus = true; flying = false; velocityY = 0;
+  busCamYawOff = 0; busCamPitch = thirdPerson ? -0.14 : 0.0;
+  linienbus.setDriverVisible(thirdPerson);
+  if (playerRoot) playerRoot.visible = false;
+}
+
+function exitBus() {
+  if (!linienbus || !inBus) return;
+  inBus = false; busBraking = false; linienbus.speed = 0;
+  linienbus.setDriverVisible(false);
+  linienbus.setNightFactor(busNightFactor, false);
+  let ex = linienbus.x, ez = linienbus.z;
+  for (const [lx, lz] of [[-2.35, 0.8], [-2.35, 4.3], [2.35, 0.8], [0, -7.2], [0, 7.2]]) {
+    const pt = linienbus.getWorldPoint(lx, 0, lz);
+    if (!blocked(pt.x, pt.z, terrainHeight(pt.x, pt.z), 0.4)) { ex = pt.x; ez = pt.z; break; }
+  }
+  player.x = ex; player.z = ez; player.y = terrainHeight(ex, ez);
+  player.yaw = linienbus.yaw + Math.PI; player.pitch = 0; velocityY = 0;
+  if (playerRoot) playerRoot.visible = thirdPerson;
+}
+
+function updateBus(dt) {
+  if (!linienbus) return;
+  const promptEl = $('busPrompt');
+  if (inBus && !freeCam) {
+    const accelIn = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0);
+    const handbrake = !!keys['Space'];
+    const steerIn = (keys['KeyA'] ? 1 : 0) - (keys['KeyD'] ? 1 : 0);
+    let braking = handbrake;
+    if (handbrake) {
+      if (Math.abs(linienbus.speed) <= 15.5 * dt) linienbus.speed = 0;
+      else linienbus.speed -= Math.sign(linienbus.speed) * 15.5 * dt;
+    } else if (accelIn > 0) {
+      if (linienbus.speed < 0) { linienbus.speed = Math.min(0, linienbus.speed + 12 * dt); braking = true; }
+      else linienbus.speed = Math.min(14.5, linienbus.speed + 5.0 * dt);
+    } else if (accelIn < 0) {
+      if (linienbus.speed > 0.15) { linienbus.speed = Math.max(0, linienbus.speed - 12 * dt); braking = true; }
+      else linienbus.speed = Math.max(-4.5, linienbus.speed - 3.6 * dt);
+    } else {
+      if (Math.abs(linienbus.speed) <= 2.6 * dt) linienbus.speed = 0;
+      else linienbus.speed -= Math.sign(linienbus.speed) * 2.6 * dt;
+    }
+    busBraking = braking;
+
+    if (steerIn !== 0) linienbus.steerAngle = Math.max(-0.62, Math.min(0.62, linienbus.steerAngle + steerIn * 2.1 * dt));
+    else {
+      const rec = 2.8 * dt;
+      if (Math.abs(linienbus.steerAngle) <= rec) linienbus.steerAngle = 0;
+      else linienbus.steerAngle -= Math.sign(linienbus.steerAngle) * rec;
+    }
+
+    const candYaw = linienbus.yaw + (linienbus.speed / BUS_WHEELBASE) * Math.tan(linienbus.steerAngle) * dt;
+    const nx = linienbus.x + Math.sin(candYaw) * linienbus.speed * dt;
+    const nz = linienbus.z + Math.cos(candYaw) * linienbus.speed * dt;
+    if (!busHullBlocked(nx, nz, candYaw, linienbus.y + 0.35)) {
+      linienbus.x = nx; linienbus.z = nz; linienbus.yaw = candYaw;
+      if (Math.abs(linienbus.speed) > 0.2) busMovedByPlayer = true;
+    } else if (!busHullBlocked(nx, linienbus.z, linienbus.yaw, linienbus.y + 0.35)) {
+      linienbus.x = nx; linienbus.speed *= 0.55;
+    } else if (!busHullBlocked(linienbus.x, nz, linienbus.yaw, linienbus.y + 0.35)) {
+      linienbus.z = nz; linienbus.speed *= 0.55;
+    } else linienbus.speed = 0;
+
+    linienbus.x = Math.max(-19000, Math.min(19000, linienbus.x));
+    linienbus.z = Math.max(-19000, Math.min(19000, linienbus.z));
+    const surf = sampleBusTerrain(linienbus.x, linienbus.z, linienbus.yaw);
+    const damp = 1 - Math.exp(-10 * dt);
+    linienbus.y += (surf.y - linienbus.y) * damp;
+    linienbus.pitch += (surf.pitch - linienbus.pitch) * damp;
+    linienbus.roll += (surf.roll - linienbus.roll) * damp;
+    if (thirdPerson && Math.abs(linienbus.speed) > 1.0 && Math.abs(busCamYawOff) > 0.001) busCamYawOff *= Math.exp(-1.2 * dt);
+
+    linienbus.setNightFactor(busNightFactor, busBraking);
+    linienbus.updateVisuals(dt);
+    player.x = linienbus.x; player.y = linienbus.y; player.z = linienbus.z;
+    player.yaw = linienbus.yaw + Math.PI;
+
+    if (promptEl) {
+      const kmh = Math.round(Math.abs(linienbus.speed) * 3.6);
+      const gear = linienbus.speed < -0.1 ? 'R' : 'D';
+      promptEl.textContent = `Linienbus 2 · ${kmh} km/h (${gear}) · WASD fahren · Leertaste bremsen · V Ansicht · E aussteigen`;
+      promptEl.style.display = 'block';
+    }
+  } else {
+    if (Math.abs(linienbus.speed) > 0.01) {
+      linienbus.speed *= Math.exp(-5 * dt);
+      if (Math.abs(linienbus.speed) < 0.05) linienbus.speed = 0;
+      linienbus.updateVisuals(dt);
+    }
+    busBraking = false;
+    linienbus.setNightFactor(busNightFactor, false);
+    if (promptEl) {
+      if (!freeCam && linienbus.isNearPlayer(player.x, player.z)) {
+        promptEl.textContent = 'E · In Weimarer Linienbus einsteigen (Solaris Urbino 12 H₂)';
+        promptEl.style.display = 'block';
+      } else promptEl.style.display = 'none';
+    }
+  }
+}
+
 function syncCamera() {
   if (freeCam) {
     camera.position.set(camPos.x, camPos.y, camPos.z);
@@ -7261,9 +7918,29 @@ function syncCamera() {
     if (playerRoot) {
       playerRoot.position.set(player.x, player.y, player.z);
       playerRoot.rotation.y = player.yaw + Math.PI;
-      playerRoot.visible = true; // PC remains visible at start location!
+      playerRoot.visible = !inBus; // PC remains visible at start location!
     }
+    if (linienbus) linienbus.setDriverVisible(inBus);
     updateCelestialTargets(camPos.x, camPos.y, camPos.z);
+    return;
+  }
+
+  if (inBus && linienbus) {
+    if (thirdPerson) {
+      const dist = 13.8, camAng = linienbus.yaw + busCamYawOff, h = dist * Math.cos(busCamPitch);
+      const camX = linienbus.x - Math.sin(camAng) * h, camZ = linienbus.z - Math.cos(camAng) * h;
+      let camY = Math.max(linienbus.y + 3.8 - Math.sin(busCamPitch) * dist, groundY(camX, camZ) + 0.5);
+      camera.position.set(camX, camY, camZ);
+      camera.lookAt(linienbus.x, linienbus.y + 1.95, linienbus.z);
+    } else {
+      const eyePt = linienbus.getWorldPoint(0.76, 2.24, 4.72);
+      camera.position.set(eyePt.x, eyePt.y, eyePt.z);
+      camera.rotation.y = linienbus.yaw + Math.PI + busCamYawOff;
+      camera.rotation.x = busCamPitch;
+    }
+    if (playerRoot) playerRoot.visible = false;
+    linienbus.setDriverVisible(thirdPerson);
+    updateCelestialTargets(linienbus.x, linienbus.y, linienbus.z);
     return;
   }
 
@@ -7316,6 +7993,9 @@ document.addEventListener('mousemove', e => {
   if (freeCam) {
     camPos.yaw -= e.movementX * 0.0022;
     camPos.pitch = Math.max(-1.48, Math.min(1.48, camPos.pitch - e.movementY * 0.0020));
+  } else if (inBus) {
+    busCamYawOff -= e.movementX * 0.0022;
+    busCamPitch = Math.max(-0.85, Math.min(0.65, busCamPitch - e.movementY * 0.0020));
   } else {
     player.yaw -= e.movementX * 0.0022;
     player.pitch = Math.max(-1.4, Math.min(1.4, player.pitch - e.movementY * 0.0020));
@@ -7356,18 +8036,24 @@ window.addEventListener('keydown', e => {
   }
   if (ftOpen) return;
   keys[e.code] = true;
+  if (e.code === 'KeyE' && !e.repeat && !freeCam) {
+    if (inBus) exitBus();
+    else if (linienbus && linienbus.isNearPlayer(player.x, player.z)) enterBus();
+  }
   if (e.code === 'KeyV') {
     thirdPerson = !thirdPerson;
+    if (inBus) busCamPitch = thirdPerson ? -0.14 : 0.0;
     $('charInfo').textContent =
       `Charakter: ${currentChar.title} · Sicht: ${Math.round(currentChar.vision * 100)} % · ${thirdPerson ? '3. Person' : '1. Person'}`;
   }
-  if (e.code === 'KeyF' && !e.repeat) flying = !flying;
+  if (e.code === 'KeyF' && !e.repeat && !inBus) flying = !flying;
   if (e.code === 'Space') e.preventDefault();
 });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
 
 $('viewBtn').onclick = () => {
   thirdPerson = !thirdPerson;
+  if (inBus) busCamPitch = thirdPerson ? -0.14 : 0.0;
   $('charInfo').textContent =
     `Charakter: ${currentChar.title} · Sicht: ${Math.round(currentChar.vision * 100)} % · ${thirdPerson ? '3. Person' : '1. Person'}`;
 };
@@ -7383,9 +8069,15 @@ function toggleFastTravel(force) {
 }
 
 function fastTravelTo(place, plz) {
+  if (inBus) exitBus();
   let tx = (place.lon - LON) * MX;
   let tz = -(place.lat - LAT) * MZ;
   let lookX = tx, lookZ = tz;
+
+  if (place.id === 'goetheplatz' && linienbus) {
+    const pt = linienbus.getWorldPoint(-3.5, 0, 1.0);
+    tx = pt.x; tz = pt.z; lookX = linienbus.x; lookZ = linienbus.z;
+  }
 
   if (place.landmarkId) {
     const lm = buildings.find(b => b.id === place.landmarkId);
@@ -7596,6 +8288,15 @@ function renderWorldMap() {
       }
       ctx.fill('evenodd');
     }
+  }
+
+  if (linienbus) {
+    const bSp = worldToScreen(linienbus.x, -linienbus.z);
+    ctx.save(); ctx.translate(bSp.sx, bSp.sy); ctx.rotate(-linienbus.yaw);
+    ctx.fillStyle = '#43c84a'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5 * dpr;
+    ctx.fillRect(-4 * dpr, -9 * dpr, 8 * dpr, 18 * dpr);
+    ctx.strokeRect(-4 * dpr, -9 * dpr, 8 * dpr, 18 * dpr);
+    ctx.restore();
   }
 
   // Aktuelle Spieler-Position & Blickrichtung
@@ -7840,6 +8541,16 @@ function drawHUD() {
     }
     mctx.fill('evenodd');
   }
+  if (linienbus) {
+    const bx = X(linienbus.x), by = Y(-linienbus.z);
+    if (bx >= -12 && bx <= 252 && by >= -12 && by <= 252) {
+      mctx.save(); mctx.translate(bx, by); mctx.rotate(-linienbus.yaw);
+      mctx.fillStyle = '#43c84a'; mctx.strokeStyle = '#fff'; mctx.lineWidth = 1.2;
+      mctx.fillRect(-3, -6, 6, 12); mctx.strokeRect(-3, -6, 6, 12);
+      mctx.restore();
+    }
+  }
+
   const dist = Math.hypot(px, py), k = dist > R * 0.85 ? R * 0.85 / dist : 1;
   mctx.fillStyle = '#d93025'; mctx.beginPath();
   mctx.arc(X(px - px * k), Y(py - py * k), 5, 0, 7); mctx.fill();
@@ -7881,6 +8592,8 @@ function animate() {
       camPos.y += (vy / len3) * fcSpeed * dt;
       camPos.z += (vz / len3) * fcSpeed * dt;
     }
+  } else if (inBus) {
+    updateBus(dt);
   } else {
     const prevX = player.x, prevZ = player.z;
     const speed = currentChar.speed * (keys['ShiftLeft'] || keys['ShiftRight'] ? 1.85 : 1);
@@ -7917,6 +8630,8 @@ function animate() {
       }
     }
   }
+
+  if (!inBus || freeCam) updateBus(dt);
 
   const lim = 19000;
   player.x = Math.max(-lim, Math.min(lim, player.x));
@@ -8059,6 +8774,7 @@ window.addEventListener('resize', () => {
 status('Three.js geladen · initialisiere …');
 try {
   initCharUI();
+  placeBusAtGoetheplatz();
   player.y = groundY(player.x, player.z);
   syncCamera();
   animate();
