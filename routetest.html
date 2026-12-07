@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<title>Linie 2 Weimar – 2D Top-Down Route</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#11161d;color:#e6edf3;font:12px/1.4 system-ui,sans-serif}
+  canvas{display:block;width:100vw;height:100vh;cursor:grab}
+  canvas:active{cursor:grabbing}
+  #ui{position:fixed;top:10px;left:10px;z-index:5;background:rgba(17,22,29,.92);border:1px solid #30363d;border-radius:8px;padding:10px 12px;max-width:400px}
+  .row{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px;align-items:center}
+  button,label.btn{background:#238636;color:#fff;border:0;border-radius:5px;padding:5px 9px;font-size:12px;cursor:pointer}
+  button.sec{background:#30363d}
+  input[type=file]{display:none}
+  .leg{display:inline-flex;align-items:center;gap:4px;font-size:11px;margin-right:6px}
+  .dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+  #st{font-size:11px;color:#8b949e}
+</style>
+</head>
+<body>
+<div id="ui">
+  <div class="row">
+    <button id="bOsm">Load Live OSM</button>
+    <label class="btn" style="background:#1f6feb">Load JSON<input id="fIn" type="file" accept=".json"></label>
+    <button id="bFit" class="sec">Fit All</button>
+    <button id="bGp" class="sec">Zoom Goetheplatz</button>
+  </div>
+  <div class="row">
+    <span class="leg"><i class="dot" style="background:#38bdf8"></i>1–5 Goethe→Shakesp.</span>
+    <span class="leg"><i class="dot" style="background:#4ade80"></i>6–10 Shakesp.→Goethe E</span>
+    <span class="leg"><i class="dot" style="background:#fb923c"></i>11–15 Goethe E→Bodelsch.</span>
+    <span class="leg"><i class="dot" style="background:#c084fc"></i>16–19 Bodelsch.→Goethe W</span>
+  </div>
+  <div id="st">Showing 19 stops. Click "Load Live OSM" or "Load JSON" to overlay exact roads &amp; buildings.</div>
+</div>
+<canvas id="c"></canvas>
+<script>
+const LAT=50.9795,LON=11.3297,MX=111320*Math.cos(LAT*Math.PI/180),MZ=111320,BUS_HALF_W=1.275;
+const ll=(lat,lon)=>[(lon-LON)*MX,-(lat-LAT)*MZ];
+const COLORS=['#38bdf8','#4ade80','#fb923c','#c084fc'];
+const STOPS=[
+  {id:'goetheplatz_s',n:'1 Goetheplatz (W)',lat:50.98166,lon:11.325075,dx:-.22,dz:.97,h:'Goetheplatz',leg:0,s:['Goetheplatz','Heinrich-Heine-Straße','Gropiusstraße']},
+  {id:'gropius_s',n:'2 Gropiusstr. (S)',lat:50.97884,lon:11.32436,dx:-.35,dz:.94,h:'Gropiusstraße',leg:0,s:['Gropiusstraße','Steubenstraße','Abraham-Lincoln-Straße']},
+  {id:'kathkirche_w',n:'3 Kath. Kirche (W)',lat:50.97848,lon:11.32045,dx:-.99,dz:.10,h:'Abraham-Lincoln-Straße',h2:'Steubenstraße',leg:0,s:['Abraham-Lincoln-Straße','Steubenstraße','Schwabestraße']},
+  {id:'jahnstr_s',n:'4 Jahnstr. (S)',lat:50.97765,lon:11.31618,dx:.12,dz:.99,h:'Schwabestraße',leg:0,s:['Schwabestraße','William-Shakespeare-Straße']},
+  {id:'shakespeare',n:'5 Shakespearestr.',lat:50.97679,lon:11.31220,dx:-.98,dz:.20,h:'William-Shakespeare',leg:1,s:['William-Shakespeare-Straße','Dr.-Salvador-Allende-Straße','Gutenbergstraße']},
+  {id:'gutenberg_e',n:'6 Gutenbergstr. (E)',lat:50.97498,lon:11.31470,dx:.92,dz:.39,h:'Gutenbergstraße',leg:1,s:['Gutenbergstraße','Zöllnerstraße']},
+  {id:'muentzer_n',n:'7 Th.-Müntzer (N)',lat:50.97642,lon:11.31895,dx:.34,dz:-.94,h:'Zöllnerstraße',leg:1,s:['Zöllnerstraße','Steubenstraße','Abraham-Lincoln-Straße']},
+  {id:'kathkirche_e',n:'8 Kath. Kirche (E)',lat:50.97836,lon:11.32085,dx:.93,dz:.36,h:'Steubenstraße',h2:'Abraham-Lincoln-Straße',leg:1,s:['Steubenstraße','Gropiusstraße']},
+  {id:'gropius_n',n:'9 Gropiusstr. (N)',lat:50.97882,lon:11.32455,dx:.35,dz:-.94,h:'Gropiusstraße',leg:1,s:['Gropiusstraße','Heinrich-Heine-Straße','Goetheplatz']},
+  {id:'goetheplatz_n',n:'10 Goetheplatz (E)',lat:50.98135,lon:11.32542,dx:.20,dz:-.98,h:'Goetheplatz',leg:2,s:['Goetheplatz','Karl-Liebknecht-Straße','Weimarplatz','Friedensstraße']},
+  {id:'friedensstr_e',n:'11 Friedensstr. (E)',lat:50.98542,lon:11.32895,dx:.95,dz:-.30,h:'Friedensstraße',leg:2,s:['Friedensstraße','Friedrich-Ebert-Straße','Jenaer Straße']},
+  {id:'ejbw_se',n:'12 EJBW (SE)',lat:50.98065,lon:11.33795,dx:.83,dz:.56,h:'Jenaer Straße',leg:2,s:['Jenaer Straße']},
+  {id:'jenaer_se',n:'13 Jenaer Str. (SE)',lat:50.97942,lon:11.34185,dx:.92,dz:.39,h:'Jenaer Straße',leg:2,s:['Jenaer Straße','Bodelschwinghstraße']},
+  {id:'moerike_s',n:'14 Ed.-Mörike (S)',lat:50.97715,lon:11.34325,dx:.18,dz:.98,h:'Bodelschwinghstraße',leg:2,s:['Bodelschwinghstraße']},
+  {id:'bodelschwingh',n:'15 Bodelschwinghstr.',lat:50.97408,lon:11.34408,dx:.20,dz:.98,h:'Bodelschwinghstraße',leg:3,s:['Bodelschwinghstraße']},
+  {id:'moerike_n',n:'16 Ed.-Mörike (N)',lat:50.97720,lon:11.34342,dx:-.18,dz:-.98,h:'Bodelschwinghstraße',leg:3,s:['Bodelschwinghstraße','Jenaer Straße']},
+  {id:'jenaer_nw',n:'17 Jenaer Str. (NW)',lat:50.97958,lon:11.34175,dx:-.92,dz:-.39,h:'Jenaer Straße',leg:3,s:['Jenaer Straße']},
+  {id:'ejbw_nw',n:'18 EJBW (NW)',lat:50.98082,lon:11.33780,dx:-.83,dz:-.56,h:'Jenaer Straße',leg:3,s:['Jenaer Straße','Friedrich-Ebert-Straße','Friedensstraße']},
+  {id:'friedensstr_w',n:'19 Friedensstr. (W)',lat:50.98556,lon:11.32890,dx:-.95,dz:.30,h:'Friedensstraße',leg:3,s:['Friedensstraße','Weimarplatz','Karl-Liebknecht-Straße','Goetheplatz']},
+];
+
+let buildings=[],roads=[],osmStops=[],stopsRt=[],route=[];
+const cv=document.getElementById('c'),ctx=cv.getContext('2d'),stEl=document.getElementById('st');
+let camX=0,camZ=0,sc=0.5,drag=false,lx=0,ly=0;
+const toS=(x,z)=>[cv.width/2+(x-camX)*sc*devicePixelRatio,cv.height/2+(z-camZ)*sc*devicePixelRatio];
+function resize(){cv.width=innerWidth*devicePixelRatio;cv.height=innerHeight*devicePixelRatio;draw();}
+addEventListener('resize',resize);
+
+function fitRoute(){
+  let minX=1e9,maxX=-1e9,minZ=1e9,maxZ=-1e9;
+  for(const p of stopsRt){minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);minZ=Math.min(minZ,p.z);maxZ=Math.max(maxZ,p.z);}
+  camX=(minX+maxX)/2; camZ=(minZ+maxZ)/2;
+  sc=Math.min(innerWidth/Math.max(120,maxX-minX+260),innerHeight/Math.max(120,maxZ-minZ+220));
+  draw();
+}
+
+function buildRoute(){
+  stopsRt=STOPS.map(s=>{
+    let [rx,rz]=ll(s.lat,s.lon);
+    const dl=Math.hypot(s.dx,s.dz)||1,ux0=s.dx/dl,uz0=s.dz/dl,y0=Math.atan2(ux0,uz0);
+    if(osmStops.length){
+      const key=s.n.replace(/^\d+\s*/,'').toLowerCase().replace(/str\.|straße/g,'').replace(/[^a-zäöüß]/g,'').slice(0,6);
+      let best=null,bs=1e9;
+      for(const o of osmStops){
+        const d=Math.hypot(o.x-rx,o.z-rz); if(d>55)continue;
+        const side=(o.x-rx)*(-Math.cos(y0))+(o.z-rz)*Math.sin(y0);
+        const sc0=d-(key&&o.name.toLowerCase().includes(key)?22:0)-(side>-2?8:-14);
+        if(sc0<bs){bs=sc0;best=o;}
+      }
+      if(best){rx=best.x;rz=best.z;}
+    }
+    let x=rx,z=rz,yaw=y0,w=7.4,ow='',snap=false,best=1e9;
+    const h1=s.h.toLowerCase(),h2=(s.h2||'').toLowerCase();
+    for(const r of roads){
+      const rn=r.name.toLowerCase(),hit=rn.includes(h1)||(h2&&rn.includes(h2)),maxR=hit?85:38;
+      for(let i=0;i<r.pts.length-1;i++){
+        const a=r.pts[i],b=r.pts[i+1],sdx=b.x-a.x,sdz=b.z-a.z,sl=Math.hypot(sdx,sdz);
+        if(sl<1)continue;
+        const t=Math.max(0,Math.min(1,((rx-a.x)*sdx+(rz-a.z)*sdz)/(sl*sl)));
+        const px=a.x+sdx*t,pz=a.z+sdz*t,d=Math.hypot(px-rx,pz-rz);
+        if(d>maxR)continue;
+        const dot=(sdx/sl)*ux0+(sdz/sl)*uz0;
+        const cy=dot<0?Math.atan2(-sdx,-sdz):Math.atan2(sdx,sdz);
+        const wOW=(dot<0&&(r.ow==='yes'||r.ow==='1'))||(dot>=0&&r.ow==='-1');
+        const score=d-(hit?42:0)-Math.abs(dot)*14+(wOW?38:0)+(r.maj?0:4);
+        if(score<best){best=score;x=px;z=pz;yaw=cy;w=r.w;ow=r.ow;snap=true;}
+      }
+    }
+    const isOW=ow==='yes'||ow==='1'||ow==='-1';
+    const sh=!snap?0:(isOW?Math.max(0,Math.min(.6,w/2-BUS_HALF_W-.35)):Math.max(.85,Math.min(2.05,w/2-BUS_HALF_W-.3)));
+    return {...s,cx:x,cz:z,x:x-Math.cos(yaw)*sh,z:z+Math.sin(yaw)*sh,yaw,w,ow};
+  });
+  if(!roads.length){route=stopsRt.map(s=>({x:s.x,z:s.z,leg:s.leg,stop:s}));return;}
+
+  const splits=roads.map(r=>r.pts.map(()=>[])),sg=new Map(),segs=[],SC=28;
+  for(let wi=0;wi<roads.length;wi++){
+    const pts=roads[wi].pts;
+    for(let si=0;si<pts.length-1;si++){
+      const a=pts[si],b=pts[si+1]; if(Math.hypot(b.x-a.x,b.z-a.z)<.25)continue;
+      const idx=segs.length,s={wi,si,ax:a.x,az:a.z,bx:b.x,bz:b.z}; segs.push(s);
+      for(let gx=Math.floor(Math.min(a.x,b.x)/SC);gx<=Math.floor(Math.max(a.x,b.x)/SC);gx++)
+      for(let gz=Math.floor(Math.min(a.z,b.z)/SC);gz<=Math.floor(Math.max(a.z,b.z)/SC);gz++){
+        const k=gx+','+gz; if(!sg.has(k))sg.set(k,[]);
+        const bk=sg.get(k);
+        for(const oi of bk){
+          const o=segs[oi]; if(o.wi===wi&&Math.abs(o.si-si)<=1)continue;
+          const d1x=s.bx-s.ax,d1z=s.bz-s.az,d2x=o.bx-o.ax,d2z=o.bz-o.az,den=d1x*d2z-d1z*d2x;
+          if(Math.abs(den)<1e-4)continue;
+          const qx=o.ax-s.ax,qz=o.az-s.az,t=(qx*d2z-qz*d2x)/den,u=(qx*d1z-qz*d1x)/den;
+          if(t>.03&&t<.97&&u>.03&&u<.97){splits[wi][si].push(t);splits[o.wi][o.si].push(u);}
+        }
+        bk.push(idx);
+      }
+    }
+  }
+  const nodes=[],adj=[],nb=new Map(),MR=1.25,NB=10;
+  const gN=(x,z)=>{
+    const bx=Math.floor(x/NB),bz=Math.floor(z/NB);
+    for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++){
+      const l=nb.get((bx+dx)+','+(bz+dz)); if(!l)continue;
+      for(const id of l)if((nodes[id].x-x)**2+(nodes[id].z-z)**2<=MR*MR)return id;
+    }
+    const id=nodes.length; nodes.push({x,z}); adj.push([]);
+    const k=bx+','+bz; if(!nb.has(k))nb.set(k,[]); nb.get(k).push(id); return id;
+  };
+  const addE=(u,v,d,nm,maj,w,ow,ww)=>{
+    if(u===v||d<.15)return;
+    for(const e of adj[u])if(e.to===v){if(!ww&&e.ww){e.ww=false;e.d=d;e.nm=nm;e.w=w;e.ow=ow;}return;}
+    adj[u].push({to:v,d,nm,maj,w,ow,ww});
+  };
+  for(let wi=0;wi<roads.length;wi++){
+    const r=roads[wi],nm=r.name.toLowerCase(),ow=r.ow||''; let prev=-1;
+    for(let si=0;si<r.pts.length-1;si++){
+      const a=r.pts[si],b=r.pts[si+1],ts=splits[wi][si].sort((p,q)=>p-q),sub=[a]; let lt=0;
+      for(const t of ts)if(t-lt>.02&&t<.98){sub.push({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t});lt=t;}
+      sub.push(b);
+      for(const p of sub){
+        const id=gN(p.x,p.z);
+        if(prev>=0&&prev!==id){const d=Math.hypot(nodes[id].x-nodes[prev].x,nodes[id].z-nodes[prev].z);
+          if(d<85){addE(prev,id,d,nm,r.maj,r.w,ow,ow==='-1');addE(id,prev,d,nm,r.maj,r.w,ow,ow==='yes'||ow==='1');}}
+        prev=id;
+      }
+    }
+  }
+  for(let i=0;i<nodes.length;i++){
+    if(adj[i].length>2)continue;
+    const ni=nodes[i],bx=Math.floor(ni.x/NB),bz=Math.floor(ni.z/NB);
+    for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++){
+      const l=nb.get((bx+dx)+','+(bz+dz)); if(!l)continue;
+      for(const j of l){if(j<=i)continue;const d=Math.hypot(nodes[j].x-ni.x,nodes[j].z-ni.z);
+        if(d>=.4&&d<=7.5&&!adj[i].some(e=>e.to===j)){addE(i,j,d*1.3,'',false,7,'',false);addE(j,i,d*1.3,'',false,7,'',false);}}
+    }
+  }
+  const nearN=(tx,tz,h)=>{
+    const hl=h.toLowerCase(); let b=-1,bs=1e9;
+    for(let i=0;i<nodes.length;i++){if(!adj[i].length)continue;const d=Math.hypot(nodes[i].x-tx,nodes[i].z-tz);if(d>110)continue;
+      const sc0=d-(adj[i].some(e=>e.nm.includes(hl))?18:0); if(sc0<bs){bs=sc0;b=i;}}
+    return b;
+  };
+  const aStar=(sId,gId,ls)=>{
+    if(sId<0||gId<0)return null; if(sId===gId)return [{x:nodes[sId].x,z:nodes[sId].z,w:7.4,ow:''}];
+    const hs=ls.map(s=>s.toLowerCase()),gx=nodes[gId].x,gz=nodes[gId].z;
+    const gS=new Float32Array(nodes.length).fill(1e12),cf=new Int32Array(nodes.length).fill(-1),ce=new Array(nodes.length),cl=new Uint8Array(nodes.length);
+    gS[sId]=0; const hp=[{id:sId,f:0}];
+    const push=it=>{hp.push(it);let i=hp.length-1;while(i>0){const p=(i-1)>>1;if(hp[p].f<=hp[i].f)break;[hp[p],hp[i]]=[hp[i],hp[p]];i=p;}};
+    const pop=()=>{const top=hp[0],last=hp.pop();if(hp.length){hp[0]=last;let i=0;while(true){let l=i*2+1,r=l+1,s=i;if(l<hp.length&&hp[l].f<hp[s].f)s=l;if(r<hp.length&&hp[r].f<hp[s].f)s=r;if(s===i)break;[hp[i],hp[s]]=[hp[s],hp[i]];i=s;}}return top;};
+    let ex=0;
+    while(hp.length&&ex++<32000){
+      const cur=pop().id;
+      if(cur===gId){const o=[];let k=gId;while(k!==-1){const ed=ce[k];o.push({x:nodes[k].x,z:nodes[k].z,w:ed?ed.w:7.4,ow:ed?ed.ow:''});k=cf[k];}return o.reverse();}
+      if(cl[cur])continue; cl[cur]=1;
+      for(const e of adj[cur]){
+        if(cl[e.to])continue;
+        const onC=e.nm&&hs.some(h=>e.nm.includes(h));
+        let m=onC?.22:(e.maj?1.15:1.35); if(e.ww)m*=5;
+        const ng=gS[cur]+e.d*m;
+        if(ng<gS[e.to]){gS[e.to]=ng;cf[e.to]=cur;ce[e.to]=e;push({id:e.to,f:ng+Math.hypot(nodes[e.to].x-gx,nodes[e.to].z-gz)*.22});}
+      }
+    }
+    return null;
+  };
+
+  const raw=[];
+  for(let i=0;i<stopsRt.length;i++){
+    const a=stopsRt[i],b=stopsRt[(i+1)%stopsRt.length];
+    const leg=aStar(nearN(a.cx,a.cz,a.h),nearN(b.cx,b.cz,b.h),a.s)||[{x:a.cx,z:a.cz,w:7.4,ow:''},{x:b.cx,z:b.cz,w:7.4,ow:''}];
+    for(let j=i===0?0:1;j<leg.length;j++){
+      if(i===stopsRt.length-1&&j===leg.length-1&&raw.length){raw[0].stop=b;continue;}
+      raw.push({...leg[j],leg:a.leg,stop:j===leg.length-1?b:null});
+    }
+  }
+  route=raw.map((p,i)=>{
+    const p0=raw[(i-1+raw.length)%raw.length],p2=raw[(i+1)%raw.length];
+    const yaw=Math.atan2(p2.x-p0.x,p2.z-p0.z);
+    const isOW=p.ow==='yes'||p.ow==='1'||p.ow==='-1';
+    const sh=isOW?Math.max(0,Math.min(.55,p.w/2-BUS_HALF_W-.35)):Math.max(.85,Math.min(2,p.w/2-BUS_HALF_W-.3));
+    return {x:p.x-Math.cos(yaw)*sh,z:p.z+Math.sin(yaw)*sh,yaw,leg:p.leg,stop:p.stop};
+  });
+}
+
+function draw(){
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.fillStyle='#11161d'; ctx.fillRect(0,0,cv.width,cv.height);
+
+  if(buildings.length){
+    ctx.fillStyle='#242c37'; ctx.strokeStyle='#333d4b'; ctx.lineWidth=1;
+    for(const poly of buildings){
+      ctx.beginPath();
+      for(let i=0;i<poly.length;i++){const [sx,sy]=toS(poly[i][0],poly[i][1]); i?ctx.lineTo(sx,sy):ctx.moveTo(sx,sy);}
+      ctx.closePath(); ctx.fill(); if(sc>1.2)ctx.stroke();
+    }
+  }
+  if(roads.length){
+    ctx.lineCap='round'; ctx.lineJoin='round';
+    for(const r of roads){
+      ctx.strokeStyle=r.maj?'#3f4a59':'#2c3542';
+      ctx.lineWidth=Math.max(1.2,r.w*sc*devicePixelRatio);
+      ctx.beginPath();
+      for(let i=0;i<r.pts.length;i++){const [sx,sy]=toS(r.pts[i].x,r.pts[i].z); i?ctx.lineTo(sx,sy):ctx.moveTo(sx,sy);}
+      ctx.stroke();
+    }
+  }
+  if(route.length>1){
+    ctx.lineCap='round'; ctx.lineJoin='round';
+    ctx.lineWidth=Math.max(2.5,2.2*sc*devicePixelRatio);
+    for(let i=0;i<route.length;i++){
+      const a=route[i],b=route[(i+1)%route.length];
+      const [ax,ay]=toS(a.x,a.z),[bx,by]=toS(b.x,b.z);
+      ctx.strokeStyle=COLORS[a.leg||0];
+      ctx.beginPath(); ctx.moveTo(ax,ay); ctx.lineTo(bx,by); ctx.stroke();
+      if(route.length<40||i%6===0){
+        const ang=Math.atan2(by-ay,bx-ax),mx=(ax+bx)/2,my=(ay+by)/2,sz=6*devicePixelRatio;
+        ctx.fillStyle=COLORS[a.leg||0];
+        ctx.beginPath(); ctx.moveTo(mx+Math.cos(ang)*sz,my+Math.sin(ang)*sz);
+        ctx.lineTo(mx+Math.cos(ang+2.5)*sz*.75,my+Math.sin(ang+2.5)*sz*.75);
+        ctx.lineTo(mx+Math.cos(ang-2.5)*sz*.75,my+Math.sin(ang-2.5)*sz*.75); ctx.fill();
+      }
+    }
+  }
+  const dpr=devicePixelRatio;
+  for(const s of stopsRt){
+    const [sx,sy]=toS(s.x,s.z);
+    if(s.id==='goetheplatz_s'&&sc>0.8){
+      ctx.save(); ctx.translate(sx,sy); ctx.rotate(-s.yaw+Math.PI/2);
+      ctx.fillStyle='#facc15'; ctx.strokeStyle='#000'; ctx.lineWidth=1.5*dpr;
+      const bl=12*sc*dpr,bw=2.55*sc*dpr;
+      ctx.fillRect(-bl/2,-bw/2,bl,bw); ctx.strokeRect(-bl/2,-bw/2,bl,bw); ctx.restore();
+    }
+    ctx.fillStyle=COLORS[s.leg]; ctx.strokeStyle='#0d1117'; ctx.lineWidth=2*dpr;
+    ctx.beginPath(); ctx.arc(sx,sy,5.5*dpr,0,Math.PI*2); ctx.fill(); ctx.stroke();
+    ctx.font=`bold ${11*dpr}px system-ui,sans-serif`;
+    ctx.fillStyle='#fff'; ctx.strokeStyle='#0d1117'; ctx.lineWidth=3*dpr;
+    ctx.strokeText(s.n,sx+8*dpr,sy+4*dpr); ctx.fillText(s.n,sx+8*dpr,sy+4*dpr);
+  }
+}
+
+function ingest(data){
+  buildings=[]; roads=[]; osmStops=[];
+  for(const e of data.elements||[]){
+    if(e.type==='way'&&e.tags&&e.tags.building&&e.geometry)
+      buildings.push(e.geometry.map(g=>ll(g.lat,g.lon)));
+    else if(e.type==='way'&&e.tags&&e.tags.highway&&e.geometry){
+      const hw=e.tags.highway;
+      if(['footway','path','cycleway','steps','track','proposed','construction'].includes(hw))continue;
+      const maj=['primary','secondary','tertiary','trunk','primary_link','secondary_link'].includes(hw);
+      const pts=e.geometry.map(g=>{const [x,z]=ll(g.lat,g.lon);return {x,z};});
+      if(pts.length>1)roads.push({name:e.tags.name||'',maj,w:maj?8.6:6.8,ow:e.tags.oneway||'',pts});
+    } else if(e.type==='node'&&e.tags&&e.tags.highway==='bus_stop'&&e.lat&&e.lon){
+      const [x,z]=ll(e.lat,e.lon); osmStops.push({x,z,name:e.tags.name||''});
+    }
+  }
+  buildRoute(); fitRoute();
+  stEl.textContent=`Loaded ${roads.length} roads, ${buildings.length} buildings, ${route.length} route pts.`;
+}
+
+document.getElementById('bOsm').onclick=async()=>{
+  stEl.textContent='Loading live Weimar roads & buildings from Overpass…';
+  const q='[out:json][timeout:60];(way["highway"](50.971,11.309,50.989,11.348);way["building"](50.971,11.309,50.989,11.348);node["highway"="bus_stop"](50.971,11.309,50.989,11.348););out geom;';
+  for(const srv of ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter']){
+    try{const r=await fetch(srv,{method:'POST',body:'data='+encodeURIComponent(q)}); if(r.ok){ingest(await r.json());return;}}catch{}
+  }
+  stEl.textContent='Overpass busy – load your saved JSON file instead.';
+};
+document.getElementById('fIn').onchange=async e=>{const f=e.target.files[0]; if(f)ingest(JSON.parse(await f.text()));};
+document.getElementById('bFit').onclick=fitRoute;
+document.getElementById('bGp').onclick=()=>{const [x,z]=ll(50.9815,11.3252);camX=x;camZ=z;sc=5.5;draw();};
+cv.onmousedown=e=>{drag=true;lx=e.clientX;ly=e.clientY;};
+addEventListener('mouseup',()=>drag=false);
+addEventListener('mousemove',e=>{if(!drag)return;camX-=(e.clientX-lx)/sc;camZ-=(e.clientY-ly)/sc;lx=e.clientX;ly=e.clientY;draw();});
+cv.onwheel=e=>{e.preventDefault();const f=e.deltaY<0?1.18:1/1.18;sc=Math.max(0.15,Math.min(25,sc*f));draw();};
+
+buildRoute(); resize(); fitRoute();
+</script>
+</body>
+</html>
