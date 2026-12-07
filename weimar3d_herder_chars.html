@@ -122,7 +122,7 @@ import * as THREE from 'three';
 
 const LAT = 50.9795, LON = 11.3297;          // Start: Marktplatz
 const MX = 111320 * Math.cos(LAT * Math.PI / 180), MZ = 111320;
-const QUERY = `[out:json][timeout:180];area["de:amtlicher_gemeindeschluessel"="16055000"]->.a;(way["building"](area.a);relation["building"](area.a);way["highway"]["name"](area.a);way["waterway"="river"]["name"="Ilm"](50.93,11.24,51.03,11.43);node["natural"="tree"](area.a););out geom;`;
+const QUERY = `[out:json][timeout:180];area["de:amtlicher_gemeindeschluessel"="16055000"]->.a;(way["building"](area.a);relation["building"](area.a);way["highway"]["name"](area.a);way["waterway"="river"]["name"="Ilm"](50.93,11.24,51.03,11.43);node["natural"="tree"](area.a);node["highway"="bus_stop"](area.a););out geom;`;
 const SERVERS = ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
 const $ = id => document.getElementById(id);
 const status = t => $('status').textContent = t;
@@ -268,11 +268,13 @@ let busCamPitch = 0.08;
 let busMode = 'parked'; // 'parked' | 'driver' | 'passenger'
 let busModalOpen = false;
 let drivableRoadWays = [];
+let roadSpatialGrid = new Map();
+let osmBusStops = [];
 let linie2Route = [];
 let linie2WpIdx = 0;
 let linie2DwellTimer = 0;
 let linie2CurrentStopName = 'Goetheplatz';
-let linie2NextStopName = 'Hauptbahnhof';
+let linie2NextStopName = 'Gropiusstraße';
 let linie2StopObjects = [];
 let busStopsRuntime = [];
 let busNPCs = [];
@@ -1258,7 +1260,7 @@ const FAST_TRAVEL = [
     label: '99423 · Altstadt & Zentrum',
     places: [
       { id:'markt', name:'Marktplatz & Rathaus', lat:50.9795, lon:11.3297, landmarkId:27244393 },
-      { id:'goetheplatz', name:'Goetheplatz (Linienbus)', lat:50.98148, lon:11.32535 },
+      { id:'goetheplatz', name:'Goetheplatz (Linienbus)', lat:50.98166, lon:11.32506 },
       { id:'dnt', name:'Deutsches Nationaltheater', lat:50.9795, lon:11.3245, landmarkId:22719769 },
       { id:'schloss', name:'Stadtschloss & Herderkirche', lat:50.9806, lon:11.3316, landmarkId:1535311 },
       { id:'goethe', name:'Goethes Wohnhaus (Frauenplan)', lat:50.9776, lon:11.3287, landmarkId:3145143 }
@@ -6168,6 +6170,8 @@ function clearWorld() {
   roadDrawList = [];
   theatreLights = [];
   drivableRoadWays = [];
+  roadSpatialGrid = new Map();
+  osmBusStops = [];
   linie2Route = [];
   linie2StopObjects.forEach(m => { scene.remove(m); disposeObject(m); });
   linie2StopObjects = [];
@@ -6335,6 +6339,7 @@ function buildRoads(roadWays) {
   roadMeshes = [];
   roadDrawList = [];
   drivableRoadWays = [];
+  roadSpatialGrid = new Map();
   linie2Route = [];
 
   if ((!roadWays || !roadWays.length) && highwayGrid.size) {
@@ -6483,14 +6488,35 @@ function buildRoads(roadWays) {
       }
     }
 
-    if (spec.tier === 'major' || spec.tier === 'street' || hw === 'living_street' || hw === 'service' || hw === 'bus_guideway' || (t.name && /Goetheplatz|Wielandplatz|Hauptbahnhof/i.test(t.name))) {
-      drivableRoadWays.push({
+    // Store drivable roads & plazas (with exact width & oneway) for T-key reset, curb placement & exact Linie 2 routing
+    if (spec.tier === 'major' || spec.tier === 'street' || hw === 'living_street' || hw === 'service' || hw === 'bus_guideway' || hw === 'busway' || (t.name && /Goetheplatz|Weimarplatz|Hauptbahnhof|Gropius|Heinrich-Heine|Steuben|Abraham-Lincoln|Schwabe|Shakespeare|Allende|Gutenberg|Zöllner|Karl-Liebknecht|Friedens|Friedrich-Ebert|Jenaer|Bodelschwingh/i.test(t.name))) {
+      const roadEntry = {
         name: t.name || '',
         tier: spec.tier === 'major' ? 'major' : (spec.tier === 'street' ? 'street' : 'service'),
+        width: spec.width,
+        oneway: t.oneway || '',
         isBridge,
         pts: sampled.slice(),
         ys: ys.slice(),
-      });
+      };
+      drivableRoadWays.push(roadEntry);
+      const RCELL = 32;
+      for (let i = 0; i < sampled.length - 1; i++) {
+        const a = sampled[i], b = sampled[i + 1];
+        const seg = { ax: a.x, az: a.z, bx: b.x, bz: b.z, halfW: spec.width * 0.5, name: roadEntry.name };
+        const pad = spec.width * 0.5 + 4;
+        const minGX = Math.floor((Math.min(a.x, b.x) - pad) / RCELL);
+        const maxGX = Math.floor((Math.max(a.x, b.x) + pad) / RCELL);
+        const minGZ = Math.floor((Math.min(a.z, b.z) - pad) / RCELL);
+        const maxGZ = Math.floor((Math.max(a.z, b.z) + pad) / RCELL);
+        for (let gx = minGX; gx <= maxGX; gx++) {
+          for (let gz = minGZ; gz <= maxGZ; gz++) {
+            const k = gx + ',' + gz;
+            if (!roadSpatialGrid.has(k)) roadSpatialGrid.set(k, []);
+            roadSpatialGrid.get(k).push(seg);
+          }
+        }
+      }
     }
 
     if (isBridge) {
@@ -6955,6 +6981,11 @@ async function build(data) {
     if (e.type === 'node' && e.tags && e.tags.natural === 'tree' && e.lat && e.lon) {
       const [tx, tz] = llToXZ(e.lat, e.lon);
       osmTrees.push({ x: tx, z: tz, leafType: e.tags.leaf_type || '' });
+      continue;
+    }
+    if (e.type === 'node' && e.tags && (e.tags.highway === 'bus_stop' || e.tags.public_transport === 'platform') && e.lat && e.lon) {
+      const [bx, bz] = llToXZ(e.lat, e.lon);
+      osmBusStops.push({ x: bx, z: bz, lat: e.lat, lon: e.lon, name: e.tags.name || '' });
       continue;
     }
     if (!e.tags || !e.tags.building) continue;
@@ -8082,43 +8113,56 @@ function sampleBusTerrain(cx, cz, cyaw, refY) {
 }
 
 
-const LINIE2_UNIQUE_STOPS = [
-  { id: 'goetheplatz',    name: 'Goetheplatz / Zentrum',   lat: 50.98148, lon: 11.32535, streetHint: 'Goetheplatz',           wheelchair: true,  npcs: 3 },
-  { id: 'thaelmann',      name: 'Ernst-Th\u00e4lmann-Stra\u00dfe',   lat: 50.98530, lon: 11.32570, streetHint: 'Ernst-Th\u00e4lmann-Stra\u00dfe', wheelchair: false, npcs: 2 },
-  { id: 'pabst',          name: 'Pabststra\u00dfe',             lat: 50.98850, lon: 11.32605, streetHint: 'Pabststra\u00dfe',           wheelchair: false, npcs: 2 },
-  { id: 'hbf',            name: 'Hauptbahnhof',            lat: 50.99125, lon: 11.32635, streetHint: 'Schopenhauerstra\u00dfe',    wheelchair: true,  npcs: 3 },
-  { id: 'carlaugust',     name: 'Carl-August-Allee',       lat: 50.98840, lon: 11.32740, streetHint: 'Carl-August-Allee',     wheelchair: false, npcs: 2 },
-  { id: 'friedensstr',    name: 'Friedensstra\u00dfe / Atrium', lat: 50.98585, lon: 11.33125, streetHint: 'Friedensstra\u00dfe',        wheelchair: true,  npcs: 2 },
-  { id: 'hellerweg',      name: 'Hellerweg / EJBW',        lat: 50.98225, lon: 11.33695, streetHint: 'Hellerweg',             wheelchair: false, npcs: 2 },
-  { id: 'jenaer',         name: 'Jenaer Stra\u00dfe',           lat: 50.97810, lon: 11.33890, streetHint: 'Jenaer Stra\u00dfe',         wheelchair: false, npcs: 2 },
-  { id: 'moerike',        name: 'Eduard-M\u00f6rike-Stra\u00dfe',    lat: 50.97565, lon: 11.34185, streetHint: 'Eduard-M\u00f6rike-Stra\u00dfe',  wheelchair: false, npcs: 2 },
-  { id: 'bodelschwingh',  name: 'Bodelschwinghstra\u00dfe',     lat: 50.97425, lon: 11.34405, streetHint: 'Bodelschwinghstra\u00dfe',   wheelchair: true,  npcs: 2 },
-  { id: 'gropius',        name: 'Gropiusstra\u00dfe',           lat: 50.97855, lon: 11.32421, streetHint: 'Gropiusstra\u00dfe',         wheelchair: false, npcs: 2 },
-  { id: 'wielandplatz',   name: 'Wielandplatz',            lat: 50.97675, lon: 11.32630, streetHint: 'Wielandplatz',          wheelchair: true,  npcs: 3 },
-  { id: 'kathkirche',     name: 'Katholische Kirche',      lat: 50.97710, lon: 11.32095, streetHint: 'Paul-Schneider-Stra\u00dfe', wheelchair: false, npcs: 2 },
-  { id: 'muentzer',       name: 'Thomas-M\u00fcntzer-Stra\u00dfe',   lat: 50.97668, lon: 11.31820, streetHint: 'Thomas-M\u00fcntzer-Stra\u00dfe', wheelchair: false, npcs: 2 },
-  { id: 'wagner',         name: 'Richard-Wagner-Stra\u00dfe',   lat: 50.97520, lon: 11.31760, streetHint: 'Richard-Wagner-Stra\u00dfe', wheelchair: false, npcs: 2 },
-  { id: 'gutenberg',      name: 'Gutenbergstra\u00dfe',         lat: 50.97650, lon: 11.31480, streetHint: 'Gutenbergstra\u00dfe',       wheelchair: false, npcs: 2 },
-  { id: 'shakespeare',    name: 'Shakespearestra\u00dfe',       lat: 50.97684, lon: 11.31251, streetHint: 'William-Shakespeare',   wheelchair: true,  npcs: 2 },
-];
+// ===========================================================================
+// STADTWIRTSCHAFT WEIMAR LINIE 2 – Exact Official 19-Stop Directional Loop
+// (Goetheplatz West -> Shakespearestr. -> Goetheplatz East -> Bodelschwinghstr.)
+// ===========================================================================
+const LINIE2_STOPS_DIR = [
+  // Leg 1: Goetheplatz West (Spawn, southbound) -> William-Shakespeare-Straße
+  { id: 'goetheplatz_s',  name: 'Goetheplatz',          lat: 50.98166, lon: 11.32506, dirX: -0.22, dirZ:  0.97, streetHint: 'Goetheplatz',           dest: '2  Shakespearestr.',  wheelchair: true,  npcs: 3, isTerminus: false,
+    legStreets: ['Goetheplatz', 'Heinrich-Heine-Straße', 'Gropiusstraße'] },
+  { id: 'gropius_s',      name: 'Gropiusstraße',        lat: 50.97884, lon: 11.32436, dirX: -0.35, dirZ:  0.94, streetHint: 'Gropiusstraße',         dest: '2  Shakespearestr.',  wheelchair: false, npcs: 2, isTerminus: false,
+    legStreets: ['Gropiusstraße', 'Steubenstraße', 'Abraham-Lincoln-Straße'] },
+  { id: 'kathkirche_w',   name: 'Katholische Kirche',   lat: 50.97848, lon: 11.32045, dirX: -0.99, dirZ:  0.10, streetHint: 'Abraham-Lincoln-Straße', altStreetHint: 'Steubenstraße', dest: '2  Shakespearestr.',  wheelchair: false, npcs: 2, isTerminus: false,
+    legStreets: ['Abraham-Lincoln-Straße', 'Steubenstraße', 'Schwabestraße'] },
+  { id: 'jahnstr_s',      name: 'Jahnstraße',           lat: 50.97765, lon: 11.31618, dirX:  0.12, dirZ:  0.99, streetHint: 'Schwabestraße',         dest: '2  Shakespearestr.',  wheelchair: false, npcs: 2, isTerminus: false,
+    legStreets: ['Schwabestraße', 'William-Shakespeare-Straße'] },
+  { id: 'shakespeare',    name: 'Shakespearestraße',    lat: 50.97679, lon: 11.31220, dirX: -0.98, dirZ:  0.20, streetHint: 'William-Shakespeare',   dest: '2  Bodelschwinghstr.', wheelchair: true,  npcs: 2, isTerminus: true,
+    legStreets: ['William-Shakespeare-Straße', 'Dr.-Salvador-Allende-Straße', 'Gutenbergstraße'] },
 
-const LINIE2_SEQUENCE = [
-  { id: 'goetheplatz', dest: '2  Bodelschwinghstr.' }, { id: 'thaelmann', dest: '2  Bodelschwinghstr.' },
-  { id: 'pabst', dest: '2  Bodelschwinghstr.' },       { id: 'hbf', dest: '2  Bodelschwinghstr.' },
-  { id: 'carlaugust', dest: '2  Bodelschwinghstr.' },  { id: 'friedensstr', dest: '2  Bodelschwinghstr.' },
-  { id: 'hellerweg', dest: '2  Bodelschwinghstr.' },   { id: 'jenaer', dest: '2  Bodelschwinghstr.' },
-  { id: 'moerike', dest: '2  Bodelschwinghstr.' },     { id: 'bodelschwingh', dest: '2  Shakespearestr.' },
-  { id: 'moerike', dest: '2  Shakespearestr.' },       { id: 'jenaer', dest: '2  Shakespearestr.' },
-  { id: 'hellerweg', dest: '2  Shakespearestr.' },     { id: 'friedensstr', dest: '2  Shakespearestr.' },
-  { id: 'carlaugust', dest: '2  Shakespearestr.' },    { id: 'hbf', dest: '2  Shakespearestr.' },
-  { id: 'pabst', dest: '2  Shakespearestr.' },         { id: 'thaelmann', dest: '2  Shakespearestr.' },
-  { id: 'goetheplatz', dest: '2  Shakespearestr.' },   { id: 'gropius', dest: '2  Shakespearestr.' },
-  { id: 'wielandplatz', dest: '2  Shakespearestr.' },  { id: 'kathkirche', dest: '2  Shakespearestr.' },
-  { id: 'muentzer', dest: '2  Shakespearestr.' },      { id: 'wagner', dest: '2  Shakespearestr.' },
-  { id: 'gutenberg', dest: '2  Shakespearestr.' },     { id: 'shakespeare', dest: '2  Bodelschwinghstr.' },
-  { id: 'gutenberg', dest: '2  Bodelschwinghstr.' },   { id: 'wagner', dest: '2  Bodelschwinghstr.' },
-  { id: 'muentzer', dest: '2  Bodelschwinghstr.' },    { id: 'kathkirche', dest: '2  Bodelschwinghstr.' },
-  { id: 'wielandplatz', dest: '2  Bodelschwinghstr.' },{ id: 'gropius', dest: '2  Bodelschwinghstr.' },
+  // Leg 2: William-Shakespeare-Straße -> Goetheplatz East (Mon Ami, northbound)
+  { id: 'gutenberg_e',    name: 'Gutenbergstraße',      lat: 50.97498, lon: 11.31470, dirX:  0.92, dirZ:  0.39, streetHint: 'Gutenbergstraße',       dest: '2  Bodelschwinghstr.', wheelchair: false, npcs: 2, isTerminus: false,
+    legStreets: ['Gutenbergstraße', 'Zöllnerstraße'] },
+  { id: 'muentzer_n',     name: 'Thomas-Müntzer-Straße',lat: 50.97642, lon: 11.31895, dirX:  0.34, dirZ: -0.94, streetHint: 'Zöllnerstraße',         dest: '2  Bodelschwinghstr.', wheelchair: false, npcs: 2, isTerminus: false,
+    legStreets: ['Zöllnerstraße', 'Steubenstraße', 'Abraham-Lincoln-Straße'] },
+  { id: 'kathkirche_e',   name: 'Katholische Kirche',   lat: 50.97836, lon: 11.32085, dirX:  0.93, dirZ:  0.36, streetHint: 'Steubenstraße',         altStreetHint: 'Abraham-Lincoln-Straße', dest: '2  Bodelschwinghstr.', wheelchair: false, npcs: 2, isTerminus: false,
+    legStreets: ['Steubenstraße', 'Gropiusstraße'] },
+  { id: 'gropius_n',      name: 'Gropiusstraße',        lat: 50.97882, lon: 11.32455, dirX:  0.35, dirZ: -0.94, streetHint: 'Gropiusstraße',         dest: '2  Bodelschwinghstr.', wheelchair: false, npcs: 2, isTerminus: false,
+    legStreets: ['Gropiusstraße', 'Heinrich-Heine-Straße', 'Goetheplatz'] },
+  { id: 'goetheplatz_n',  name: 'Goetheplatz',          lat: 50.98135, lon: 11.32542, dirX:  0.20, dirZ: -0.98, streetHint: 'Goetheplatz',           dest: '2  Bodelschwinghstr.', wheelchair: true,  npcs: 3, isTerminus: false,
+    legStreets: ['Goetheplatz', 'Karl-Liebknecht-Straße', 'Weimarplatz', 'Friedensstraße'] },
+
+  // Leg 3: Goetheplatz East -> Bodelschwinghstraße
+  { id: 'friedensstr_e',  name: 'Friedensstraße',       lat: 50.98542, lon: 11.32895, dirX:  0.95, dirZ: -0.30, streetHint: 'Friedensstraße',        dest: '2  Bodelschwinghstr.', wheelchair: false, npcs: 2, isTerminus: false,
+    legStreets: ['Friedensstraße', 'Friedrich-Ebert-Straße', 'Jenaer Straße'] },
+  { id: 'ejbw_se',        name: 'EJBW',                 lat: 50.98065, lon: 11.33795, dirX:  0.83, dirZ:  0.56, streetHint: 'Jenaer Straße',         dest: '2  Bodelschwinghstr.', wheelchair: false, npcs: 2, isTerminus: false,
+    legStreets: ['Jenaer Straße'] },
+  { id: 'jenaer_se',      name: 'Jenaer Straße',        lat: 50.97942, lon: 11.34185, dirX:  0.92, dirZ:  0.39, streetHint: 'Jenaer Straße',         dest: '2  Bodelschwinghstr.', wheelchair: false, npcs: 2, isTerminus: false,
+    legStreets: ['Jenaer Straße', 'Bodelschwinghstraße'] },
+  { id: 'moerike_s',      name: 'Eduard-Mörike-Straße', lat: 50.97715, lon: 11.34325, dirX:  0.18, dirZ:  0.98, streetHint: 'Bodelschwinghstraße',   dest: '2  Bodelschwinghstr.', wheelchair: false, npcs: 2, isTerminus: false,
+    legStreets: ['Bodelschwinghstraße'] },
+  { id: 'bodelschwingh',  name: 'Bodelschwinghstraße',  lat: 50.97408, lon: 11.34408, dirX:  0.20, dirZ:  0.98, streetHint: 'Bodelschwinghstraße',   dest: '2  Shakespearestr.',   wheelchair: true,  npcs: 2, isTerminus: true,
+    legStreets: ['Bodelschwinghstraße'] },
+
+  // Leg 4: Bodelschwinghstraße -> Goetheplatz West
+  { id: 'moerike_n',      name: 'Eduard-Mörike-Straße', lat: 50.97720, lon: 11.34342, dirX: -0.18, dirZ: -0.98, streetHint: 'Bodelschwinghstraße',   dest: '2  Shakespearestr.',   wheelchair: false, npcs: 2, isTerminus: false,
+    legStreets: ['Bodelschwinghstraße', 'Jenaer Straße'] },
+  { id: 'jenaer_nw',      name: 'Jenaer Straße',        lat: 50.97958, lon: 11.34175, dirX: -0.92, dirZ: -0.39, streetHint: 'Jenaer Straße',         dest: '2  Shakespearestr.',   wheelchair: false, npcs: 2, isTerminus: false,
+    legStreets: ['Jenaer Straße'] },
+  { id: 'ejbw_nw',        name: 'EJBW',                 lat: 50.98082, lon: 11.33780, dirX: -0.83, dirZ: -0.56, streetHint: 'Jenaer Straße',         dest: '2  Shakespearestr.',   wheelchair: false, npcs: 2, isTerminus: false,
+    legStreets: ['Jenaer Straße', 'Friedrich-Ebert-Straße', 'Friedensstraße'] },
+  { id: 'friedensstr_w',  name: 'Friedensstraße',       lat: 50.98556, lon: 11.32890, dirX: -0.95, dirZ:  0.30, streetHint: 'Friedensstraße',        dest: '2  Shakespearestr.',   wheelchair: false, npcs: 2, isTerminus: false,
+    legStreets: ['Friedensstraße', 'Weimarplatz', 'Karl-Liebknecht-Straße', 'Goetheplatz'] },
 ];
 
 const BUS_SEAT_SLOTS = [
@@ -8160,115 +8204,339 @@ function makeBusStopProp(stopName) {
   return g;
 }
 
-function resolveStopRoadPlacement(stop) {
-  const [rawX, rawZ] = llToXZ(stop.lat, stop.lon);
-  let roadX = rawX, roadZ = rawZ, yaw = -0.14, bestScore = Infinity;
-  if (drivableRoadWays.length) {
-    const hint = (stop.streetHint || '').toLowerCase();
-    for (const w of drivableRoadWays) {
-      const nameMatch = hint && w.name && w.name.toLowerCase().includes(hint);
-      const maxR = nameMatch ? 140 : 65;
-      for (let i = 0; i < w.pts.length - 1; i++) {
-        const a = w.pts[i], b = w.pts[i + 1];
-        if (Math.hypot(b.x - a.x, b.z - a.z) < 2.0) continue;
-        const mx = (a.x + b.x) * 0.5, mz = (a.z + b.z) * 0.5;
-        const d = Math.hypot(mx - rawX, mz - rawZ);
-        if (d > maxR) continue;
-        const sy = busSurfaceHeight(mx, mz, terrainHeight(mx, mz));
-        if (busPointBlocked(mx, mz, sy, 1.1)) continue;
-        const score = d - (nameMatch ? 45 : 0) + (w.tier === 'major' ? 0 : (w.tier === 'street' ? 6 : 18));
-        if (score < bestScore) { bestScore = score; roadX = mx; roadZ = mz; yaw = Math.atan2(b.x - a.x, b.z - a.z); }
+function makeBusPassengerMesh(kind) {
+  const mesh = makePlainHumanoid({ wheelchair: kind === 'wheelchair', cane: kind === 'blind' });
+  const rig = mesh.userData && mesh.userData.rig;
+  if (rig) mesh.userData.limbs = { leftLeg: rig.legL, rightLeg: rig.legR, leftArm: rig.armL, rightArm: rig.armR, hasCane: !!rig.hasCane };
+  return mesh;
+}
+
+function isPointOnAnyRoad(wx, wz, margin = 0.55) {
+  if (!roadSpatialGrid.size) return false;
+  const RCELL = 32;
+  const gx = Math.floor(wx / RCELL), gz = Math.floor(wz / RCELL);
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dz = -1; dz <= 1; dz++) {
+      const list = roadSpatialGrid.get((gx + dx) + ',' + (gz + dz));
+      if (!list) continue;
+      for (const seg of list) {
+        const d2 = distToSegmentSq(wx, wz, seg.ax, seg.az, seg.bx, seg.bz);
+        const r = seg.halfW + margin;
+        if (d2 < r * r) return true;
       }
     }
   }
-  const y0 = busSurfaceHeight(roadX, roadZ, terrainHeight(roadX, roadZ));
-  if (busPointBlocked(roadX, roadZ, y0, 1.2)) {
-    outer: for (let r = 2; r <= 48; r += 2) for (let k = 0; k < 16; k++) {
-      const a = (k / 16) * Math.PI * 2, tx = rawX + Math.cos(a) * r, tz = rawZ + Math.sin(a) * r;
-      if (!busPointBlocked(tx, tz, busSurfaceHeight(tx, tz, terrainHeight(tx, tz)), 1.2)) { roadX = tx; roadZ = tz; break outer; }
+  return false;
+}
+
+function findCurbSidewalkPoint(busX, busZ, yaw, roadHalfW = 3.8, laneShift = 1.5) {
+  // Right-hand side of bus heading (+sin(yaw), +cos(yaw)) is (-cos(yaw), +sin(yaw))
+  const sy = Math.sin(yaw), cy = Math.cos(yaw);
+  const rx = -cy, rz = sy;
+  const edgeFromBus = Math.max(roadHalfW - laneShift, BUS_HALF_W + 0.35);
+  const distCandidates = [
+    edgeFromBus + 1.25,
+    edgeFromBus + 1.75,
+    edgeFromBus + 2.35,
+    edgeFromBus + 0.90,
+    edgeFromBus + 3.00,
+  ];
+  const alongCandidates = [0, -3.5, 3.5, -7.0, 7.0, -11.0, 11.0];
+
+  // Pass 1: strictly off ALL rendered roads AND clear of ALL buildings
+  for (const along of alongCandidates) {
+    for (const d of distCandidates) {
+      const cx = busX + rx * d + sy * along;
+      const cz = busZ + rz * d + cy * along;
+      const cy0 = busSurfaceHeight(cx, cz, terrainHeight(cx, cz));
+      if (!isPointOnAnyRoad(cx, cz, 0.50) && !busPointBlocked(cx, cz, cy0, 0.85)) {
+        return { curbX: cx, curbZ: cz, curbY: cy0, along, rightDist: d };
+      }
     }
   }
-  const sy = Math.sin(yaw), cy = Math.cos(yaw);
-  let curbX = roadX - cy * 3.8, curbZ = roadZ + sy * 3.8;
-  if (busPointBlocked(curbX, curbZ, busSurfaceHeight(curbX, curbZ, terrainHeight(curbX, curbZ)), 0.8)) {
-    const altX = roadX + cy * 3.8, altZ = roadZ - sy * 3.8;
-    if (!busPointBlocked(altX, altZ, busSurfaceHeight(altX, altZ, terrainHeight(altX, altZ)), 0.8)) { curbX = altX; curbZ = altZ; }
-    else { curbX = roadX - cy * 2.2; curbZ = roadZ + sy * 2.2; }
+  // Pass 2: off roads even if tight to facade
+  for (const along of alongCandidates) {
+    for (const d of distCandidates) {
+      const cx = busX + rx * d + sy * along;
+      const cz = busZ + rz * d + cy * along;
+      const cy0 = busSurfaceHeight(cx, cz, terrainHeight(cx, cz));
+      if (!isPointOnAnyRoad(cx, cz, 0.25) && !busPointBlocked(cx, cz, cy0, 0.45)) {
+        return { curbX: cx, curbZ: cz, curbY: cy0, along, rightDist: d };
+      }
+    }
   }
-  return { ...stop, roadX, roadZ, roadY: busSurfaceHeight(roadX, roadZ, terrainHeight(roadX, roadZ)), yaw, curbX, curbZ, curbY: busSurfaceHeight(curbX, curbZ, terrainHeight(curbX, curbZ)) };
+  // Fallback right beside outer road edge
+  const d = edgeFromBus + 1.25;
+  const cx = busX + rx * d, cz = busZ + rz * d;
+  return { curbX: cx, curbZ: cz, curbY: busSurfaceHeight(cx, cz, terrainHeight(cx, cz)), along: 0, rightDist: d };
+}
+
+function resolveStopRoadPlacement(stop) {
+  let [rawX, rawZ] = llToXZ(stop.lat, stop.lon);
+  const desDirLen = Math.hypot(stop.dirX || 0, stop.dirZ || 1) || 1;
+  const desDx = (stop.dirX || 0) / desDirLen;
+  const desDz = (stop.dirZ || 1) / desDirLen;
+  const desYaw = Math.atan2(desDx, desDz);
+
+  // If live Overpass returned matching OSM highway=bus_stop nodes, refine raw anchor!
+  if (osmBusStops.length) {
+    const stopKey = stop.name.toLowerCase().replace(/straße/g, '').replace(/[^a-zäöüß]/g, '').slice(0, 6);
+    let bestOsm = null, bestOsmScore = Infinity;
+    for (const bs of osmBusStops) {
+      const d = Math.hypot(bs.x - rawX, bs.z - rawZ);
+      if (d > 55) continue;
+      const bn = (bs.name || '').toLowerCase();
+      const nameHit = stopKey && bn.includes(stopKey);
+      // Prefer OSM node that sits on the right side (-cos, +sin) of our travel direction
+      const rx = -Math.cos(desYaw), rz = Math.sin(desYaw);
+      const sideDot = (bs.x - rawX) * rx + (bs.z - rawZ) * rz;
+      const sc = d - (nameHit ? 22 : 0) - (sideDot > -2 ? 8 : -14);
+      if (sc < bestOsmScore) { bestOsmScore = sc; bestOsm = bs; }
+    }
+    if (bestOsm) { rawX = bestOsm.x; rawZ = bestOsm.z; }
+  }
+
+  let roadX = rawX, roadZ = rawZ, yaw = desYaw, roadWidth = 7.4, oneway = '';
+  let bestScore = Infinity;
+
+  if (drivableRoadWays.length) {
+    const hint1 = (stop.streetHint || '').toLowerCase();
+    const hint2 = (stop.altStreetHint || '').toLowerCase();
+    for (const w of drivableRoadWays) {
+      const wn = (w.name || '').toLowerCase();
+      const nameMatch = (hint1 && wn.includes(hint1)) || (hint2 && wn.includes(hint2));
+      const maxR = nameMatch ? 85 : 38;
+      for (let i = 0; i < w.pts.length - 1; i++) {
+        const a = w.pts[i], b = w.pts[i + 1];
+        const segDx = b.x - a.x, segDz = b.z - a.z;
+        const segLen = Math.hypot(segDx, segDz);
+        if (segLen < 1.2) continue;
+        // Project raw point onto segment [a, b]
+        const t = Math.max(0, Math.min(1, ((rawX - a.x) * segDx + (rawZ - a.z) * segDz) / (segLen * segLen)));
+        const px = a.x + segDx * t, pz = a.z + segDz * t;
+        const d = Math.hypot(px - rawX, pz - rawZ);
+        if (d > maxR) continue;
+        const ux = segDx / segLen, uz = segDz / segLen;
+        const dotFwd = ux * desDx + uz * desDz;
+        const align = Math.abs(dotFwd);
+        // Orient segment in the stop's travel direction
+        let cyaw = Math.atan2(ux, uz);
+        let wrongOneWay = false;
+        if (dotFwd < 0) {
+          cyaw = Math.atan2(-ux, -uz);
+          if (w.oneway === 'yes' || w.oneway === '1') wrongOneWay = true;
+        } else {
+          if (w.oneway === '-1') wrongOneWay = true;
+        }
+        const sy = busSurfaceHeight(px, pz, terrainHeight(px, pz));
+        if (busPointBlocked(px, pz, sy, 1.0)) continue;
+        const score = d
+          - (nameMatch ? 42 : 0)
+          - align * 14
+          + (wrongOneWay ? 38 : 0)
+          + (w.tier === 'major' ? 0 : (w.tier === 'street' ? 4 : 18));
+        if (score < bestScore) {
+          bestScore = score;
+          roadX = px; roadZ = pz; yaw = cyaw;
+          roadWidth = w.width || 7.4;
+          oneway = w.oneway || '';
+        }
+      }
+    }
+  }
+
+  // Ensure road anchor itself is clear of buildings
+  const y0 = busSurfaceHeight(roadX, roadZ, terrainHeight(roadX, roadZ));
+  if (busPointBlocked(roadX, roadZ, y0, 1.15)) {
+    outer: for (let r = 2; r <= 40; r += 2) {
+      for (let k = 0; k < 16; k++) {
+        const a = (k / 16) * Math.PI * 2;
+        const tx = rawX + Math.cos(a) * r, tz = rawZ + Math.sin(a) * r;
+        const ty = busSurfaceHeight(tx, tz, terrainHeight(tx, tz));
+        if (!busPointBlocked(tx, tz, ty, 1.15)) {
+          roadX = tx; roadZ = tz; break outer;
+        }
+      }
+    }
+  }
+
+  const halfW = roadWidth * 0.5;
+  const isOneWay = oneway === 'yes' || oneway === '1' || oneway === '-1';
+  const laneShift = isOneWay
+    ? Math.max(0, Math.min(0.6, halfW - BUS_HALF_W - 0.35))
+    : Math.max(0.85, Math.min(2.05, halfW - BUS_HALF_W - 0.30));
+
+  const curb = findCurbSidewalkPoint(roadX - Math.cos(yaw) * laneShift, roadZ + Math.sin(yaw) * laneShift, yaw, halfW, laneShift);
+  const roadY = busSurfaceHeight(roadX, roadZ, terrainHeight(roadX, roadZ));
+  return {
+    ...stop,
+    centerX: roadX,
+    centerZ: roadZ,
+    roadX: roadX - Math.cos(yaw) * laneShift,
+    roadZ: roadZ + Math.sin(yaw) * laneShift,
+    roadY,
+    yaw,
+    roadWidth,
+    laneShift,
+    curbX: curb.curbX,
+    curbZ: curb.curbZ,
+    curbY: curb.curbY,
+  };
 }
 
 function buildBusStopsAndNPCs() {
   linie2StopObjects.forEach(m => { scene.remove(m); disposeObject(m); });
   linie2StopObjects = [];
-  for (const npc of busNPCs) { if (npc.mesh && npc.mesh.parent) npc.mesh.parent.remove(npc.mesh); if (npc.mesh) disposeObject(npc.mesh); }
-  busNPCs = []; busStopsRuntime = [];
+  for (const npc of busNPCs) {
+    if (npc.mesh && npc.mesh.parent) npc.mesh.parent.remove(npc.mesh);
+    if (npc.mesh) disposeObject(npc.mesh);
+  }
+  busNPCs = [];
+  busStopsRuntime = [];
 
-  for (let sIdx = 0; sIdx < LINIE2_UNIQUE_STOPS.length; sIdx++) {
-    const resolved = resolveStopRoadPlacement(LINIE2_UNIQUE_STOPS[sIdx]);
-    busStopsRuntime.push(resolved);
-    const prop = makeBusStopProp(resolved.name);
-    prop.position.set(resolved.curbX, resolved.curbY, resolved.curbZ);
-    prop.rotation.y = Math.atan2(resolved.roadX - resolved.curbX, resolved.roadZ - resolved.curbZ);
-    scene.add(prop); linie2StopObjects.push(prop);
+  // 1. Resolve all 19 directional stops onto exact OSM streets
+  for (let sIdx = 0; sIdx < LINIE2_STOPS_DIR.length; sIdx++) {
+    busStopsRuntime.push(resolveStopRoadPlacement(LINIE2_STOPS_DIR[sIdx]));
+  }
 
-    const count = resolved.npcs || 2, sy = Math.sin(resolved.yaw), cy = Math.cos(resolved.yaw);
+  // 2. Build the exact 19-leg OSM street-corridor right-lane route first
+  buildLinie2Route(true);
+
+  // 3. Align every stop shelter & waiting NPC group right alongside the bus's exact right-lane stopping point!
+  for (let sIdx = 0; sIdx < busStopsRuntime.length; sIdx++) {
+    const st = busStopsRuntime[sIdx];
+    const routeWp = linie2Route.find(wp => wp.stop && wp.stop.id === st.id);
+    if (routeWp) {
+      st.roadX = routeWp.x;
+      st.roadZ = routeWp.z;
+      st.yaw = routeWp.yaw;
+      st.roadWidth = routeWp.roadWidth || st.roadWidth || 7.4;
+      st.laneShift = routeWp.laneShift !== undefined ? routeWp.laneShift : st.laneShift;
+      st.roadY = busSurfaceHeight(st.roadX, st.roadZ, terrainHeight(st.roadX, st.roadZ));
+      const curb = findCurbSidewalkPoint(st.roadX, st.roadZ, st.yaw, st.roadWidth * 0.5, st.laneShift);
+      st.curbX = curb.curbX;
+      st.curbZ = curb.curbZ;
+      st.curbY = curb.curbY;
+    }
+
+    const prop = makeBusStopProp(st.name);
+    prop.position.set(st.curbX, st.curbY, st.curbZ);
+    // Open front of shelter (+Z local) faces directly toward the right-hand bus lane!
+    prop.rotation.y = Math.atan2(st.roadX - st.curbX, st.roadZ - st.curbZ);
+    scene.add(prop);
+    linie2StopObjects.push(prop);
+
+    // Spawn waiting NPCs cleanly on the sidewalk edge right in front of the shelter (off the road!)
+    const count = st.npcs || 2;
+    const sy = Math.sin(st.yaw), cy = Math.cos(st.yaw);
+    const toRoadX = st.roadX - st.curbX, toRoadZ = st.roadZ - st.curbZ;
+    const toRoadLen = Math.hypot(toRoadX, toRoadZ) || 1;
+    const uxRoad = toRoadX / toRoadLen, uzRoad = toRoadZ / toRoadLen;
     for (let k = 0; k < count; k++) {
-      const isWC = resolved.wheelchair && k === 0;
+      const isWC = st.wheelchair && k === 0;
       const isBlind = !isWC && (sIdx % 4 === 1 && k === 1);
       const kind = isWC ? 'wheelchair' : (isBlind ? 'blind' : 'standing');
-      const offsetAlong = (k - (count - 1) * 0.5) * 1.45;
-      const wx = resolved.curbX + sy * offsetAlong + cy * 0.65;
-      const wz = resolved.curbZ + cy * offsetAlong - sy * 0.65;
-      const wy = busSurfaceHeight(wx, wz, resolved.curbY);
-      const mesh = makePlainHumanoid({ wheelchair: kind === 'wheelchair', cane: kind === 'blind' });
+      const offsetAlong = (k - (count - 1) * 0.5) * 1.35;
+      // Stand 0.72 m in front of shelter back toward curb, verified off asphalt
+      let wx = st.curbX + sy * offsetAlong + uxRoad * 0.65;
+      let wz = st.curbZ + cy * offsetAlong + uzRoad * 0.65;
+      if (isPointOnAnyRoad(wx, wz, 0.25)) {
+        wx = st.curbX + sy * offsetAlong;
+        wz = st.curbZ + cy * offsetAlong;
+      }
+      const wy = busSurfaceHeight(wx, wz, st.curbY);
+
+      const mesh = makeBusPassengerMesh(kind);
       mesh.position.set(wx, wy, wz);
-      mesh.rotation.y = Math.atan2(resolved.roadX - wx, resolved.roadZ - wz);
+      mesh.rotation.y = Math.atan2(st.roadX - wx, st.roadZ - wz);
       scene.add(mesh);
-      const destStop = LINIE2_UNIQUE_STOPS[(sIdx + 2 + k * 2) % LINIE2_UNIQUE_STOPS.length];
-      busNPCs.push({ id: `${resolved.id}_${k}`, kind, mesh, stopId: resolved.id, destStopId: destStop.id, state: 'waiting', seatIdx: -1, x: wx, y: wy, z: wz, localX: 0, localY: 0.36, localZ: 0, phase: 0, walkAnim: 0, cooldown: 0 });
+
+      const destStop = LINIE2_STOPS_DIR[(sIdx + 2 + k * 2) % LINIE2_STOPS_DIR.length];
+      busNPCs.push({
+        id: `${st.id}_${k}`,
+        kind,
+        mesh,
+        stopId: st.id,
+        destStopId: destStop.id,
+        state: 'waiting', // 'waiting' | 'boarding' | 'wc_boarding' | 'seated' | 'alighting' | 'wc_alighting'
+        seatIdx: -1,
+        x: wx, y: wy, z: wz,
+        homeX: wx, homeZ: wz,
+        localX: 0, localY: 0.36, localZ: 0,
+        phase: 0,
+        walkAnim: 0,
+        cooldown: 0,
+      });
     }
   }
 }
 
 function placeBusAtGoetheplatz() {
-  if (!linienbus) { linienbus = createWeimarLinienbus(); scene.add(linienbus.root); }
-  const gpStop = busStopsRuntime.find(s => s.id === 'goetheplatz');
+  if (!linienbus) {
+    linienbus = createWeimarLinienbus();
+    scene.add(linienbus.root);
+  }
+  // Spawn on the WEST lane of Goetheplatz facing SOUTH toward Gropiusstraße / William-Shakespeare-Straße!
+  const gpStop = busStopsRuntime.find(s => s.id === 'goetheplatz_s');
   let bestX, bestZ, bestYaw;
   if (gpStop) {
-    bestX = gpStop.roadX; bestZ = gpStop.roadZ; bestYaw = gpStop.yaw;
-    if (Math.cos(bestYaw) > 0) bestYaw += Math.PI;
+    bestX = gpStop.roadX;
+    bestZ = gpStop.roadZ;
+    bestYaw = gpStop.yaw;
   } else {
-    const [gx, gz] = llToXZ(50.98148, 11.32535);
-    bestX = gx; bestZ = gz; bestYaw = Math.PI - 0.14;
+    const [gx, gz] = llToXZ(50.98166, 11.32506);
+    bestX = gx; bestZ = gz; bestYaw = -0.22; // facing SSW
   }
+
+  // Ensure full 12 m bus hull is clear of any building on Goetheplatz
   const y0 = busSurfaceHeight(bestX, bestZ, terrainHeight(bestX, bestZ));
   if (busHullBlocked(bestX, bestZ, bestYaw, y0)) {
-    const [gx, gz] = llToXZ(50.98148, 11.32535);
-    outer: for (let r = 2; r <= 48; r += 2) for (let k = 0; k < 16; k++) {
-      const a = (k / 16) * Math.PI * 2, tx = gx + Math.cos(a) * r, tz = gz + Math.sin(a) * r;
-      if (!busHullBlocked(tx, tz, bestYaw, busSurfaceHeight(tx, tz, terrainHeight(tx, tz)))) { bestX = tx; bestZ = tz; break outer; }
+    const [gx, gz] = llToXZ(50.98166, 11.32506);
+    outer: for (let r = 1.5; r <= 32; r += 1.5) {
+      for (let k = 0; k < 16; k++) {
+        const a = (k / 16) * Math.PI * 2;
+        const tx = gx + Math.cos(a) * r, tz = gz + Math.sin(a) * r;
+        const ty = busSurfaceHeight(tx, tz, terrainHeight(tx, tz));
+        if (!busHullBlocked(tx, tz, bestYaw, ty)) {
+          bestX = tx; bestZ = tz; break outer;
+        }
+      }
     }
   }
+
   const surf = sampleBusTerrain(bestX, bestZ, bestYaw);
-  linienbus.speed = 0; linienbus.steerAngle = 0;
+  linienbus.speed = 0;
+  linienbus.steerAngle = 0;
   linienbus.setPose(bestX, surf.y, bestZ, bestYaw, surf.pitch, surf.roll);
+  linienbus.setDestination('2  Shakespearestr.');
   linienbus.resetDriverSeated();
   linienbus.setDriverVisible(true);
   linienbus.setNightFactor(busNightFactor, false);
+  linie2CurrentStopName = 'Goetheplatz';
+  linie2NextStopName = 'Gropiusstraße';
+  if (linie2Route.length) {
+    const startIdx = linie2Route.findIndex(wp => wp.stop && wp.stop.id === 'goetheplatz_s');
+    linie2WpIdx = startIdx >= 0 ? (startIdx + 1) % linie2Route.length : 0;
+  }
 }
+
+// T-Key Reset: Move bus cleanly to the beginning of the current (or nearest) street
 function resetBusToStreetStart() {
   if (!linienbus) return;
   const bx = linienbus.x, bz = linienbus.z;
   let bestWay = null, bestD2 = Infinity;
-  for (const w of drivableRoadWays) {
-    if (!w.pts || w.pts.length < 2) continue;
-    for (let i = 0; i < w.pts.length - 1; i++) {
-      const a = w.pts[i], b = w.pts[i + 1];
-      const d2 = distToSegmentSq(bx, bz, a.x, a.z, b.x, b.z);
-      if (d2 < bestD2) { bestD2 = d2; bestWay = w; }
+
+  if (drivableRoadWays.length) {
+    for (const w of drivableRoadWays) {
+      if (!w.pts || w.pts.length < 2) continue;
+      for (let i = 0; i < w.pts.length - 1; i++) {
+        const a = w.pts[i], b = w.pts[i + 1];
+        const d2 = distToSegmentSq(bx, bz, a.x, a.z, b.x, b.z);
+        if (d2 < bestD2) { bestD2 = d2; bestWay = w; }
+      }
     }
   }
+
   let rx = bx, rz = bz, ryaw = linienbus.yaw, label = 'Goetheplatz', placed = false;
   if (bestWay) {
     label = bestWay.name || 'Straße';
@@ -8284,24 +8552,30 @@ function resetBusToStreetStart() {
       rx = p0.x; rz = p0.z; ryaw = Math.atan2(p1.x - p0.x, p1.z - p0.z); placed = true;
     }
   }
-  if (!placed) { placeBusAtGoetheplatz(); status('Linienbus zurückgesetzt: Goetheplatz'); return; }
+  if (!placed) {
+    placeBusAtGoetheplatz();
+    status('Linienbus zurückgesetzt: Goetheplatz');
+    return;
+  }
+
   const surf = sampleBusTerrain(rx, rz, ryaw);
-  linienbus.speed = 0; linienbus.steerAngle = 0;
+  linienbus.speed = 0;
+  linienbus.steerAngle = 0;
   linienbus.setPose(rx, surf.y, rz, ryaw, surf.pitch, surf.roll);
   if (inBus) {
-    player.x = rx; player.y = surf.y; player.z = rz; player.yaw = ryaw + Math.PI;
+    player.x = rx; player.y = surf.y; player.z = rz;
+    player.yaw = ryaw + Math.PI;
     if (busMode === 'passenger') syncAutopilotToNearestPoint(false);
   }
   status(`Linienbus zurückgesetzt an Straßenanfang (${label})`);
 }
 
-
 // ===========================================================================
-// COLLISION-FREE ROAD-GRAPH A* + BUILDING-AVOIDING 2D GRID A* FALLBACK
+// EXACT OSM STREET-CORRIDOR GRAPH + RIGHT-LANE OFFSET + SMOOTH CORNER FILLETS
 // ===========================================================================
 function segmentHitsBuilding(ax, az, bx, bz) {
   const dist = Math.hypot(bx - ax, bz - az);
-  const steps = Math.max(2, Math.ceil(dist / 2.2));
+  const steps = Math.max(2, Math.ceil(dist / 2.0));
   for (let i = 1; i < steps; i++) {
     const f = i / steps;
     const px = ax + (bx - ax) * f;
@@ -8313,12 +8587,11 @@ function segmentHitsBuilding(ax, az, bx, bz) {
 }
 
 function buildBuildingFreeGridPath(ax, az, bx, bz) {
-  // Collision-free 2D grid A* fallback so bus NEVER cuts through buildings even if OSM roads aren't loaded!
-  const STEP = 9.0;
+  const STEP = 7.5;
   const sGx = Math.round(ax / STEP), sGz = Math.round(az / STEP);
   const gGx = Math.round(bx / STEP), gGz = Math.round(bz / STEP);
-  const minGx = Math.min(sGx, gGx) - 22, maxGx = Math.max(sGx, gGx) + 22;
-  const minGz = Math.min(sGz, gGz) - 22, maxGz = Math.max(sGz, gGz) + 22;
+  const minGx = Math.min(sGx, gGx) - 24, maxGx = Math.max(sGx, gGx) + 24;
+  const minGz = Math.min(sGz, gGz) - 24, maxGz = Math.max(sGz, gGz) + 24;
 
   const key = (x, z) => x + ',' + z;
   const cellFreeCache = new Map();
@@ -8374,12 +8647,12 @@ function buildBuildingFreeGridPath(ax, az, bx, bz) {
       let ck = goalK;
       while (ck) {
         const [cx, cz] = ck.split(',').map(Number);
-        raw.push({ x: cx * STEP, z: cz * STEP });
+        raw.push({ x: cx * STEP, z: cz * STEP, width: 7.4, oneway: '' });
         ck = cameFrom.get(ck);
       }
       raw.reverse();
-      raw[0] = { x: ax, z: az };
-      raw[raw.length - 1] = { x: bx, z: bz };
+      raw[0] = { x: ax, z: az, width: 7.4, oneway: '' };
+      raw[raw.length - 1] = { x: bx, z: bz, width: 7.4, oneway: '' };
       return raw;
     }
     if (closed.has(cur.k)) continue;
@@ -8400,194 +8673,474 @@ function buildBuildingFreeGridPath(ax, az, bx, bz) {
       }
     }
   }
-  return [{ x: ax, z: az }, { x: bx, z: bz }];
+  return [{ x: ax, z: az, width: 7.4, oneway: '' }, { x: bx, z: bz, width: 7.4, oneway: '' }];
 }
 
-function buildLinie2Route() {
-  if (!busStopsRuntime.length) buildBusStopsAndNPCs();
-  const stopById = new Map(busStopsRuntime.map(s => [s.id, s]));
-  const seqStops = LINIE2_SEQUENCE.map(entry => {
-    const s = stopById.get(entry.id);
-    return { id: s.id, name: s.name, dest: entry.dest, x: s.roadX, z: s.roadZ, streetHint: s.streetHint };
-  });
+function buildLinie2Route(skipStopRebuild = false) {
+  if (!busStopsRuntime.length) {
+    if (!skipStopRebuild) { buildBusStopsAndNPCs(); return linie2Route; }
+    for (const s of LINIE2_STOPS_DIR) busStopsRuntime.push(resolveStopRoadPlacement(s));
+  }
+  const stops = busStopsRuntime;
+  if (!stops.length) return [];
 
-  const appendSubdividedPath = (out, path, stopMeta) => {
-    for (let j = 1; j < path.length; j++) {
-      const pPrev = path[j - 1], pCur = path[j];
-      const d = Math.hypot(pCur.x - pPrev.x, pCur.z - pPrev.z);
-      const sub = Math.max(1, Math.ceil(d / 4.5));
-      for (let k = 1; k <= sub; k++) {
-        const f = k / sub;
-        const isStop = j === path.length - 1 && k === sub;
-        out.push({
-          x: pPrev.x + (pCur.x - pPrev.x) * f,
-          z: pPrev.z + (pCur.z - pPrev.z) * f,
-          stop: isStop ? stopMeta : null,
+  // Build exact OSM road-centerline graph (1.2 m exact node merge + true segment-crossing splits, ZERO 26 m shortcuts!)
+  const rawCenterline = [];
+
+  if (!drivableRoadWays.length) {
+    for (let i = 0; i < stops.length; i++) {
+      const a = stops[i], b = stops[(i + 1) % stops.length];
+      const leg = buildBuildingFreeGridPath(a.centerX, a.centerZ, b.centerX, b.centerZ);
+      for (let j = (i === 0 ? 0 : 1); j < leg.length; j++) {
+        const isLastLegEnd = (i === stops.length - 1 && j === leg.length - 1);
+        if (isLastLegEnd && rawCenterline.length) {
+          rawCenterline[0].stop = b;
+          continue;
+        }
+        rawCenterline.push({
+          x: leg[j].x, z: leg[j].z,
+          width: 7.4, oneway: '',
+          stop: (j === leg.length - 1) ? b : null,
         });
       }
     }
-  };
-
-  if (!drivableRoadWays.length) {
-    const pts = [];
-    for (let i = 0; i < seqStops.length; i++) {
-      const a = seqStops[i], b = seqStops[(i + 1) % seqStops.length];
-      const path = buildBuildingFreeGridPath(a.x, a.z, b.x, b.z);
-      appendSubdividedPath(pts, path, b);
+  } else {
+    // Filter road ways to Weimar Linie 2 bounding box (massive speedup + crisp graph!)
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const s of stops) {
+      if (s.centerX < minX) minX = s.centerX;
+      if (s.centerX > maxX) maxX = s.centerX;
+      if (s.centerZ < minZ) minZ = s.centerZ;
+      if (s.centerZ > maxZ) maxZ = s.centerZ;
     }
-    linie2Route = pts;
-    return linie2Route;
-  }
+    minX -= 260; maxX += 260; minZ -= 260; maxZ += 260;
 
-  // Build well-connected road graph from all drivable OSM ways (6 m snap + collision-free 26 m intersection stitching!)
-  const SNAP = 6.0;
-  const nodeMap = new Map();
-  const nodes = [];
-  const adj = [];
-  const spatial = new Map();
-  const SBUCKET = 28.0;
-
-  const getNode = (x, z) => {
-    const kx = Math.round(x / SNAP), kz = Math.round(z / SNAP);
-    const key = kx + ',' + kz;
-    let id = nodeMap.get(key);
-    if (id === undefined) {
-      id = nodes.length;
-      nodeMap.set(key, id);
-      nodes.push({ x, z });
-      adj.push([]);
-      const bk = Math.floor(x / SBUCKET) + ',' + Math.floor(z / SBUCKET);
-      if (!spatial.has(bk)) spatial.set(bk, []);
-      spatial.get(bk).push(id);
-    }
-    return id;
-  };
-
-  const linkNodes = (a, b, cost) => {
-    if (a === b) return;
-    for (const e of adj[a]) if (e.to === b) { if (cost < e.cost) e.cost = cost; return; }
-    adj[a].push({ to: b, cost });
-    adj[b].push({ to: a, cost });
-  };
-
-  for (const w of drivableRoadWays) {
-    const weight = w.tier === 'major' ? 1.0 : (w.tier === 'street' ? 1.2 : 1.7);
-    let prev = -1;
-    for (const p of w.pts) {
-      const id = getNode(p.x, p.z);
-      if (prev >= 0 && prev !== id) {
-        const d = Math.hypot(nodes[id].x - nodes[prev].x, nodes[id].z - nodes[prev].z);
-        if (d > 0.3 && d < 95) linkNodes(prev, id, d * weight);
+    const localWays = [];
+    for (const w of drivableRoadWays) {
+      let inBox = false;
+      for (const p of w.pts) {
+        if (p.x >= minX && p.x <= maxX && p.z >= minZ && p.z <= maxZ) { inBox = true; break; }
       }
-      prev = id;
+      if (inBox) localWays.push(w);
     }
-  }
 
-  // Stitch nearby road intersections/dead-ends within 26 m ONLY if line-of-sight is free of buildings!
-  for (let i = 0; i < nodes.length; i++) {
-    const ni = nodes[i];
-    const bx = Math.floor(ni.x / SBUCKET), bz = Math.floor(ni.z / SBUCKET);
-    for (let dx = -1; dx <= 1; dx++) {
-      for (let dz = -1; dz <= 1; dz++) {
-        const bucket = spatial.get((bx + dx) + ',' + (bz + dz));
-        if (!bucket) continue;
-        for (const j of bucket) {
-          if (j <= i) continue;
-          const d = Math.hypot(nodes[j].x - ni.x, nodes[j].z - ni.z);
-          if (d < 0.5 || d > 26) continue;
-          if (adj[i].some(e => e.to === j)) continue;
-          if (!segmentHitsBuilding(ni.x, ni.z, nodes[j].x, nodes[j].z)) {
-            linkNodes(i, j, d * 1.45);
+    // Step 1: Collect segments and split true 2D crossings so crossing OSM streets ALWAYS connect cleanly
+    const waySplits = localWays.map(w => w.pts.map(() => []));
+    const segGrid = new Map();
+    const SCELL_G = 28;
+    const allSegs = [];
+    for (let wi = 0; wi < localWays.length; wi++) {
+      const pts = localWays[wi].pts;
+      for (let si = 0; si < pts.length - 1; si++) {
+        const a = pts[si], b = pts[si + 1];
+        if (Math.hypot(b.x - a.x, b.z - a.z) < 0.25) continue;
+        const segIdx = allSegs.length;
+        const seg = { wi, si, ax: a.x, az: a.z, bx: b.x, bz: b.z };
+        allSegs.push(seg);
+        const gx0 = Math.floor(Math.min(a.x, b.x) / SCELL_G), gx1 = Math.floor(Math.max(a.x, b.x) / SCELL_G);
+        const gz0 = Math.floor(Math.min(a.z, b.z) / SCELL_G), gz1 = Math.floor(Math.max(a.z, b.z) / SCELL_G);
+        for (let gx = gx0; gx <= gx1; gx++) {
+          for (let gz = gz0; gz <= gz1; gz++) {
+            const k = gx + ',' + gz;
+            if (!segGrid.has(k)) segGrid.set(k, []);
+            const bucket = segGrid.get(k);
+            for (const otherIdx of bucket) {
+              const o = allSegs[otherIdx];
+              if (o.wi === wi && Math.abs(o.si - si) <= 1) continue;
+              const d1x = seg.bx - seg.ax, d1z = seg.bz - seg.az;
+              const d2x = o.bx - o.ax, d2z = o.bz - o.az;
+              const denom = d1x * d2z - d1z * d2x;
+              if (Math.abs(denom) < 1e-4) continue;
+              const qpx = o.ax - seg.ax, qpz = o.az - seg.az;
+              const t = (qpx * d2z - qpz * d2x) / denom;
+              const u = (qpx * d1z - qpz * d1x) / denom;
+              if (t > 0.03 && t < 0.97 && u > 0.03 && u < 0.97) {
+                waySplits[wi][si].push(t);
+                waySplits[o.wi][o.si].push(u);
+              }
+            }
+            bucket.push(segIdx);
           }
         }
       }
     }
-  }
 
-  const nearestNode = (tx, tz) => {
-    let best = -1, bestD2 = Infinity;
+    // Step 2: Build exact node graph with 1.25 m spatial merge (preserving true OSM street coordinates!)
+    const MERGE_R = 1.25;
+    const NBUCKET = 10.0;
+    const nodes = [];
+    const adj = [];
+    const nodeBuckets = new Map();
+
+    const getExactNode = (x, z) => {
+      const bx = Math.floor(x / NBUCKET), bz = Math.floor(z / NBUCKET);
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dz = -1; dz <= 1; dz++) {
+          const list = nodeBuckets.get((bx + dx) + ',' + (bz + dz));
+          if (!list) continue;
+          for (const id of list) {
+            if ((nodes[id].x - x) ** 2 + (nodes[id].z - z) ** 2 <= MERGE_R * MERGE_R) return id;
+          }
+        }
+      }
+      const id = nodes.length;
+      nodes.push({ x, z });
+      adj.push([]);
+      const bk = bx + ',' + bz;
+      if (!nodeBuckets.has(bk)) nodeBuckets.set(bk, []);
+      nodeBuckets.get(bk).push(id);
+      return id;
+    };
+
+    const addDirectedEdge = (from, to, dist, name, tier, width, oneway, wrongWay) => {
+      if (from === to || dist < 0.15) return;
+      for (const e of adj[from]) {
+        if (e.to === to) {
+          if (!wrongWay && e.wrongWay) { e.wrongWay = false; e.dist = dist; e.name = name; e.width = width; e.oneway = oneway; }
+          else if (dist < e.dist && e.wrongWay === wrongWay) { e.dist = dist; e.name = name; e.width = width; }
+          return;
+        }
+      }
+      adj[from].push({ to, dist, name, tier, width, oneway, wrongWay });
+    };
+
+    for (let wi = 0; wi < localWays.length; wi++) {
+      const w = localWays[wi];
+      const wn = (w.name || '').toLowerCase();
+      const ow = w.oneway || '';
+      const pts = w.pts;
+      let prevId = -1;
+      for (let si = 0; si < pts.length - 1; si++) {
+        const a = pts[si], b = pts[si + 1];
+        const ts = waySplits[wi][si];
+        ts.sort((u, v) => u - v);
+        const subPts = [a];
+        let lastT = 0;
+        for (const t of ts) {
+          if (t - lastT > 0.02 && t < 0.98) {
+            subPts.push({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
+            lastT = t;
+          }
+        }
+        subPts.push(b);
+        for (let k = 0; k < subPts.length; k++) {
+          const id = getExactNode(subPts[k].x, subPts[k].z);
+          if (prevId >= 0 && prevId !== id) {
+            const d = Math.hypot(nodes[id].x - nodes[prevId].x, nodes[id].z - nodes[prevId].z);
+            if (d < 85) {
+              const fwdWrong = ow === '-1';
+              const revWrong = ow === 'yes' || ow === '1';
+              addDirectedEdge(prevId, id, d, wn, w.tier, w.width || 7.4, ow, fwdWrong);
+              addDirectedEdge(id, prevId, d, wn, w.tier, w.width || 7.4, ow, revWrong);
+            }
+          }
+          prevId = id;
+        }
+      }
+    }
+
+    // Step 3: Bridge ONLY tiny genuine road-endpoint gaps <= 7.5 m (NEVER 26 m block-cutting shortcuts!)
     for (let i = 0; i < nodes.length; i++) {
-      if (!adj[i].length) continue;
-      const d2 = (nodes[i].x - tx) ** 2 + (nodes[i].z - tz) ** 2;
-      if (d2 < bestD2) { bestD2 = d2; best = i; }
-    }
-    return best;
-  };
-
-  const astar = (startId, goalId) => {
-    if (startId < 0 || goalId < 0 || startId === goalId) return null;
-    const gx = nodes[goalId].x, gz = nodes[goalId].z;
-    const gScore = new Float32Array(nodes.length);
-    gScore.fill(1e12);
-    const cameFrom = new Int32Array(nodes.length);
-    cameFrom.fill(-1);
-    const closed = new Uint8Array(nodes.length);
-    gScore[startId] = 0;
-    const heap = [{ id: startId, f: Math.hypot(nodes[startId].x - gx, nodes[startId].z - gz) }];
-    const push = (item) => {
-      heap.push(item);
-      let i = heap.length - 1;
-      while (i > 0) {
-        const p = (i - 1) >> 1;
-        if (heap[p].f <= heap[i].f) break;
-        const tmp = heap[p]; heap[p] = heap[i]; heap[i] = tmp; i = p;
-      }
-    };
-    const pop = () => {
-      const top = heap[0], last = heap.pop();
-      if (heap.length) {
-        heap[0] = last;
-        let i = 0;
-        while (true) {
-          let l = i * 2 + 1, r = l + 1, s = i;
-          if (l < heap.length && heap[l].f < heap[s].f) s = l;
-          if (r < heap.length && heap[r].f < heap[s].f) s = r;
-          if (s === i) break;
-          const tmp = heap[i]; heap[i] = heap[s]; heap[s] = tmp; i = s;
-        }
-      }
-      return top;
-    };
-
-    let expanded = 0;
-    while (heap.length && expanded < 24000) {
-      const cur = pop().id;
-      if (cur === goalId) {
-        const path = [];
-        let k = goalId;
-        while (k !== -1) { path.push(nodes[k]); k = cameFrom[k]; }
-        path.reverse();
-        return path;
-      }
-      if (closed[cur]) continue;
-      closed[cur] = 1;
-      expanded++;
-      const baseG = gScore[cur];
-      for (const e of adj[cur]) {
-        if (closed[e.to]) continue;
-        const ng = baseG + e.cost;
-        if (ng < gScore[e.to]) {
-          gScore[e.to] = ng;
-          cameFrom[e.to] = cur;
-          push({ id: e.to, f: ng + Math.hypot(nodes[e.to].x - gx, nodes[e.to].z - gz) });
+      if (adj[i].length > 2) continue;
+      const ni = nodes[i];
+      const bx = Math.floor(ni.x / NBUCKET), bz = Math.floor(ni.z / NBUCKET);
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dz = -1; dz <= 1; dz++) {
+          const list = nodeBuckets.get((bx + dx) + ',' + (bz + dz));
+          if (!list) continue;
+          for (const j of list) {
+            if (j <= i) continue;
+            const d = Math.hypot(nodes[j].x - ni.x, nodes[j].z - ni.z);
+            if (d < 0.4 || d > 7.5) continue;
+            if (adj[i].some(e => e.to === j)) continue;
+            if (!segmentHitsBuilding(ni.x, ni.z, nodes[j].x, nodes[j].z)) {
+              addDirectedEdge(i, j, d * 1.3, '', 'street', 7.0, '', false);
+              addDirectedEdge(j, i, d * 1.3, '', 'street', 7.0, '', false);
+            }
+          }
         }
       }
     }
-    return null;
-  };
 
-  const full = [];
-  for (let i = 0; i < seqStops.length; i++) {
-    const a = seqStops[i], b = seqStops[(i + 1) % seqStops.length];
-    const path = astar(nearestNode(a.x, a.z), nearestNode(b.x, b.z));
-    if (path && path.length >= 2) {
-      appendSubdividedPath(full, path, b);
-    } else {
-      const gridPath = buildBuildingFreeGridPath(a.x, a.z, b.x, b.z);
-      appendSubdividedPath(full, gridPath, b);
+    const nearestGraphNode = (tx, tz, preferStreet) => {
+      const hint = (preferStreet || '').toLowerCase();
+      let best = -1, bestScore = Infinity;
+      for (let i = 0; i < nodes.length; i++) {
+        if (!adj[i].length) continue;
+        const d = Math.hypot(nodes[i].x - tx, nodes[i].z - tz);
+        if (d > 110) continue;
+        const hit = hint && adj[i].some(e => e.name && e.name.includes(hint));
+        const sc = d - (hit ? 18 : 0);
+        if (sc < bestScore) { bestScore = sc; best = i; }
+      }
+      if (best < 0) {
+        let bestD2 = Infinity;
+        for (let i = 0; i < nodes.length; i++) {
+          if (!adj[i].length) continue;
+          const d2 = (nodes[i].x - tx) ** 2 + (nodes[i].z - tz) ** 2;
+          if (d2 < bestD2) { bestD2 = d2; best = i; }
+        }
+      }
+      return best;
+    };
+
+    const corridorAStar = (startId, goalId, legStreets) => {
+      if (startId < 0 || goalId < 0) return null;
+      if (startId === goalId) return [{ x: nodes[startId].x, z: nodes[startId].z, width: 7.4, oneway: '' }];
+      const hints = (legStreets || []).map(s => s.toLowerCase());
+      const gx = nodes[goalId].x, gz = nodes[goalId].z;
+      const gScore = new Float32Array(nodes.length);
+      gScore.fill(1e12);
+      const cameFrom = new Int32Array(nodes.length);
+      cameFrom.fill(-1);
+      const cameEdge = new Array(nodes.length);
+      const closed = new Uint8Array(nodes.length);
+      gScore[startId] = 0;
+      const heap = [{ id: startId, f: Math.hypot(nodes[startId].x - gx, nodes[startId].z - gz) * 0.2 }];
+      const push = (item) => {
+        heap.push(item);
+        let i = heap.length - 1;
+        while (i > 0) {
+          const p = (i - 1) >> 1;
+          if (heap[p].f <= heap[i].f) break;
+          const tmp = heap[p]; heap[p] = heap[i]; heap[i] = tmp; i = p;
+        }
+      };
+      const pop = () => {
+        const top = heap[0], last = heap.pop();
+        if (heap.length) {
+          heap[0] = last;
+          let i = 0;
+          while (true) {
+            let l = i * 2 + 1, r = l + 1, s = i;
+            if (l < heap.length && heap[l].f < heap[s].f) s = l;
+            if (r < heap.length && heap[r].f < heap[s].f) s = r;
+            if (s === i) break;
+            const tmp = heap[i]; heap[i] = heap[s]; heap[s] = tmp; i = s;
+          }
+        }
+        return top;
+      };
+
+      let expanded = 0;
+      while (heap.length && expanded < 32000) {
+        const cur = pop().id;
+        if (cur === goalId) {
+          const out = [];
+          let k = goalId;
+          while (k !== -1) {
+            const ed = cameEdge[k];
+            out.push({ x: nodes[k].x, z: nodes[k].z, width: ed ? ed.width : 7.4, oneway: ed ? ed.oneway : '' });
+            k = cameFrom[k];
+          }
+          out.reverse();
+          return out;
+        }
+        if (closed[cur]) continue;
+        closed[cur] = 1;
+        expanded++;
+        const baseG = gScore[cur];
+        for (const e of adj[cur]) {
+          if (closed[e.to]) continue;
+          const onCorridor = e.name && hints.some(h => e.name.includes(h));
+          let mult = onCorridor ? 0.22 : (e.tier === 'major' ? 1.15 : (e.tier === 'street' ? 1.35 : 4.2));
+          if (e.wrongWay) mult *= 5.0;
+          const ng = baseG + e.dist * mult;
+          if (ng < gScore[e.to]) {
+            gScore[e.to] = ng;
+            cameFrom[e.to] = cur;
+            cameEdge[e.to] = e;
+            push({ id: e.to, f: ng + Math.hypot(nodes[e.to].x - gx, nodes[e.to].z - gz) * 0.22 });
+          }
+        }
+      }
+      return null;
+    };
+
+    for (let i = 0; i < stops.length; i++) {
+      const a = stops[i], b = stops[(i + 1) % stops.length];
+      const sId = nearestGraphNode(a.centerX, a.centerZ, a.streetHint);
+      const gId = nearestGraphNode(b.centerX, b.centerZ, b.streetHint);
+      let leg = corridorAStar(sId, gId, a.legStreets);
+      if (!leg || leg.length < 2) {
+        leg = buildBuildingFreeGridPath(a.centerX, a.centerZ, b.centerX, b.centerZ);
+      }
+      for (let j = (i === 0 ? 0 : 1); j < leg.length; j++) {
+        const pt = leg[j];
+        const isLastLegEnd = (i === stops.length - 1 && j === leg.length - 1);
+        if (isLastLegEnd && rawCenterline.length) {
+          rawCenterline[0].stop = b;
+          continue;
+        }
+        const prev = rawCenterline[rawCenterline.length - 1];
+        const stopMeta = (j === leg.length - 1) ? b : null;
+        if (prev && !stopMeta && Math.hypot(pt.x - prev.x, pt.z - prev.z) < 0.8) continue;
+        rawCenterline.push({ x: pt.x, z: pt.z, width: pt.width || 7.4, oneway: pt.oneway || '', stop: stopMeta });
+      }
     }
   }
-  linie2Route = full;
+
+  if (rawCenterline.length < 3) { linie2Route = []; return []; }
+
+  // Step 4: Smoothly fillet sharp corners (quadratic Bezier arc, R ~ 6.5 m) & add turnaround loop at 180° termini!
+  const filleted = [];
+  const rn = rawCenterline.length;
+  for (let i = 0; i < rn; i++) {
+    const pPrev = rawCenterline[(i - 1 + rn) % rn];
+    const pCur  = rawCenterline[i];
+    const pNext = rawCenterline[(i + 1) % rn];
+    const v1x = pCur.x - pPrev.x, v1z = pCur.z - pPrev.z;
+    const v2x = pNext.x - pCur.x, v2z = pNext.z - pCur.z;
+    const l1 = Math.hypot(v1x, v1z), l2 = Math.hypot(v2x, v2z);
+
+    if (l1 > 1.2 && l2 > 1.2) {
+      const dot = (v1x * v2x + v1z * v2z) / (l1 * l2);
+      if (dot <= -0.78) {
+        // 180° terminus reversal (e.g. Bodelschwinghstraße): keep stop on arrival, then swing smoothly around turnaround arc
+        const ux = v1x / l1, uz = v1z / l1;
+        const leftX = Math.cos(Math.atan2(ux, uz)), leftZ = -Math.sin(Math.atan2(ux, uz));
+        const loopR = 4.2;
+        filleted.push(pCur);
+        for (let k = 1; k <= 5; k++) {
+          const ang = (k / 6) * Math.PI; // sweeps forward -> left -> back
+          const lx = pCur.x + ux * (Math.sin(ang) * loopR) + leftX * ((1 - Math.cos(ang)) * loopR * 0.65);
+          const lz = pCur.z + uz * (Math.sin(ang) * loopR) + leftZ * ((1 - Math.cos(ang)) * loopR * 0.65);
+          const ly = busSurfaceHeight(lx, lz, terrainHeight(lx, lz));
+          if (!busPointBlocked(lx, lz, ly, BUS_HALF_W)) {
+            filleted.push({ x: lx, z: lz, width: pCur.width, oneway: pCur.oneway, stop: null });
+          }
+        }
+        continue;
+      }
+      if (!pCur.stop && dot < 0.88) {
+        const trim = Math.min(6.5, l1 * 0.42, l2 * 0.42);
+        const ax = pCur.x - (v1x / l1) * trim, az = pCur.z - (v1z / l1) * trim;
+        const bx = pCur.x + (v2x / l2) * trim, bz = pCur.z + (v2z / l2) * trim;
+        const segs = 5;
+        for (let k = 0; k <= segs; k++) {
+          const t = k / segs, mt = 1 - t;
+          const qx = mt * mt * ax + 2 * mt * t * pCur.x + t * t * bx;
+          const qz = mt * mt * az + 2 * mt * t * pCur.z + t * t * bz;
+          filleted.push({ x: qx, z: qz, width: pCur.width, oneway: pCur.oneway, stop: null });
+        }
+        continue;
+      }
+    }
+    filleted.push(pCur);
+  }
+
+  // Step 5: Uniform 2.0 m resampling around the closed loop (each of the 19 stops appears ONCE!)
+  const uniform = [];
+  const fn = filleted.length;
+  for (let i = 0; i < fn; i++) {
+    const a = filleted[i], b = filleted[(i + 1) % fn];
+    const d = Math.hypot(b.x - a.x, b.z - a.z);
+    if (d < 0.05) {
+      if (b.stop && uniform.length) uniform[uniform.length - 1].stop = b.stop;
+      continue;
+    }
+    const sub = Math.max(1, Math.round(d / 2.0));
+    for (let k = 1; k <= sub; k++) {
+      const f = k / sub;
+      const stopMeta = (k === sub) ? b.stop : null;
+      uniform.push({
+        x: a.x + (b.x - a.x) * f,
+        z: a.z + (b.z - a.z) * f,
+        width: a.width + (b.width - a.width) * f,
+        oneway: k < sub * 0.5 ? a.oneway : b.oneway,
+        stop: stopMeta,
+      });
+    }
+  }
+
+  // Step 6: Compute exact tangents, smooth right-hand lane shift (clamped clear of buildings!), and curvature speed profile
+  const un = uniform.length;
+  const rawShifts = new Float32Array(un);
+  const tangents = new Array(un);
+  for (let i = 0; i < un; i++) {
+    const p0 = uniform[(i - 1 + un) % un];
+    const p2 = uniform[(i + 1) % un];
+    let tx = p2.x - p0.x, tz = p2.z - p0.z;
+    let tl = Math.hypot(tx, tz);
+    if (tl < 0.01) {
+      const p1 = uniform[i];
+      tx = p2.x - p1.x; tz = p2.z - p1.z; tl = Math.hypot(tx, tz) || 1;
+    }
+    const ux = tx / tl, uz = tz / tl;
+    const yaw = Math.atan2(ux, uz);
+    tangents[i] = { ux, uz, yaw };
+
+    const halfW = (uniform[i].width || 7.4) * 0.5;
+    const isOW = uniform[i].oneway === 'yes' || uniform[i].oneway === '1' || uniform[i].oneway === '-1';
+    let shift = isOW
+      ? Math.max(0, Math.min(0.55, halfW - BUS_HALF_W - 0.35))
+      : Math.max(0.85, Math.min(2.00, halfW - BUS_HALF_W - 0.30));
+
+    // Verify shifted right-lane point stays clear of any building wall; taper back toward centerline if pinched
+    const rx = -Math.cos(yaw), rz = Math.sin(yaw);
+    while (shift > 0.15) {
+      const sx = uniform[i].x + rx * shift;
+      const sz = uniform[i].z + rz * shift;
+      const sy = busSurfaceHeight(sx, sz, terrainHeight(sx, sz));
+      if (!busPointBlocked(sx, sz, sy, BUS_HALF_W + 0.15)) break;
+      shift -= 0.35;
+    }
+    rawShifts[i] = Math.max(0, shift);
+  }
+
+  // Smooth lane shift over ±4 samples so lane changes are silky smooth
+  const route = new Array(un);
+  for (let i = 0; i < un; i++) {
+    let avgShift = 0;
+    for (let k = -4; k <= 4; k++) avgShift += rawShifts[(i + k + un) % un];
+    avgShift /= 9;
+    const yaw = tangents[i].yaw;
+    const rx = -Math.cos(yaw), rz = Math.sin(yaw);
+    const ox = uniform[i].x + rx * avgShift;
+    const oz = uniform[i].z + rz * avgShift;
+    route[i] = {
+      x: ox,
+      z: oz,
+      yaw,
+      roadWidth: uniform[i].width || 7.4,
+      laneShift: avgShift,
+      maxSpeed: 10.8,
+      stop: uniform[i].stop,
+    };
+  }
+
+  // Recompute final tangents & curvature-based max speed + smooth backward braking ramps before turns & stops
+  for (let i = 0; i < un; i++) {
+    const p0 = route[(i - 1 + un) % un];
+    const p1 = route[i];
+    const p2 = route[(i + 1) % un];
+    p1.yaw = Math.atan2(p2.x - p0.x, p2.z - p0.z);
+  }
+  for (let i = 0; i < un; i++) {
+    const pPrev = route[(i - 2 + un) % un];
+    const pNext = route[(i + 2) % un];
+    let dYaw = pNext.yaw - pPrev.yaw;
+    while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+    while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+    const ds = Math.max(1.0, Math.hypot(pNext.x - pPrev.x, pNext.z - pPrev.z));
+    const kappa = Math.abs(dYaw) / ds;
+    // Lateral acceleration cap ~1.45 m/s² for smooth city-bus cornering
+    let vMax = kappa > 0.008 ? Math.sqrt(1.45 / kappa) : 10.8;
+    vMax = Math.max(3.4, Math.min(10.8, vMax));
+    if (route[i].stop) vMax = Math.min(vMax, 2.2);
+    route[i].maxSpeed = vMax;
+  }
+  // Propagate smooth deceleration ramps backward around the loop (2 passes for wrap-around)
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = un - 1; i >= 0; i--) {
+      const cur = route[i], nxt = route[(i + 1) % un];
+      const ds = Math.hypot(nxt.x - cur.x, nxt.z - cur.z);
+      const allowed = Math.sqrt(nxt.maxSpeed * nxt.maxSpeed + 2 * 1.95 * ds);
+      if (allowed < cur.maxSpeed) cur.maxSpeed = allowed;
+    }
+  }
+
+  linie2Route = route;
   return linie2Route;
 }
 
@@ -8605,10 +9158,14 @@ function syncAutopilotToNearestPoint(snapIfFar = true) {
   if (!linienbus) return;
   if (!linie2Route.length) buildLinie2Route();
   if (!linie2Route.length) return;
-  let bestIdx = 0, bestD2 = Infinity;
+  let bestIdx = 0, bestScore = Infinity, bestD2 = Infinity;
   for (let i = 0; i < linie2Route.length; i++) {
-    const d2 = (linie2Route[i].x - linienbus.x) ** 2 + (linie2Route[i].z - linienbus.z) ** 2;
-    if (d2 < bestD2) { bestD2 = d2; bestIdx = i; }
+    const wp = linie2Route[i];
+    const d2 = (wp.x - linienbus.x) ** 2 + (wp.z - linienbus.z) ** 2;
+    // Strongly prefer matching travel direction on two-way streets (e.g. Goetheplatz West vs East!)
+    const headingAlign = Math.cos(wp.yaw - linienbus.yaw);
+    const score = Math.sqrt(d2) + (headingAlign < 0.2 ? 45 : (1 - headingAlign) * 12);
+    if (score < bestScore) { bestScore = score; bestIdx = i; bestD2 = d2; }
   }
   linie2WpIdx = (bestIdx + 1) % linie2Route.length;
   linie2DwellTimer = 0;
@@ -8619,23 +9176,25 @@ function syncAutopilotToNearestPoint(snapIfFar = true) {
   }
   if (snapIfFar && bestD2 > 18 * 18) {
     const p0 = linie2Route[bestIdx];
-    const p1 = linie2Route[(bestIdx + 1) % linie2Route.length];
-    const yaw = Math.atan2(p1.x - p0.x, p1.z - p0.z);
-    const surf = sampleBusTerrain(p0.x, p0.z, yaw);
+    const surf = sampleBusTerrain(p0.x, p0.z, p0.yaw);
     linienbus.speed = 0;
     linienbus.steerAngle = 0;
-    linienbus.setPose(p0.x, surf.y, p0.z, yaw, surf.pitch, surf.roll);
+    linienbus.setPose(p0.x, surf.y, p0.z, p0.yaw, surf.pitch, surf.roll);
   }
 }
 
 // ===========================================================================
 // PASSENGER NPC BOARDING, ALIGHTING & DRIVER WHEELCHAIR RAMP CHOREOGRAPHY
 // ===========================================================================
-function getNearestBusStop(x, z, maxDist = 18) {
+function getNearestBusStop(x, z, maxDist = 18, headingYaw = null) {
   let best = null, bestD = maxDist;
   for (const s of busStopsRuntime) {
     const d = Math.hypot(s.roadX - x, s.roadZ - z);
-    if (d < bestD) { bestD = d; best = s; }
+    if (d >= bestD) continue;
+    // Directional filter: on two-way streets ONLY match the stop on our own right-hand lane!
+    if (headingYaw !== null && !s.isTerminus && Math.cos(s.yaw - headingYaw) < 0.20) continue;
+    bestD = d;
+    best = s;
   }
   return best;
 }
@@ -8653,22 +9212,19 @@ function isWheelchairBayOccupied() {
 }
 
 function setNpcLimbAnim(mesh, walkPhase, seated) {
-  const rig = mesh && mesh.userData ? (mesh.userData.limbs || mesh.userData.rig) : null;
-  if (!rig) return;
-  const legL = rig.leftLeg || rig.legL, legR = rig.rightLeg || rig.legR;
-  const armL = rig.leftArm || rig.armL, armR = rig.rightArm || rig.armR;
-  const hasCane = !!rig.hasCane;
+  const limbs = mesh && mesh.userData ? mesh.userData.limbs : null;
+  if (!limbs) return;
   if (seated) {
-    if (legL) legL.rotation.x = -1.3;
-    if (legR) legR.rotation.x = -1.3;
-    if (armL) armL.rotation.x = -0.35;
-    if (armR) armR.rotation.x = -0.35;
+    if (limbs.leftLeg) limbs.leftLeg.rotation.x = -1.3;
+    if (limbs.rightLeg) limbs.rightLeg.rotation.x = -1.3;
+    if (limbs.leftArm) limbs.leftArm.rotation.x = -0.35;
+    if (limbs.rightArm) limbs.rightArm.rotation.x = -0.35;
   } else {
     const sw = Math.sin(walkPhase) * 0.62;
-    if (legL) legL.rotation.x = sw;
-    if (legR) legR.rotation.x = -sw;
-    if (armL) armL.rotation.x = -sw * 0.78;
-    if (armR && !hasCane) armR.rotation.x = sw * 0.78;
+    if (limbs.leftLeg) limbs.leftLeg.rotation.x = sw;
+    if (limbs.rightLeg) limbs.rightLeg.rotation.x = -sw;
+    if (limbs.leftArm) limbs.leftArm.rotation.x = -sw * 0.78;
+    if (limbs.rightArm && !limbs.hasCane) limbs.rightArm.rotation.x = sw * 0.78;
   }
 }
 
@@ -8695,7 +9251,6 @@ function updateDriverRampAssist(dt, nearStop) {
   const busStopped = Math.abs(linienbus.speed) < 0.25;
   const doorsWideOpen = linienbus.doorProgress > 0.75;
 
-  // Check if a wheelchair passenger needs the Door 2 ramp right now
   const wcWaiting = nearStop && busNPCs.some(
     n => n.kind === 'wheelchair' && n.state === 'waiting' && n.stopId === nearStop.id && n.cooldown <= 0 && !isWheelchairBayOccupied()
   );
@@ -8704,7 +9259,6 @@ function updateDriverRampAssist(dt, nearStop) {
   );
   const wcActive = busNPCs.some(n => n.state === 'wc_boarding' || n.state === 'wc_alighting');
 
-  // Start full driver-gets-up choreography when bus stops with open doors & wheelchair user needs ramp
   if (driverAssistState === 'seated') {
     if (busStopped && doorsWideOpen && (wcWaiting || wcAlighting || driverAssistManual)) {
       driverAssistState = 'walk_to_door2';
@@ -8717,7 +9271,6 @@ function updateDriverRampAssist(dt, nearStop) {
     }
   }
 
-  // Abort gently if bus starts moving unexpectedly
   if (!busStopped && driverAssistState !== 'seated') {
     linienbus.setRampOpen(false);
     linienbus.resetDriverSeated();
@@ -8726,7 +9279,6 @@ function updateDriverRampAssist(dt, nearStop) {
     return;
   }
 
-  // Driver waypoints inside bus local coordinates: cockpit -> aisle -> Door 2 threshold
   const pathOut = [
     { x: 0.76, z: 4.50 },
     { x: 0.05, z: 4.15 },
@@ -8766,7 +9318,6 @@ function updateDriverRampAssist(dt, nearStop) {
     }
   } else if (driverAssistState === 'wait_wheelchair') {
     driverAssistT += dt;
-    // Step slightly forward out of the doorway so wheelchair rolls smoothly past into bay
     linienbus.setDriverPose(0.05, floorY, 1.35, Math.PI, false, 0, false);
     const stillNeedsRamp = wcWaiting || wcAlighting || wcActive || (driverAssistManual && driverAssistT < 3.0);
     if (!stillNeedsRamp && driverAssistT > 0.8) {
@@ -8800,7 +9351,7 @@ function updateDriverRampAssist(dt, nearStop) {
 function updateBusNPCs(dt) {
   if (!linienbus || !busNPCs.length) return;
   const floorY = 0.36;
-  const nearStop = getNearestBusStop(linienbus.x, linienbus.z, 17);
+  const nearStop = getNearestBusStop(linienbus.x, linienbus.z, 17, linienbus.yaw);
   const busStopped = Math.abs(linienbus.speed) < 0.25;
   const doorsOpenReady = linienbus.doorProgress > 0.72;
   const rampReady = linienbus.rampProgress > 0.90;
@@ -8811,13 +9362,12 @@ function updateBusNPCs(dt) {
     if (npc.cooldown > 0) npc.cooldown = Math.max(0, npc.cooldown - dt);
 
     if (npc.state === 'waiting') {
-      // Only enter bus AFTER doors are open (and for wheelchair: AFTER Door 2 ramp is deployed!)
       if (nearStop && npc.stopId === nearStop.id && busStopped && doorsOpenReady && npc.cooldown <= 0) {
         if (npc.kind === 'wheelchair') {
           if (rampReady && !isWheelchairBayOccupied()) {
             npc.state = 'wc_boarding';
             npc.phase = 0;
-            npc.seatIdx = 99; // wheelchair bay marker
+            npc.seatIdx = 99;
           }
         } else {
           const seatIdx = getFreeBusSeatIndex();
@@ -8828,7 +9378,6 @@ function updateBusNPCs(dt) {
           }
         }
       } else {
-        // Face the bus when nearby
         const dist = Math.hypot(linienbus.x - npc.x, linienbus.z - npc.z);
         if (dist < 30) {
           npc.mesh.rotation.y = Math.atan2(linienbus.x - npc.x, linienbus.z - npc.z);
@@ -8839,7 +9388,6 @@ function updateBusNPCs(dt) {
     }
 
     if (npc.state === 'boarding') {
-      // Walk to Door 1 (z = +4.65) in world space, then reparent inside bus and walk to assigned seat
       if (npc.phase === 0) {
         const doorOut = linienbus.getWorldPoint(-BUS_HALF_W - 0.55, 0, 4.65);
         const dx = doorOut.x - npc.x, dz = doorOut.z - npc.z;
@@ -8860,7 +9408,6 @@ function updateBusNPCs(dt) {
           setNpcLimbAnim(npc.mesh, npc.walkAnim, false);
         }
       } else if (npc.phase === 1) {
-        // Step into aisle (x = 0) then walk down aisle to seat Z, then slide into seat X
         const slot = BUS_SEAT_SLOTS[npc.seatIdx] || BUS_SEAT_SLOTS[0];
         const targetX = Math.abs(npc.localZ - slot.z) > 0.35 ? 0 : slot.x;
         const targetZ = Math.abs(npc.localX) > 0.35 && Math.abs(npc.localZ - 4.65) < 0.5 ? 4.40 : slot.z;
@@ -8886,7 +9433,6 @@ function updateBusNPCs(dt) {
     }
 
     if (npc.state === 'wc_boarding') {
-      // Wheelchair NPC rolls up the deployed Door 2 ramp (z = +0.55) into the wheelchair bay (+0.48, +0.55)
       if (npc.phase === 0) {
         const rampFoot = linienbus.getWorldPoint(-BUS_HALF_W - 1.35, 0, 0.55);
         const dx = rampFoot.x - npc.x, dz = rampFoot.z - npc.z;
@@ -8943,7 +9489,7 @@ function updateBusNPCs(dt) {
     }
 
     if (npc.state === 'alighting' || npc.state === 'wc_alighting') {
-      const exitDoorZ = npc.kind === 'wheelchair' ? 0.55 : 0.55;
+      const exitDoorZ = 0.55;
       const targetX = Math.abs(npc.localZ - exitDoorZ) > 0.35 ? 0 : -BUS_HALF_W - 1.3;
       const targetZ = Math.abs(npc.localX) > 0.35 && npc.localX > -BUS_HALF_W + 0.1 ? npc.localZ : exitDoorZ;
       const dx = targetX - npc.localX, dz = targetZ - npc.localZ;
@@ -8956,11 +9502,11 @@ function updateBusNPCs(dt) {
         npc.mesh.position.set(npc.x, npc.y, npc.z);
         npc.state = 'waiting';
         npc.seatIdx = -1;
-        npc.cooldown = 28; // Wait before catching next bus
+        npc.cooldown = 28;
         if (nearStop) {
           npc.stopId = nearStop.id;
-          const idx = LINIE2_UNIQUE_STOPS.findIndex(s => s.id === nearStop.id);
-          npc.destStopId = LINIE2_UNIQUE_STOPS[(idx + 4) % LINIE2_UNIQUE_STOPS.length].id;
+          const idx = LINIE2_STOPS_DIR.findIndex(s => s.id === nearStop.id);
+          npc.destStopId = LINIE2_STOPS_DIR[(idx + 4) % LINIE2_STOPS_DIR.length].id;
         }
         setNpcLimbAnim(npc.mesh, 0, false);
       } else {
@@ -9002,22 +9548,25 @@ function enterBus(mode = 'driver') {
     thirdPerson = false;
     busCamPitch = -0.02;
     linienbus.setDriverVisible(true);
-    // If passengers are waiting right here at Goetheplatz, let NPC driver open doors & board them first!
-    const startStop = getNearestBusStop(linienbus.x, linienbus.z, 17);
+    syncAutopilotToNearestPoint(false);
+    // Immediately pick up waiting passengers at current directional stop (e.g. Goetheplatz West)!
+    const startStop = getNearestBusStop(linienbus.x, linienbus.z, 17, linienbus.yaw);
     if (startStop && hasPendingBoardingAtStop(startStop.id)) {
       linie2CurrentStopName = startStop.name;
       linie2DwellTimer = 3.5;
       linienbus.setDoorsOpen(true);
+      if (linie2Route.length && linie2Route[linie2WpIdx].stop && linie2Route[linie2WpIdx].stop.id === startStop.id) {
+        linie2WpIdx = (linie2WpIdx + 1) % linie2Route.length;
+      }
     } else {
       linienbus.setDoorsOpen(false);
     }
-    syncAutopilotToNearestPoint(false);
     $('charInfo').textContent =
       `Charakter: ${currentChar.title} · Sicht: ${Math.round(currentChar.vision * 100)} % · Fahrgast (Linie 2)`;
   } else {
     busCamPitch = thirdPerson ? -0.14 : 0.0;
     linienbus.setDriverVisible(thirdPerson);
-    linienbus.setDestination('2  Goetheplatz');
+    linienbus.setDestination('2  Shakespearestr.');
   }
   if (playerRoot) playerRoot.visible = false;
 }
@@ -9029,7 +9578,7 @@ function exitBus() {
   busBraking = false;
   linie2DwellTimer = 0;
   linienbus.speed = 0;
-  linienbus.setDriverVisible(true); // Keep bus driver visible in seat when bus is standing!
+  linienbus.setDriverVisible(true);
   linienbus.setNightFactor(busNightFactor, false);
 
   const candidates = [[-2.35, 0.8], [-2.35, 4.3], [2.35, 0.8], [0, -7.2], [0, 7.2]];
@@ -9048,13 +9597,16 @@ function exitBus() {
     `Charakter: ${currentChar.title} · Sicht: ${Math.round(currentChar.vision * 100)} % · ${thirdPerson ? '3. Person' : '1. Person'}`;
 }
 
+// ===========================================================================
+// PURE-PURSUIT RIGHT-LANE AUTOPILOT (EXACT STREET FOLLOWING + SMOOTH STEERING)
+// ===========================================================================
 function updateAutopilotBus(dt) {
   if (!linie2Route.length) buildLinie2Route();
   if (!linie2Route.length) return;
   const n = linie2Route.length;
-  const nearStop = getNearestBusStop(linienbus.x, linienbus.z, 17);
+  const nearStop = getNearestBusStop(linienbus.x, linienbus.z, 17, linienbus.yaw);
 
-  // Dwelling at a Linie 2 Haltestelle: open doors, wait for ALL boarding + wheelchair ramp + driver back in seat, THEN close doors!
+  // Dwelling at a Haltestelle: keep doors open until ALL boarding/alighting & wheelchair ramp are finished
   if (linie2DwellTimer > 0 || driverAssistState !== 'seated') {
     linienbus.speed = Math.max(0, linienbus.speed - 10 * dt);
     busBraking = true;
@@ -9077,7 +9629,7 @@ function updateAutopilotBus(dt) {
     return;
   }
 
-  // Strict door-lock: NPC driver ONLY resumes driving once doors AND ramp are fully closed!
+  // Strict door & ramp departure lock
   if (linienbus.doorProgress > 0.03 || linienbus.rampProgress > 0.03) {
     linienbus.setRampOpen(false);
     linienbus.setDoorsOpen(false);
@@ -9086,16 +9638,16 @@ function updateAutopilotBus(dt) {
     return;
   }
 
-  // Advance waypoint index when within 5.8 m
+  // Advance waypoint index monotonically along the 2.0 m polyline; stop cleanly at every wp.stop!
   let safety = 0;
-  while (safety++ < 10) {
+  while (safety++ < 12) {
     const wp = linie2Route[linie2WpIdx];
     const d = Math.hypot(wp.x - linienbus.x, wp.z - linienbus.z);
-    if (d < 5.8) {
+    if (d < 3.6) {
       if (wp.stop) {
         linie2CurrentStopName = wp.stop.name;
         linienbus.setDestination(wp.stop.dest);
-        linie2DwellTimer = 3.6;
+        linie2DwellTimer = 3.5;
         linienbus.setDoorsOpen(true);
         linienbus.speed = 0;
         busBraking = true;
@@ -9106,43 +9658,73 @@ function updateAutopilotBus(dt) {
     } else break;
   }
 
-  const target = linie2Route[(linie2WpIdx + 2) % n];
+  // Pure-pursuit adaptive lookahead target (5.5 m at slow cornering -> 10.5 m at cruising speed)
+  const lookaheadDist = Math.max(5.5, Math.min(10.5, 5.2 + linienbus.speed * 0.45));
+  let accDist = 0;
+  let laIdx = linie2WpIdx;
+  let laPrev = linie2Route[linie2WpIdx];
+  for (let k = 1; k < 24; k++) {
+    const idx = (linie2WpIdx + k) % n;
+    const wp = linie2Route[idx];
+    accDist += Math.hypot(wp.x - laPrev.x, wp.z - laPrev.z);
+    laIdx = idx;
+    laPrev = wp;
+    if (accDist >= lookaheadDist) break;
+  }
+  const target = linie2Route[laIdx];
   const dx = target.x - linienbus.x, dz = target.z - linienbus.z;
+  const distToTarget = Math.hypot(dx, dz) || 1;
   const desiredYaw = Math.atan2(dx, dz);
-  let err = desiredYaw - linienbus.yaw;
-  while (err > Math.PI) err -= Math.PI * 2;
-  while (err < -Math.PI) err += Math.PI * 2;
+  let alpha = desiredYaw - linienbus.yaw;
+  while (alpha > Math.PI) alpha -= Math.PI * 2;
+  while (alpha < -Math.PI) alpha += Math.PI * 2;
 
-  const targetSteer = Math.max(-0.62, Math.min(0.62, err * 1.55));
-  linienbus.steerAngle += (targetSteer - linienbus.steerAngle) * (1 - Math.exp(-8 * dt));
+  // Bicycle-model pure pursuit steering angle: delta = atan(2 * L * sin(alpha) / Ld)
+  const rawSteer = Math.atan2(2 * BUS_WHEELBASE * Math.sin(alpha), Math.max(4.5, distToTarget));
+  const targetSteer = Math.max(-0.62, Math.min(0.62, rawSteer));
+  linienbus.steerAngle += (targetSteer - linienbus.steerAngle) * (1 - Math.exp(-10 * dt));
 
+  // Curvature & stop-approach target speed from precomputed route profile
   const nxt = findNextRouteStop(linie2WpIdx);
   if (nxt) linie2NextStopName = nxt.stop.name;
-  let distToStop = 999;
-  if (nxt && nxt.stepsAhead <= 6) {
-    const swp = linie2Route[(linie2WpIdx + nxt.stepsAhead) % n];
-    distToStop = Math.hypot(swp.x - linienbus.x, swp.z - linienbus.z);
+  let targetSpeed = linie2Route[linie2WpIdx].maxSpeed || 9.5;
+  for (let k = 1; k <= 5; k++) {
+    targetSpeed = Math.min(targetSpeed, linie2Route[(linie2WpIdx + k) % n].maxSpeed || 9.5);
   }
-
-  const cornerFactor = Math.max(0.32, 1 - Math.abs(err) * 0.9);
-  let targetSpeed = 10.8 * cornerFactor;
-  if (distToStop < 26) targetSpeed = Math.min(targetSpeed, Math.max(2.4, (distToStop / 26) * 10.0));
+  // If heading is strongly misaligned (e.g. terminus turnaround at Bodelschwinghstraße), slow to tight turning speed
+  if (Math.abs(alpha) > 0.85) targetSpeed = Math.min(targetSpeed, 2.8);
 
   if (linienbus.speed < targetSpeed) {
-    linienbus.speed = Math.min(targetSpeed, linienbus.speed + 3.8 * dt);
+    linienbus.speed = Math.min(targetSpeed, linienbus.speed + 3.4 * dt);
     busBraking = false;
   } else {
-    linienbus.speed = Math.max(targetSpeed, linienbus.speed - 7.5 * dt);
-    busBraking = linienbus.speed - targetSpeed > 0.8;
+    linienbus.speed = Math.max(targetSpeed, linienbus.speed - 6.8 * dt);
+    busBraking = linienbus.speed - targetSpeed > 0.6;
   }
 
-  // Real building collision + obstacle-avoiding steering so autopilot NEVER phases through buildings!
+  // Step bicycle kinematics + gentle right-lane cross-track centering (zero wobble, zero route guessing!)
   const yawStep = (linienbus.speed / BUS_WHEELBASE) * Math.tan(linienbus.steerAngle) * dt;
-  const directAlign = err * Math.min(1, 2.4 * dt) * (linienbus.speed > 0.4 ? 0.38 : 0);
-  const candYaw = linienbus.yaw + yawStep + directAlign;
+  const candYaw = linienbus.yaw + yawStep;
   const stepDist = linienbus.speed * dt;
-  const nx = linienbus.x + Math.sin(candYaw) * stepDist;
-  const nz = linienbus.z + Math.cos(candYaw) * stepDist;
+  let nx = linienbus.x + Math.sin(candYaw) * stepDist;
+  let nz = linienbus.z + Math.cos(candYaw) * stepDist;
+
+  // Gentle cross-track pull toward exact right-hand lane segment when moving smoothly
+  const segA = linie2Route[(linie2WpIdx - 1 + n) % n];
+  const segB = linie2Route[linie2WpIdx];
+  const sdx = segB.x - segA.x, sdz = segB.z - segA.z;
+  const sl2 = sdx * sdx + sdz * sdz;
+  if (sl2 > 0.25 && linienbus.speed > 0.4) {
+    const tProj = Math.max(0, Math.min(1, ((nx - segA.x) * sdx + (nz - segA.z) * sdz) / sl2));
+    const projX = segA.x + sdx * tProj, projZ = segA.z + sdz * tProj;
+    const ctErr = Math.hypot(projX - nx, projZ - nz);
+    if (ctErr > 0.08 && ctErr < 5.0) {
+      const pull = Math.min(0.28, 1.6 * dt);
+      nx += (projX - nx) * pull;
+      nz += (projZ - nz) * pull;
+    }
+  }
+
   const currProbe = countBusBlockedProbes(linienbus.x, linienbus.z, linienbus.yaw, linienbus.y);
   const nextProbe = countBusBlockedProbes(nx, nz, candYaw, linienbus.y);
 
@@ -9152,16 +9734,15 @@ function updateAutopilotBus(dt) {
     linienbus.z = nz;
     busMovedByPlayer = true;
   } else {
-    // Steer / slide smoothly around obstacle without phasing into buildings
     const sy = Math.sin(linienbus.yaw), cy = Math.cos(linienbus.yaw);
     const pushDir = nextProbe.leftHits > nextProbe.rightHits ? -1 : (nextProbe.rightHits > nextProbe.leftHits ? 1 : 0);
     const tries = [
       ...(pushDir !== 0 ? [
-        [linienbus.x + Math.sin(candYaw) * stepDist * 0.75 + pushDir * cy * 0.28, linienbus.z + Math.cos(candYaw) * stepDist * 0.75 - pushDir * sy * 0.28, candYaw - pushDir * 0.04],
-        [linienbus.x + pushDir * cy * 0.38, linienbus.z - pushDir * sy * 0.38, linienbus.yaw - pushDir * 0.06],
+        [linienbus.x + Math.sin(candYaw) * stepDist * 0.75 + pushDir * cy * 0.26, linienbus.z + Math.cos(candYaw) * stepDist * 0.75 - pushDir * sy * 0.26, candYaw - pushDir * 0.04],
+        [linienbus.x + pushDir * cy * 0.36, linienbus.z - pushDir * sy * 0.36, linienbus.yaw - pushDir * 0.06],
       ] : []),
-      [linienbus.x + Math.sin(candYaw + 0.35) * stepDist * 0.8, linienbus.z + Math.cos(candYaw + 0.35) * stepDist * 0.8, candYaw + 0.06],
-      [linienbus.x + Math.sin(candYaw - 0.35) * stepDist * 0.8, linienbus.z + Math.cos(candYaw - 0.35) * stepDist * 0.8, candYaw - 0.06],
+      [linienbus.x + Math.sin(candYaw + 0.32) * stepDist * 0.8, linienbus.z + Math.cos(candYaw + 0.32) * stepDist * 0.8, candYaw + 0.06],
+      [linienbus.x + Math.sin(candYaw - 0.32) * stepDist * 0.8, linienbus.z + Math.cos(candYaw - 0.32) * stepDist * 0.8, candYaw - 0.06],
       [nx, linienbus.z, linienbus.yaw],
       [linienbus.x, nz, linienbus.yaw],
     ];
@@ -9176,9 +9757,8 @@ function updateAutopilotBus(dt) {
       }
     }
     if (!moved) {
-      // Advance waypoint if tightly wedged near a sharp corner and rotate gently toward next clear road direction
       linienbus.speed = 0;
-      linienbus.yaw += Math.sign(err || 1) * 0.9 * dt;
+      linienbus.yaw += Math.sign(alpha || 1) * 1.1 * dt;
     }
   }
 }
@@ -9195,7 +9775,6 @@ function updateBus(dt) {
       const handbrake = !!keys['Space'];
       const steerIn = (keys['KeyA'] ? 1 : 0) - (keys['KeyD'] ? 1 : 0);
 
-      // Door/ramp safety interlock: gently hold bus while doors or ramp are open or driver is assisting wheelchair
       const lockedByDoor = linienbus.doorProgress > 0.08 || linienbus.rampProgress > 0.05 || driverAssistState !== 'seated';
       let braking = handbrake || lockedByDoor;
       if (lockedByDoor || handbrake) {
@@ -9275,7 +9854,7 @@ function updateBus(dt) {
       const kmh = Math.round(Math.abs(linienbus.speed) * 3.6);
       const doorTxt = linienbus.doorsOpen ? 'Türen offen' : 'Türen zu';
       const rampTxt = driverAssistState !== 'seated' ? ' · Fahrer bedient Rollstuhlrampe (Tür 2)' : (linienbus.rampOpen ? ' · Rampe ausgeklappt' : '');
-      const nearStop = getNearestBusStop(linienbus.x, linienbus.z, 17);
+      const nearStop = getNearestBusStop(linienbus.x, linienbus.z, 17, linienbus.yaw);
       const onboard = busNPCs.filter(n => n.state === 'seated').length;
       if (busMode === 'passenger') {
         const stopInfo = (linie2DwellTimer > 0 || driverAssistState !== 'seated')
@@ -9297,7 +9876,7 @@ function updateBus(dt) {
       if (Math.abs(linienbus.speed) < 0.05) linienbus.speed = 0;
     }
     busBraking = false;
-    linienbus.setDriverVisible(true); // Always show seated NPC driver when bus stands at Goetheplatz!
+    linienbus.setDriverVisible(true);
     linienbus.setNightFactor(busNightFactor, false, false);
     linienbus.updateVisuals(dt);
     updateBusNPCs(dt);
