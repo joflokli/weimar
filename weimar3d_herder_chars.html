@@ -3394,18 +3394,67 @@ function buildBastille(group, b, spec, fh) {
     pOutY = pInY + (iy / il) * 12;
   }
 
-  const tunVecX = pOutX - pInX, tunVecY = pOutY - pInY;
-  const tunLen = Math.hypot(tunVecX, tunVecY) || 12;
-  const tx = tunVecX / tunLen, ty = tunVecY / tunLen;
-  const rx = ty, ry = -tx;
+  // Rotate tunnel exit 20 degrees further East (clockwise in x=East, y=North) around Burgplatz entrance pIn
+  const rawVecX = pOutX - pInX, rawVecY = pOutY - pInY;
+  const rawLen = Math.hypot(rawVecX, rawVecY) || 12;
+  const rawTx = rawVecX / rawLen, rawTy = rawVecY / rawLen;
+  const tiltRad = 20 * Math.PI / 180;
+  const ct = Math.cos(tiltRad), st = Math.sin(tiltRad);
+  const tx = rawTx * ct + rawTy * st;
+  const ty = -rawTx * st + rawTy * ct;
+  const rx = ty, ry = -tx; // unit vector 90 deg clockwise (right/SE side of tunnel)
 
   const tunHalfW = 1.65; // 3.3 m wide arched gate/tunnel
   const tunSpringY = 2.8;
   const tunCrownY = tunSpringY + tunHalfW; // ~4.45 m crown height
 
-  // 2. Carve exact 3D tunnel out of b.outer using half-plane clips (zero change to outer silhouette or roof!)
+  // 2. Carve exact 3D tunnel out of info.roofRing (excludes the round Schlossturm base)
   const wallRing = info.roofRing;
   const dCenter = rx * pInX + ry * pInY;
+
+  // Exact ray-vs-wallRing intersection along the tunnel axis at any lateral offset v in [-tunHalfW, +tunHalfW]
+  const intersectStripAtV = (v) => {
+    const ox0 = pInX + v * rx, oy0 = pInY + v * ry;
+    const hits = [];
+    for (let i = 0; i < wallRing.length; i++) {
+      const a = wallRing[i], q = wallRing[(i + 1) % wallRing.length];
+      const ex = q.x - a.x, ey = q.y - a.y;
+      const det = tx * ey - ty * ex;
+      if (Math.abs(det) < 1e-7) continue;
+      const ox = ox0 - a.x, oy = oy0 - a.y;
+      const u = (ex * oy - ey * ox) / det;
+      const s = (tx * oy - ty * ox) / det;
+      if (s >= -1e-4 && s <= 1 + 1e-4) hits.push(u);
+    }
+    hits.sort((a, b) => a - b);
+    const uniq = [];
+    for (const u of hits) {
+      if (!uniq.length || Math.abs(u - uniq[uniq.length - 1]) > 1e-3) uniq.push(u);
+    }
+    const spans = [];
+    for (let i = 0; i + 1 < uniq.length; i += 2) {
+      if (uniq[i + 1] - uniq[i] > 0.8) spans.push([uniq[i], uniq[i + 1]]);
+    }
+    return spans;
+  };
+
+  // Pick the wing span starting at the Burgplatz entrance (entry u closest to 0)
+  const centerSpans = intersectStripAtV(0);
+  let baseSpan = [0, Math.min(rawLen, 13.5)];
+  if (centerSpans.length) {
+    centerSpans.sort((a, b) => Math.abs(a[0]) - Math.abs(b[0]));
+    baseSpan = centerSpans[0];
+  }
+  const getWallSpan = (v) => {
+    const spans = intersectStripAtV(v);
+    if (!spans.length) return { uIn: baseSpan[0], uOut: baseSpan[1] };
+    spans.sort((a, b) =>
+      (Math.abs(a[0] - baseSpan[0]) + Math.abs(a[1] - baseSpan[1])) -
+      (Math.abs(b[0] - baseSpan[0]) + Math.abs(b[1] - baseSpan[1]))
+    );
+    return { uIn: spans[0][0], uOut: spans[0][1] };
+  };
+
   const leftRing = clipRingHalfPlane(wallRing, -rx, -ry, dCenter - tunHalfW);
   const rightRing = clipRingHalfPlane(wallRing, rx, ry, -dCenter - tunHalfW);
   let stripRing = clipRingHalfPlane(wallRing, rx, ry, -dCenter + tunHalfW);
@@ -3426,7 +3475,6 @@ function buildBastille(group, b, spec, fh) {
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
 
-    // Register exact polygon collider
     addToGrid({
       userData: {
         outer: ring,
@@ -3439,9 +3487,9 @@ function buildBastille(group, b, spec, fh) {
 
   addSection(leftRing, h, 0, true);
   addSection(rightRing, h, 0, true);
-  addSection(stripRing, h - tunCrownY, tunCrownY, false); // overhead floors (4.45 m .. h) — walkable underneath!
+  addSection(stripRing, h - tunCrownY, tunCrownY, false);
 
-  // 3. Yellow Eckquader ONLY at sharp corners outside the tunnel arch
+  // 3. Yellow Eckquader ONLY at sharp corners outside the tunnel arch and clear of the sandstone tower
   const n = b.outer.length;
   for (let i = 0; i < n; i++) {
     if (info.arcSet.has(i)) continue;
@@ -3451,80 +3499,142 @@ function buildBastille(group, b, spec, fh) {
     const d2 = Math.hypot(next.x - p.x, next.y - p.y);
     if (d1 < 3.4 || d2 < 3.4) continue;
     const vDist = Math.abs(rx * p.x + ry * p.y - dCenter);
-    if (vDist < tunHalfW + 0.35) continue; // keep archway opening completely clear
+    if (vDist < tunHalfW + 0.35) continue;
     const quoin = new THREE.Mesh(new THREE.BoxGeometry(0.46, h, 0.46), M.bastilleQuoin);
     quoin.position.set(p.x, h / 2, -p.y);
     quoin.castShadow = true;
     group.add(quoin);
   }
 
-  // 4. Exact polygon-hugging slate roof (unchanged!)
+  // 4. Exact polygon-hugging slate roof
   addPolygonRoof(group, info.roofRing, h, 4.2, M.slate);
 
-  // 5. Tunnel Interior: semicircular sandstone arch portals at P_in & P_out + barrel vault + cobble floor
-  const ux = tx, uz = -ty; // world unit vector along tunnel (P_in -> P_out)
-  const midX = (pInX + pOutX) / 2, midZ = -(pInY + pOutY) / 2;
+  // 5. Tunnel Interior: wall-clipped barrel vault, side liners, flush oblique arch spandrels & cobble road
+  // Local tunGroup coords: +X = u (along tunnel from pIn), +Y = height, +Z = v (lateral offset)
+  const ux = tx, uz = -ty;
   const tunYaw = -Math.atan2(uz, ux);
 
   const tunGroup = new THREE.Group();
-  tunGroup.position.set(midX, 0, midZ);
+  tunGroup.position.set(pInX, 0, -pInY);
   tunGroup.rotation.y = tunYaw;
   group.add(tunGroup);
 
-  const archShape = new THREE.Shape();
-  archShape.moveTo(-tunHalfW, 0);
-  archShape.lineTo(-tunHalfW, tunCrownY);
-  archShape.lineTo(tunHalfW, tunCrownY);
-  archShape.lineTo(tunHalfW, 0);
-  archShape.lineTo(tunHalfW, tunSpringY);
-  archShape.absarc(0, tunSpringY, tunHalfW, 0, Math.PI, false);
-  archShape.lineTo(-tunHalfW, 0);
+  const stoneDoubleMat = new THREE.MeshLambertMaterial({ map: M.stone.map, side: THREE.DoubleSide });
+  const pushQuad = (pos, uv, p0, p1, p2, p3, uLen, vLen) => {
+    pos.push(
+      p0[0], p0[1], p0[2],  p1[0], p1[1], p1[2],  p2[0], p2[1], p2[2],
+      p0[0], p0[1], p0[2],  p2[0], p2[1], p2[2],  p3[0], p3[1], p3[2]
+    );
+    uv.push(0, 0,  uLen, 0,  uLen, vLen,  0, 0,  uLen, vLen,  0, vLen);
+  };
 
-  const portalThick = 1.1;
-  const archGeo = new THREE.ExtrudeGeometry(archShape, { depth: portalThick, bevelEnabled: false });
-  archGeo.rotateY(Math.PI / 2);
-
-  for (const px of [-tunLen / 2 - 0.35, tunLen / 2 - portalThick + 0.35]) {
-    const portalArch = new THREE.Mesh(archGeo, M.stone);
-    portalArch.position.set(px, 0, 0);
-    portalArch.castShadow = portalArch.receiveShadow = true;
-    tunGroup.add(portalArch);
+  const archSegs = 16;
+  const samples = [];
+  let uInMin = Infinity, uOutMax = -Infinity;
+  for (let i = 0; i <= archSegs; i++) {
+    const ang = (i / archSegs) * Math.PI;
+    const v = -Math.cos(ang) * tunHalfW;
+    const y = tunSpringY + Math.sin(ang) * tunHalfW;
+    const span = getWallSpan(v);
+    if (span.uIn < uInMin) uInMin = span.uIn;
+    if (span.uOut > uOutMax) uOutMax = span.uOut;
+    samples.push({ v, y, uIn: span.uIn, uOut: span.uOut });
   }
 
-  // Semicircular stone barrel-vault ceiling inside tunnel
-  const vault = new THREE.Mesh(
-    new THREE.CylinderGeometry(tunHalfW, tunHalfW, tunLen + 0.2, 14, 1, true, 0, Math.PI),
-    new THREE.MeshLambertMaterial({ map: M.stone.map, side: THREE.DoubleSide })
-  );
-  vault.rotation.z = Math.PI / 2;
-  vault.position.set(0, tunSpringY, 0);
+  // Exact wall-cut semicircular barrel vault
+  const vPos = [], vUv = [];
+  for (let i = 0; i < archSegs; i++) {
+    const a = samples[i], c = samples[i + 1];
+    const lenMid = ((a.uOut - a.uIn) + (c.uOut - c.uIn)) * 0.5;
+    pushQuad(
+      vPos, vUv,
+      [a.uIn, a.y, a.v],
+      [a.uOut, a.y, a.v],
+      [c.uOut, c.y, c.v],
+      [c.uIn, c.y, c.v],
+      lenMid / 4, 0.35
+    );
+  }
+  const vaultGeo = new THREE.BufferGeometry();
+  vaultGeo.setAttribute('position', new THREE.Float32BufferAttribute(vPos, 3));
+  vaultGeo.setAttribute('uv', new THREE.Float32BufferAttribute(vUv, 2));
+  vaultGeo.computeVertexNormals();
+  const vault = new THREE.Mesh(vaultGeo, stoneDoubleMat);
+  vault.castShadow = vault.receiveShadow = true;
   tunGroup.add(vault);
 
-  // Interior stone side liners (0 .. tunSpringY) covering any exposed cut edges
-  for (const sz of [-tunHalfW - 0.08, tunHalfW + 0.08]) {
-    const liner = new THREE.Mesh(new THREE.BoxGeometry(tunLen + 0.1, tunSpringY, 0.18), M.stone);
-    liner.position.set(0, tunSpringY / 2, sz);
-    tunGroup.add(liner);
-  }
+  // Exact wall-cut interior stone side liners (0 .. tunSpringY)
+  const lPos = [], lUv = [];
+  const sL = samples[0], sR = samples[archSegs];
+  pushQuad(lPos, lUv, [sL.uIn, 0, -tunHalfW + 0.02], [sL.uOut, 0, -tunHalfW + 0.02], [sL.uOut, tunSpringY, -tunHalfW + 0.02], [sL.uIn, tunSpringY, -tunHalfW + 0.02], (sL.uOut - sL.uIn) / 4, tunSpringY / 3);
+  pushQuad(lPos, lUv, [sR.uIn, 0, tunHalfW - 0.02], [sR.uOut, 0, tunHalfW - 0.02], [sR.uOut, tunSpringY, tunHalfW - 0.02], [sR.uIn, tunSpringY, tunHalfW - 0.02], (sR.uOut - sR.uIn) / 4, tunSpringY / 3);
+  const linerGeo = new THREE.BufferGeometry();
+  linerGeo.setAttribute('position', new THREE.Float32BufferAttribute(lPos, 3));
+  linerGeo.setAttribute('uv', new THREE.Float32BufferAttribute(lUv, 2));
+  linerGeo.computeVertexNormals();
+  tunGroup.add(new THREE.Mesh(linerGeo, stoneDoubleMat));
 
-  // Carved Coat-of-Arms pediment plaque above the Burgplatz entrance arch
-  const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.30, 1.15, tunHalfW * 2 + 0.4), M.trimLight);
-  plaque.position.set(-tunLen / 2 - 0.16, tunCrownY + 0.45, 0);
+  // Flush oblique sandstone arch spandrels & wall-aligned jamb strips at both Bastille walls
+  const spPos = [], spUv = [];
+  const addObliquePortal = (isExit) => {
+    const outSign = isExit ? 1 : -1;
+    const uOuterOff = outSign * 0.05;
+    const uInnerOff = -outSign * 0.22;
+    for (let i = 0; i < archSegs; i++) {
+      const a = samples[i], c = samples[i + 1];
+      const ua = isExit ? a.uOut : a.uIn;
+      const uc = isExit ? c.uOut : c.uIn;
+      const dv = Math.abs(c.v - a.v);
+      pushQuad(spPos, spUv, [ua + uOuterOff, a.y, a.v], [uc + uOuterOff, c.y, c.v], [uc + uOuterOff, tunCrownY + 0.04, c.v], [ua + uOuterOff, tunCrownY + 0.04, a.v], dv / 2, 0.6);
+      pushQuad(spPos, spUv, [ua + uInnerOff, a.y, a.v], [uc + uInnerOff, c.y, c.v], [uc + uInnerOff, tunCrownY + 0.04, c.v], [ua + uInnerOff, tunCrownY + 0.04, a.v], dv / 2, 0.6);
+      pushQuad(spPos, spUv, [ua + uInnerOff, tunCrownY + 0.04, a.v], [uc + uInnerOff, tunCrownY + 0.04, c.v], [uc + uOuterOff, tunCrownY + 0.04, c.v], [ua + uOuterOff, tunCrownY + 0.04, a.v], dv / 2, 0.15);
+    }
+    const uL = isExit ? sL.uOut : sL.uIn;
+    const uR = isExit ? sR.uOut : sR.uIn;
+    const wallSlope = (uR - uL) / (tunHalfW * 2);
+    const jambW = 0.24;
+    const uLOut = uL - wallSlope * jambW;
+    const uROut = uR + wallSlope * jambW;
+    pushQuad(spPos, spUv, [uLOut + uOuterOff, 0, -tunHalfW - jambW], [uL + uOuterOff, 0, -tunHalfW + 0.02], [uL + uOuterOff, tunCrownY + 0.04, -tunHalfW + 0.02], [uLOut + uOuterOff, tunCrownY + 0.04, -tunHalfW - jambW], 0.14, tunCrownY / 3);
+    pushQuad(spPos, spUv, [uR + uOuterOff, 0, tunHalfW - 0.02], [uROut + uOuterOff, 0, tunHalfW + jambW], [uROut + uOuterOff, tunCrownY + 0.04, tunHalfW + jambW], [uR + uOuterOff, tunCrownY + 0.04, tunHalfW - 0.02], 0.14, tunCrownY / 3);
+  };
+  addObliquePortal(false);
+  addObliquePortal(true);
+  const spGeo = new THREE.BufferGeometry();
+  spGeo.setAttribute('position', new THREE.Float32BufferAttribute(spPos, 3));
+  spGeo.setAttribute('uv', new THREE.Float32BufferAttribute(spUv, 2));
+  spGeo.computeVertexNormals();
+  const spMesh = new THREE.Mesh(spGeo, stoneDoubleMat);
+  spMesh.castShadow = spMesh.receiveShadow = true;
+  tunGroup.add(spMesh);
+
+  // Carved Coat-of-Arms pediment plaque aligned flush to the oblique Burgplatz entrance wall
+  const entDu = sR.uIn - sL.uIn;
+  const entDv = tunHalfW * 2;
+  const entWidth = Math.hypot(entDu, entDv);
+  const entMidU = (sL.uIn + sR.uIn) * 0.5;
+  const entSlopeYaw = Math.atan2(entDu, entDv);
+  const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.05, entWidth + 0.45), M.trimLight);
+  plaque.position.set(entMidU - 0.12, tunCrownY + 0.52, 0);
+  plaque.rotation.y = entSlopeYaw;
   tunGroup.add(plaque);
 
-  // Cobblestone road floor from Burgplatz through the tunnel to Forecourt (toward Castle Main Gate)
-  const r0 = -tunLen / 2 - 8.0, r1 = tunLen / 2 + 12.0;
-  const segs = Math.ceil((r1 - r0) / 2.0);
+  // Cobblestone road floor from Burgplatz through the wall-clipped tunnel into Forecourt (stops clear of tower)
+  const r0 = uInMin - 7.5, r1 = uOutMax + 7.5;
+  const segs = Math.ceil((r1 - r0) / 1.8);
   const dr = (r1 - r0) / segs;
   for (let i = 0; i < segs; i++) {
     const ua = r0 + i * dr, ub = ua + dr, um = (ua + ub) / 2;
-    const wx = midX + ux * um, wz = midZ + uz * um;
+    const wx = pInX + ux * um, wz = -pInY + uz * um;
+    if (um > uOutMax && schlossTowerPos && Math.hypot(wx - schlossTowerPos.x, wz - schlossTowerPos.z) < (schlossTowerPos.r || 4.4) + 1.35) {
+      break;
+    }
     const roadY = terrainHeight(wx, wz) + 0.10;
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(dr + 0.15, 0.36, tunHalfW * 2 + 0.2), M.cobble);
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(dr + 0.15, 0.36, tunHalfW * 2 + 0.16), M.cobble);
     pad.position.set(um, roadY - baseY - 0.16, 0);
     pad.receiveShadow = true;
     tunGroup.add(pad);
-    addRotatedBoxCollider(midX, midZ, ux, uz, ua, ub, -tunHalfW, tunHalfW, roadY, roadY - 0.6);
+    addRotatedBoxCollider(pInX, -pInY, ux, uz, ua, ub, -tunHalfW, tunHalfW, roadY, roadY - 0.6);
   }
 }
 
