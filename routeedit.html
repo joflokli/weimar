@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<title>Linie 2 Weimar – Interactive 2D Stop &amp; Route Editor</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#0f141b;color:#e6edf3;font:12px/1.4 system-ui,sans-serif;user-select:none}
+  canvas{display:block;width:100vw;height:100vh}
+  #ui{
+    position:fixed;top:10px;left:10px;z-index:10;width:360px;
+    background:rgba(15,20,27,.94);border:1px solid #30363d;border-radius:10px;
+    padding:10px 12px;box-shadow:0 8px 24px rgba(0,0,0,.5);
+  }
+  #ui h3{margin:0 0 6px;font-size:14px}
+  .row{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:7px;align-items:center}
+  button,label.btn{
+    background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:6px;
+    padding:5px 9px;font-size:12px;cursor:pointer;
+  }
+  button:hover,label.btn:hover{background:#30363d}
+  button.pri{background:#238636;border-color:#2ea043;color:#fff}
+  button.blu{background:#1f6feb;border-color:#388bfd;color:#fff}
+  button.on{background:#d29922;border-color:#e3b341;color:#0d1117;font-weight:600}
+  input[type=file]{display:none}
+  .chk{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:#c9d1d9;cursor:pointer}
+  #selBox{background:#161b22;border:1px solid #30363d;border-radius:6px;padding:6px 8px;margin-bottom:6px;font-size:11px}
+  #st{font-size:11px;color:#8b949e}
+  .hint{font-size:11px;color:#8b949e;margin-top:4px;line-height:1.35}
+</style>
+</head>
+<body>
+<div id="ui">
+  <h3>Linie 2 Weimar – Stop &amp; Route Editor</h3>
+  <div class="row">
+    <button id="bOsm" class="pri">Reload OSM</button>
+    <label class="btn blu">Load JSON<input id="fIn" type="file" accept=".json"></label>
+    <button id="bFit">Fit All</button>
+    <button id="bGp">Goetheplatz</button>
+  </div>
+  <div class="row">
+    <button id="bAddWp">+ Add Waypoint</button>
+    <button id="bClearWp">Clear Leg WPs</button>
+    <label class="chk"><input id="cSnap" type="checkbox"> Auto-snap to OSM roads</label>
+  </div>
+  <div id="selBox">Click or drag any numbered stop circle to select &amp; move it.</div>
+  <div class="row">
+    <button id="bExport" class="pri">Export JSON</button>
+    <button id="bCopy" class="blu">Copy JSON</button>
+    <button id="bImport" title="Re-import a previously exported route JSON">Import Export</button>
+    <input id="fImp" type="file" accept=".json">
+  </div>
+  <div id="st">Fetching Weimar OSM roads &amp; buildings…</div>
+  <div class="hint">
+    • Drag circle = move stop &nbsp;• Drag white arrow = rotate heading<br>
+    • Shift+Click (or + Add Waypoint) = insert dot on selected leg<br>
+    • Right-click diamond = delete waypoint &nbsp;• Scroll = zoom
+  </div>
+</div>
+<canvas id="c"></canvas>
+
+<script>
+const LAT = 50.9795, LON = 11.3297;
+const MX = 111320 * Math.cos(LAT * Math.PI / 180), MZ = 111320;
+const llToXZ = (lat, lon) => [(lon - LON) * MX, -(lat - LAT) * MZ];
+const xzToLL = (x, z) => [LAT - z / MZ, LON + x / MX];
+const COLORS = ['#38bdf8', '#4ade80', '#fb923c', '#c084fc'];
+const SERVERS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter'
+];
+
+const stops = [
+  { id: 'goetheplatz_s',  name: '1 Goetheplatz (W)',       lat: 50.98166, lon: 11.325075, dirX: -0.22, dirZ:  0.97, streetHint: 'Goetheplatz',            leg: 0, waypoints: [] },
+  { id: 'gropius_s',      name: '2 Gropiusstr. (S)',       lat: 50.97884, lon: 11.32436,  dirX: -0.35, dirZ:  0.94, streetHint: 'Gropiusstraße',          leg: 0, waypoints: [] },
+  { id: 'kathkirche_w',   name: '3 Kath. Kirche (W)',      lat: 50.97848, lon: 11.32045,  dirX: -0.99, dirZ:  0.10, streetHint: 'Abraham-Lincoln-Straße', leg: 0, waypoints: [] },
+  { id: 'jahnstr_s',      name: '4 Jahnstr. (S)',          lat: 50.97765, lon: 11.31618,  dirX:  0.12, dirZ:  0.99, streetHint: 'Schwabestraße',          leg: 0, waypoints: [] },
+  { id: 'shakespeare',    name: '5 Shakespearestr.',       lat: 50.97679, lon: 11.31220,  dirX: -0.98, dirZ:  0.20, streetHint: 'William-Shakespeare',    leg: 1, waypoints: [] },
+  { id: 'gutenberg_e',    name: '6 Gutenbergstr. (E)',     lat: 50.97498, lon: 11.31470,  dirX:  0.92, dirZ:  0.39, streetHint: 'Gutenbergstraße',        leg: 1, waypoints: [] },
+  { id: 'muentzer_n',     name: '7 Th.-Müntzer-Str. (N)',  lat: 50.97642, lon: 11.31895,  dirX:  0.34, dirZ: -0.94, streetHint: 'Zöllnerstraße',          leg: 1, waypoints: [] },
+  { id: 'kathkirche_e',   name: '8 Kath. Kirche (E)',      lat: 50.97836, lon: 11.32085,  dirX:  0.93, dirZ:  0.36, streetHint: 'Steubenstraße',          leg: 1, waypoints: [] },
+  { id: 'gropius_n',      name: '9 Gropiusstr. (N)',       lat: 50.97882, lon: 11.32455,  dirX:  0.35, dirZ: -0.94, streetHint: 'Gropiusstraße',          leg: 1, waypoints: [] },
+  { id: 'goetheplatz_n',  name: '10 Goetheplatz (E)',      lat: 50.98135, lon: 11.32542,  dirX:  0.20, dirZ: -0.98, streetHint: 'Goetheplatz',            leg: 2, waypoints: [] },
+  { id: 'friedensstr_e',  name: '11 Friedensstr. (E)',     lat: 50.98542, lon: 11.32895,  dirX:  0.95, dirZ: -0.30, streetHint: 'Friedensstraße',         leg: 2, waypoints: [] },
+  { id: 'ejbw_se',        name: '12 EJBW (SE)',            lat: 50.98065, lon: 11.33795,  dirX:  0.83, dirZ:  0.56, streetHint: 'Jenaer Straße',          leg: 2, waypoints: [] },
+  { id: 'jenaer_se',      name: '13 Jenaer Str. (SE)',     lat: 50.97942, lon: 11.34185,  dirX:  0.92, dirZ:  0.39, streetHint: 'Jenaer Straße',          leg: 2, waypoints: [] },
+  { id: 'moerike_s',      name: '14 Ed.-Mörike-Str. (S)',  lat: 50.97715, lon: 11.34325,  dirX:  0.18, dirZ:  0.98, streetHint: 'Bodelschwinghstraße',    leg: 2, waypoints: [] },
+  { id: 'bodelschwingh',  name: '15 Bodelschwinghstr.',    lat: 50.97408, lon: 11.34408,  dirX:  0.20, dirZ:  0.98, streetHint: 'Bodelschwinghstraße',    leg: 3, waypoints: [] },
+  { id: 'moerike_n',      name: '16 Ed.-Mörike-Str. (N)',  lat: 50.97720, lon: 11.34342,  dirX: -0.18, dirZ: -0.98, streetHint: 'Bodelschwinghstraße',    leg: 3, waypoints: [] },
+  { id: 'jenaer_nw',      name: '17 Jenaer Str. (NW)',     lat: 50.97958, lon: 11.34175,  dirX: -0.92, dirZ: -0.39, streetHint: 'Jenaer Straße',          leg: 3, waypoints: [] },
+  { id: 'ejbw_nw',        name: '18 EJBW (NW)',            lat: 50.98082, lon: 11.33780,  dirX: -0.83, dirZ: -0.56, streetHint: 'Jenaer Straße',          leg: 3, waypoints: [] },
+  { id: 'friedensstr_w',  name: '19 Friedensstr. (W)',     lat: 50.98556, lon: 11.32890,  dirX: -0.95, dirZ:  0.30, streetHint: 'Friedensstraße',         leg: 3, waypoints: [] },
+];
+
+for (const s of stops) {
+  const [x, z] = llToXZ(s.lat, s.lon);
+  s.x = x; s.z = z;
+  s.yaw = Math.atan2(s.dirX, s.dirZ);
+}
+
+let buildings = [], roads = [], osmStops = [];
+let selStopIdx = 0;
+let addWpMode = false;
+let dragMode = null; // null | 'pan' | 'stop' | 'rot' | 'wp'
+let dragStopIdx = -1, dragWpIdx = -1, lastX = 0, lastY = 0;
+
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+const stEl = document.getElementById('st');
+const selBox = document.getElementById('selBox');
+const cSnap = document.getElementById('cSnap');
+let camX = 0, camZ = 0, sc = 0.55;
+
+const toS = (wx, wz) => [
+  cv.width * 0.5 + (wx - camX) * sc * devicePixelRatio,
+  cv.height * 0.5 + (wz - camZ) * sc * devicePixelRatio
+];
+const fromS = (cx, cy) => [
+  camX + (cx - innerWidth * 0.5) / sc,
+  camZ + (cy - innerHeight * 0.5) / sc
+];
+
+function resize() {
+  cv.width = innerWidth * devicePixelRatio;
+  cv.height = innerHeight * devicePixelRatio;
+  draw();
+}
+addEventListener('resize', resize);
+
+function updateSelInfo() {
+  const s = stops[selStopIdx];
+  const next = stops[(selStopIdx + 1) % stops.length];
+  selBox.innerHTML =
+    `<b>Selected:</b> ${s.name} &nbsp;(${s.lat.toFixed(6)}, ${s.lon.toFixed(6)})<br>` +
+    `<b>Heading:</b> dirX=${Math.sin(s.yaw).toFixed(2)}, dirZ=${Math.cos(s.yaw).toFixed(2)} &nbsp;·&nbsp; ` +
+    `<b>Leg → ${next.name}:</b> ${s.waypoints.length} waypoint(s)`;
+}
+
+function fitAll() {
+  let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+  for (const s of stops) {
+    minX = Math.min(minX, s.x); maxX = Math.max(maxX, s.x);
+    minZ = Math.min(minZ, s.z); maxZ = Math.max(maxZ, s.z);
+  }
+  camX = (minX + maxX) * 0.5;
+  camZ = (minZ + maxZ) * 0.5;
+  sc = Math.min(innerWidth / Math.max(120, maxX - minX + 260), innerHeight / Math.max(120, maxZ - minZ + 220));
+  draw();
+}
+
+function snapToNearestRoad(wx, wz) {
+  if (!cSnap.checked || !roads.length) return { x: wx, z: wz };
+  let bx = wx, bz = wz, bestD2 = 16 * 16;
+  for (const r of roads) {
+    for (let i = 0; i < r.pts.length - 1; i++) {
+      const a = r.pts[i], b = r.pts[i + 1];
+      const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz;
+      if (l2 < 0.1) continue;
+      const t = Math.max(0, Math.min(1, ((wx - a.x) * dx + (wz - a.z) * dz) / l2));
+      const px = a.x + dx * t, pz = a.z + dz * t;
+      const d2 = (px - wx) ** 2 + (pz - wz) ** 2;
+      if (d2 < bestD2) { bestD2 = d2; bx = px; bz = pz; }
+    }
+  }
+  return { x: bx, z: bz };
+}
+
+function getRotHandleWorld(s) {
+  const dist = Math.max(10, 26 / sc);
+  return [s.x + Math.sin(s.yaw) * dist, s.z + Math.cos(s.yaw) * dist];
+}
+
+function draw() {
+  const dpr = devicePixelRatio;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#0f141b';
+  ctx.fillRect(0, 0, cv.width, cv.height);
+
+  // Buildings
+  if (buildings.length) {
+    ctx.fillStyle = '#252e3a';
+    ctx.strokeStyle = '#364152';
+    ctx.lineWidth = 1 * dpr;
+    for (const poly of buildings) {
+      ctx.beginPath();
+      for (let i = 0; i < poly.length; i++) {
+        const [sx, sy] = toS(poly[i][0], poly[i][1]);
+        i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy);
+      }
+      ctx.closePath();
+      ctx.fill();
+      if (sc > 1.2) ctx.stroke();
+    }
+  }
+
+  // OSM Roads
+  if (roads.length) {
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const r of roads) {
+      ctx.strokeStyle = r.maj ? '#475569' : '#303b4a';
+      ctx.lineWidth = Math.max(1.2, r.w * sc * dpr);
+      ctx.beginPath();
+      for (let i = 0; i < r.pts.length; i++) {
+        const [sx, sy] = toS(r.pts[i].x, r.pts[i].z);
+        i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy);
+      }
+      ctx.stroke();
+    }
+  }
+
+  // OSM Bus Stop reference pins (small cyan squares)
+  if (osmStops.length && sc > 0.8) {
+    ctx.fillStyle = '#22d3ee';
+    for (const o of osmStops) {
+      const [sx, sy] = toS(o.x, o.z);
+      ctx.fillRect(sx - 2.5 * dpr, sy - 2.5 * dpr, 5 * dpr, 5 * dpr);
+    }
+  }
+
+  // Legs + Waypoints
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (let i = 0; i < stops.length; i++) {
+    const a = stops[i];
+    const b = stops[(i + 1) % stops.length];
+    const chain = [a, ...a.waypoints, b];
+    const isSelLeg = i === selStopIdx;
+    ctx.strokeStyle = COLORS[a.leg];
+    ctx.lineWidth = (isSelLeg ? 4 : 2.3) * dpr;
+    ctx.beginPath();
+    for (let k = 0; k < chain.length; k++) {
+      const [sx, sy] = toS(chain[k].x, chain[k].z);
+      k ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy);
+    }
+    ctx.stroke();
+
+    // Direction arrows on each segment
+    for (let k = 0; k < chain.length - 1; k++) {
+      const [ax, ay] = toS(chain[k].x, chain[k].z);
+      const [bx, by] = toS(chain[k + 1].x, chain[k + 1].z);
+      if (Math.hypot(bx - ax, by - ay) < 28 * dpr) continue;
+      const ang = Math.atan2(by - ay, bx - ax);
+      const mx = (ax + bx) * 0.5, my = (ay + by) * 0.5, sz = 6.5 * dpr;
+      ctx.fillStyle = COLORS[a.leg];
+      ctx.beginPath();
+      ctx.moveTo(mx + Math.cos(ang) * sz, my + Math.sin(ang) * sz);
+      ctx.lineTo(mx + Math.cos(ang + 2.5) * sz * 0.72, my + Math.sin(ang + 2.5) * sz * 0.72);
+      ctx.lineTo(mx + Math.cos(ang - 2.5) * sz * 0.72, my + Math.sin(ang - 2.5) * sz * 0.72);
+      ctx.fill();
+    }
+
+    // Waypoint diamonds
+    for (const wp of a.waypoints) {
+      const [wx, wy] = toS(wp.x, wp.z);
+      const r = (isSelLeg ? 5.5 : 4.2) * dpr;
+      ctx.fillStyle = '#fef08a';
+      ctx.strokeStyle = '#0d1117';
+      ctx.lineWidth = 1.6 * dpr;
+      ctx.beginPath();
+      ctx.moveTo(wx, wy - r); ctx.lineTo(wx + r, wy);
+      ctx.lineTo(wx, wy + r); ctx.lineTo(wx - r, wy);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+  }
+
+  // Stops + real 12m x 2.55m bus footprint + heading handle
+  for (let i = 0; i < stops.length; i++) {
+    const s = stops[i];
+    const [sx, sy] = toS(s.x, s.z);
+    const isSel = i === selStopIdx;
+
+    // Show real 12 m x 2.55 m bus box on selected stop (and always on Goetheplatz W when zoomed in)
+    if (isSel || (s.id === 'goetheplatz_s' && sc > 0.9)) {
+      ctx.save();
+      ctx.translate(sx, sy);
+      // World forward (+sin yaw, +cos yaw) maps on screen to (sin yaw, cos yaw)
+      const screenAngle = Math.atan2(Math.cos(s.yaw), Math.sin(s.yaw));
+      ctx.rotate(screenAngle);
+      const bl = 12.0 * sc * dpr, bw = 2.55 * sc * dpr;
+      ctx.fillStyle = isSel ? 'rgba(250, 204, 21, 0.55)' : 'rgba(250, 204, 21, 0.30)';
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 1.6 * dpr;
+      ctx.fillRect(-bl * 0.5, -bw * 0.5, bl, bw);
+      ctx.strokeRect(-bl * 0.5, -bw * 0.5, bl, bw);
+      // Red front windshield bar (+bl/2) & green right-door side marker
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(bl * 0.5 - Math.max(2 * dpr, bl * 0.08), -bw * 0.5, Math.max(2 * dpr, bl * 0.08), bw);
+      ctx.restore();
+    }
+
+    // Heading arrow handle on selected stop
+    if (isSel) {
+      const [hx, hy] = getRotHandleWorld(s);
+      const [hsx, hsy] = toS(hx, hy);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2 * dpr;
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(hsx, hsy); ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#0d1117';
+      ctx.beginPath(); ctx.arc(hsx, hsy, 5 * dpr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+
+    ctx.fillStyle = COLORS[s.leg];
+    ctx.strokeStyle = isSel ? '#ffffff' : '#0d1117';
+    ctx.lineWidth = (isSel ? 3 : 2) * dpr;
+    ctx.beginPath();
+    ctx.arc(sx, sy, (isSel ? 7.5 : 5.8) * dpr, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+
+    ctx.font = `bold ${(isSel ? 12 : 10.5) * dpr}px system-ui,sans-serif`;
+    ctx.fillStyle = isSel ? '#fef08a' : '#ffffff';
+    ctx.strokeStyle = '#0d1117';
+    ctx.lineWidth = 3 * dpr;
+    ctx.strokeText(s.name, sx + 9 * dpr, sy + 4 * dpr);
+    ctx.fillText(s.name, sx + 9 * dpr, sy + 4 * dpr);
+  }
+  updateSelInfo();
+}
+
+function hitTest(clientX, clientY) {
+  const [wx, wz] = fromS(clientX, clientY);
+  const hitR = 12 / sc;
+
+  // 1. Selected stop rotation handle
+  const sel = stops[selStopIdx];
+  const [hx, hy] = getRotHandleWorld(sel);
+  if (Math.hypot(wx - hx, wz - hy) < hitR) return { type: 'rot', stopIdx: selStopIdx };
+
+  // 2. Any stop circle
+  for (let i = 0; i < stops.length; i++) {
+    if (Math.hypot(wx - stops[i].x, wz - stops[i].z) < hitR) return { type: 'stop', stopIdx: i };
+  }
+
+  // 3. Any waypoint diamond
+  for (let i = 0; i < stops.length; i++) {
+    for (let j = 0; j < stops[i].waypoints.length; j++) {
+      const wp = stops[i].waypoints[j];
+      if (Math.hypot(wx - wp.x, wz - wp.z) < hitR) return { type: 'wp', stopIdx: i, wpIdx: j };
+    }
+  }
+  return null;
+}
+
+function insertWaypointOnLeg(stopIdx, wx, wz) {
+  const a = stops[stopIdx], b = stops[(stopIdx + 1) % stops.length];
+  const chain = [a, ...a.waypoints, b];
+  let bestSeg = a.waypoints.length, bestD2 = Infinity;
+  for (let k = 0; k < chain.length - 1; k++) {
+    const p0 = chain[k], p1 = chain[k + 1];
+    const dx = p1.x - p0.x, dz = p1.z - p0.z, l2 = dx * dx + dz * dz || 1;
+    const t = Math.max(0, Math.min(1, ((wx - p0.x) * dx + (wz - p0.z) * dz) / l2));
+    const d2 = (p0.x + dx * t - wx) ** 2 + (p0.z + dz * t - wz) ** 2;
+    if (d2 < bestD2) { bestD2 = d2; bestSeg = k; }
+  }
+  const snapped = snapToNearestRoad(wx, wz);
+  const [lat, lon] = xzToLL(snapped.x, snapped.z);
+  a.waypoints.splice(bestSeg, 0, { x: snapped.x, z: snapped.z, lat, lon });
+  return bestSeg;
+}
+
+cv.onmousedown = (e) => {
+  if (e.button === 2) return;
+  const hit = hitTest(e.clientX, e.clientY);
+  if (hit) {
+    selStopIdx = hit.stopIdx;
+    dragMode = hit.type;
+    dragStopIdx = hit.stopIdx;
+    dragWpIdx = hit.wpIdx ?? -1;
+    draw();
+    return;
+  }
+  if (addWpMode || e.shiftKey) {
+    const [wx, wz] = fromS(e.clientX, e.clientY);
+    const wpIdx = insertWaypointOnLeg(selStopIdx, wx, wz);
+    dragMode = 'wp';
+    dragStopIdx = selStopIdx;
+    dragWpIdx = wpIdx;
+    draw();
+    return;
+  }
+  dragMode = 'pan';
+  lastX = e.clientX;
+  lastY = e.clientY;
+};
+
+cv.oncontextmenu = (e) => {
+  e.preventDefault();
+  const hit = hitTest(e.clientX, e.clientY);
+  if (hit && hit.type === 'wp') {
+    stops[hit.stopIdx].waypoints.splice(hit.wpIdx, 1);
+    draw();
+  }
+};
+
+addEventListener('mouseup', () => { dragMode = null; });
+addEventListener('mousemove', (e) => {
+  if (!dragMode) {
+    const h = hitTest(e.clientX, e.clientY);
+    cv.style.cursor = h ? 'pointer' : (addWpMode ? 'crosshair' : 'grab');
+    return;
+  }
+  if (dragMode === 'pan') {
+    camX -= (e.clientX - lastX) / sc;
+    camZ -= (e.clientY - lastY) / sc;
+    lastX = e.clientX; lastY = e.clientY;
+    draw();
+  } else if (dragMode === 'stop') {
+    const [wx, wz] = fromS(e.clientX, e.clientY);
+    const sn = snapToNearestRoad(wx, wz);
+    const s = stops[dragStopIdx];
+    s.x = sn.x; s.z = sn.z;
+    const [lat, lon] = xzToLL(s.x, s.z);
+    s.lat = lat; s.lon = lon;
+    draw();
+  } else if (dragMode === 'rot') {
+    const [wx, wz] = fromS(e.clientX, e.clientY);
+    const s = stops[dragStopIdx];
+    s.yaw = Math.atan2(wx - s.x, wz - s.z);
+    s.dirX = +Math.sin(s.yaw).toFixed(4);
+    s.dirZ = +Math.cos(s.yaw).toFixed(4);
+    draw();
+  } else if (dragMode === 'wp') {
+    const [wx, wz] = fromS(e.clientX, e.clientY);
+    const sn = snapToNearestRoad(wx, wz);
+    const wp = stops[dragStopIdx].waypoints[dragWpIdx];
+    wp.x = sn.x; wp.z = sn.z;
+    const [lat, lon] = xzToLL(wp.x, wp.z);
+    wp.lat = lat; wp.lon = lon;
+    draw();
+  }
+});
+
+cv.onwheel = (e) => {
+  e.preventDefault();
+  const [mxBefore, mzBefore] = fromS(e.clientX, e.clientY);
+  const f = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+  sc = Math.max(0.15, Math.min(35, sc * f));
+  const [mxAfter, mzAfter] = fromS(e.clientX, e.clientY);
+  camX += mxBefore - mxAfter;
+  camZ += mzBefore - mzAfter;
+  draw();
+};
+
+function buildExportObject() {
+  return {
+    version: 1,
+    routeName: 'Weimar Linie 2 (Custom 2D Export)',
+    stops: stops.map(s => ({
+      id: s.id,
+      name: s.name.replace(/^\d+\s*/, ''),
+      lat: +s.lat.toFixed(7),
+      lon: +s.lon.toFixed(7),
+      dirX: +Math.sin(s.yaw).toFixed(4),
+      dirZ: +Math.cos(s.yaw).toFixed(4),
+      streetHint: s.streetHint,
+      waypointsToNext: s.waypoints.map(w => ({ lat: +w.lat.toFixed(7), lon: +w.lon.toFixed(7) }))
+    }))
+  };
+}
+
+function ingestOsm(data, keepRoads = false) {
+  const newB = [], newR = [], newS = [];
+  for (const e of data.elements || []) {
+    if (e.type === 'way' && e.tags && e.tags.building && e.geometry) {
+      newB.push(e.geometry.map(g => llToXZ(g.lat, g.lon)));
+    } else if (e.type === 'way' && e.tags && e.tags.highway && e.geometry) {
+      const hw = e.tags.highway;
+      if (['footway', 'path', 'cycleway', 'steps', 'track', 'proposed', 'construction'].includes(hw)) continue;
+      const maj = ['primary', 'secondary', 'tertiary', 'trunk', 'primary_link', 'secondary_link'].includes(hw);
+      const pts = e.geometry.map(g => { const [x, z] = llToXZ(g.lat, g.lon); return { x, z }; });
+      if (pts.length > 1) newR.push({ name: e.tags.name || '', maj, w: maj ? 8.6 : 6.8, pts });
+    } else if (e.type === 'node' && e.tags && e.tags.highway === 'bus_stop' && e.lat && e.lon) {
+      const [x, z] = llToXZ(e.lat, e.lon);
+      newS.push({ x, z, name: e.tags.name || '' });
+    }
+  }
+  if (newB.length) buildings = newB;
+  if (newR.length || !keepRoads) roads = newR;
+  if (newS.length) osmStops = newS;
+  draw();
+  stEl.textContent = `Loaded ${roads.length} roads, ${buildings.length} buildings, ${osmStops.length} OSM stops.`;
+}
+
+async function fetchOsm(withBuildings) {
+  stEl.textContent = withBuildings ? 'Fetching Weimar roads & buildings from Overpass…' : 'Fetching Weimar roads from Overpass…';
+  const bq = withBuildings ? 'way["building"](50.971,11.309,50.989,11.348);' : '';
+  const q = `[out:json][timeout:60];(way["highway"](50.971,11.309,50.989,11.348);${bq}node["highway"="bus_stop"](50.971,11.309,50.989,11.348););out geom;`;
+  for (const srv of SERVERS) {
+    try {
+      const r = await fetch(srv, { method: 'POST', body: 'data=' + encodeURIComponent(q) });
+      if (r.ok) { ingestOsm(await r.json(), false); return; }
+    } catch {}
+  }
+  stEl.textContent = 'Overpass busy – load your saved JSON file or click Reload OSM to retry.';
+}
+
+document.getElementById('bOsm').onclick = () => fetchOsm(true);
+document.getElementById('fIn').onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  ingestOsm(JSON.parse(await f.text()), true);
+  if (!roads.length) fetchOsm(false);
+};
+document.getElementById('bFit').onclick = fitAll;
+document.getElementById('bGp').onclick = () => {
+  const [x, z] = llToXZ(50.9815, 11.3252);
+  camX = x; camZ = z; sc = 5.5; draw();
+};
+const bAddWp = document.getElementById('bAddWp');
+bAddWp.onclick = () => {
+  addWpMode = !addWpMode;
+  bAddWp.classList.toggle('on', addWpMode);
+};
+document.getElementById('bClearWp').onclick = () => {
+  stops[selStopIdx].waypoints = [];
+  draw();
+};
+document.getElementById('bExport').onclick = () => {
+  const blob = new Blob([JSON.stringify(buildExportObject(), null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'linie2_route_export.json';
+  a.click();
+  stEl.textContent = 'Exported linie2_route_export.json!';
+};
+document.getElementById('bCopy').onclick = async () => {
+  await navigator.clipboard.writeText(JSON.stringify(buildExportObject(), null, 2));
+  stEl.textContent = 'Copied route JSON to clipboard!';
+};
+document.getElementById('bImport').onclick = () => document.getElementById('fImp').click();
+document.getElementById('fImp').onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  const obj = JSON.parse(await f.text());
+  for (const imp of obj.stops || []) {
+    const s = stops.find(x => x.id === imp.id);
+    if (!s) continue;
+    s.lat = imp.lat; s.lon = imp.lon;
+    const [x, z] = llToXZ(s.lat, s.lon); s.x = x; s.z = z;
+    s.dirX = imp.dirX; s.dirZ = imp.dirZ;
+    s.yaw = Math.atan2(s.dirX, s.dirZ);
+    s.waypoints = (imp.waypointsToNext || []).map(w => {
+      const [wx, wz] = llToXZ(w.lat, w.lon);
+      return { lat: w.lat, lon: w.lon, x: wx, z: wz };
+    });
+  }
+  draw();
+  stEl.textContent = 'Imported custom route!';
+};
+
+resize();
+fitAll();
+fetchOsm(true);
+</script>
+</body>
+</html>
