@@ -774,7 +774,11 @@ function plateauHeight(E, N, ic) {
   const westRise = 64 * (1 - Math.exp(-westDist / 2200)) * smoothstep((-E - 140) / 360);
 
   const southDist = Math.max(0, -N - 480);
-  const southRise = 94 * smoothstep(southDist / 4500) + 0.006 * Math.max(0, southDist - 2100);
+  const southWall = 45 * smoothstep((ic.dist - 150) / 260) * (1 - smoothstep((southDist - 800) / 1200)) * smoothstep(southDist / 500) * (0.35 + 0.65 * smoothstep((-E - 200) / 500));
+  const southFar = (60 * smoothstep((southDist - 900) / 1500) + 68 * smoothstep((southDist - 2000) / 900) + 0.008 * Math.max(0, southDist - 2400))
+    * (0.7 + 0.3 * smoothstep((ic.dist - 500) / 800));
+  const hbfBump = 7 * Math.exp(-((E + 364) * (E + 364) + (N + 668) * (N + 668)) / (2 * 250 * 250));
+  const southRise = southWall + southFar + hbfBump;
 
   const kx = E + 1500 - 0.55 * (N + 800);
   const inKirsch = smoothstep((N + 3500) / 800) * smoothstep((250 - N) / 600);
@@ -788,10 +792,12 @@ function plateauHeight(E, N, ic) {
   const inAsbach = smoothstep((E + 3200) / 700) * smoothstep((150 - E) / 450);
   const asbach = -14 * Math.exp(-(ax * ax) / (2 * 360 * 360)) * inAsbach;
 
-  const ebSouth = smoothstep((N - 1350) / 1350);
-  const ebEast = smoothstep((2050 - E) / 2500);
-  const ebNorthFade = 1 - 0.42 * smoothstep((N - 4700) / 1800);
-  const ettersberg = 198 * ebSouth * ebEast * ebNorthFade;
+  const ebSouth = 0.35 * smoothstep((N - 1600) / 1500) + 0.65 * smoothstep((N - 2700) / 800);
+  const ebEast = 0.60 + 0.40 * smoothstep((-2300 - E) / 2300);
+  const ebNorthFade = 1 - 0.18 * smoothstep((N - 3900) / 900);
+  const ettersberg = 200 * ebSouth * ebEast * ebNorthFade;
+
+  const webicht = 27 * smoothstep((-E - 100) / 500) * smoothstep((E + 1300) / 500) * smoothstep((N - 1250) / 500) * smoothstep((2800 - N) / 1500);
 
   const eastField = ic.signedDist > 0
     ? 64 * (1 - Math.exp(-Math.max(0, ic.dist - 120) / 1250))
@@ -801,7 +807,7 @@ function plateauHeight(E, N, ic) {
 
   const northPlain = 16 * smoothstep((N - 700) / 1900);
 
-  return Math.max(0, westRise + southRise + kirschbach + lottenbach + asbach + ettersberg + eastHill + northPlain);
+  return Math.max(0, westRise + southRise + kirschbach + lottenbach + asbach + ettersberg + webicht + eastHill + northPlain);
 }
 
 function terrainHeight(x, z) {
@@ -4281,6 +4287,60 @@ function buildSternbruecke() {
   terrainPath(-tRiver + 0.5, -bridgeHalf, 'west');
   // East cobblestone road: from East Bridge Pillars -> straight onto Über dem Kegeltor / Leibnizallee
   terrainPath(bridgeHalf, bridgeHalf + 34, 'east');
+
+  // 5. Easter Egg: 楨敏旬 (Yang Minjing, Google-Maps-Contributor) - schwarzes Polo,
+  //    schwarze Haare, Brille, Rucksack, Kamera in beiden Handen, Blick richtung Altstadt
+  const yang = new THREE.Group();
+  const yangPolo = new THREE.MeshLambertMaterial({ color: 0x16181c });
+  const yangPants = new THREE.MeshLambertMaterial({ color: 0x0f1013 });
+  const yangHair = new THREE.MeshLambertMaterial({ color: 0x0a0a0c });
+  const yangSkin = new THREE.MeshLambertMaterial({ color: 0xe8c39a });
+  const yangBag = new THREE.MeshLambertMaterial({ color: 0x2c2f33 });
+  const yangCam = new THREE.MeshLambertMaterial({ color: 0x090a0b });
+  const yangTorso = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.55, 0.24), yangPolo);
+  yangTorso.position.set(0, 1.15, 0);
+  yang.add(yangTorso);
+  const yangHead = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.30, 0.28), yangSkin);
+  yangHead.position.set(0, 1.58, 0);
+  yang.add(yangHead);
+  const yangHairCap = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.12, 0.30), yangHair);
+  yangHairCap.position.set(0, 1.70, -0.01);
+  yang.add(yangHairCap);
+  const yangHairBack = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.24, 0.05), yangHair);
+  yangHairBack.position.set(0, 1.60, -0.145);
+  yang.add(yangHairBack);
+  const yangGlasses = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.035, 0.02), yangCam);
+  yangGlasses.position.set(0, 1.60, 0.145);
+  yang.add(yangGlasses);
+  const yangPack = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.38, 0.14), yangBag);
+  yangPack.position.set(0, 1.18, -0.21);
+  yang.add(yangPack);
+  for (const sx of [-1, 1]) {
+    const yangArm = new THREE.Group();
+    yangArm.position.set(sx * 0.28, 1.395, 0);
+    const yangArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.55, 0.11), yangPolo);
+    yangArmMesh.position.set(0, -0.275, 0);
+    yangArm.add(yangArmMesh);
+    yangArm.rotation.x = -1.0;
+    yang.add(yangArm);
+    const yangLeg = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.70, 0.13), yangPants);
+    yangLeg.position.set(sx * 0.11, 0.40, 0);
+    yang.add(yangLeg);
+    const yangShoe = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.22), yangCam);
+    yangShoe.position.set(sx * 0.11, 0.045, 0.03);
+    yang.add(yangShoe);
+  }
+  const yangCamera = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.11, 0.07), yangCam);
+  yangCamera.position.set(0, 1.24, 0.36);
+  yang.add(yangCamera);
+  const yangLens = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.06, 10), yangCam);
+  yangLens.rotation.x = Math.PI / 2;
+  yangLens.position.set(0, 1.24, 0.42);
+  yang.add(yangLens);
+  yang.position.set(6, deckY, 1.35);
+  yang.rotation.y = -Math.PI / 2;
+  yang.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  g.add(yang);
 
   scene.add(g);
   worldObjects.push(g);
