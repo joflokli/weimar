@@ -42,6 +42,19 @@ html,body{margin:0;height:100%;overflow:hidden;font:14px system-ui,sans-serif}
 .ccard .ctitle{font-weight:700;font-size:15px}
 .ccard .cdesc{font-size:12px;opacity:.82;line-height:1.35}
 #busPrompt{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#0d131aee;color:#fff;border:1px solid #43c84a;border-radius:8px;padding:7px 14px;font-size:13px;font-weight:600;letter-spacing:.2px;display:none;z-index:5;pointer-events:none;box-shadow:0 8px 24px #000a;white-space:nowrap}
+#busModal{position:fixed;inset:0;display:none;background:rgba(10,14,22,.72);z-index:26}
+#busModal .box{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,92vw);
+  background:rgba(20,24,32,.97);color:#f3f4f6;border:1px solid rgba(67,200,74,.55);border-radius:10px;
+  padding:18px 20px;box-shadow:0 12px 40px rgba(0,0,0,.6)}
+#busModal h2{margin:0 0 6px;font-size:17px;color:#ffd54a}
+#busModal p{margin:0 0 14px;font-size:12px;color:#cbd5e1}
+#busModal .bgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#busModal .bopt{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.16);
+  border-radius:8px;padding:12px;cursor:pointer;text-align:left;color:#f3f4f6;transition:all .15s}
+#busModal .bopt:hover{background:rgba(67,200,74,.18);border-color:#43c84a}
+#busModal .btitle{font-weight:700;font-size:14px;color:#ffd54a;margin-bottom:4px}
+#busModal .bdesc{font-size:11.5px;color:#cbd5e1;line-height:1.4}
+#busModal .close{float:right;cursor:pointer;padding:2px 8px}
 body.nohud #ui,body.nohud #compass,body.nohud #mini,body.nohud #streetbar,body.nohud #busPrompt{display:none}
 #mapOverlay{position:fixed;inset:18px;background:#10161df7;color:#fff;border:2px solid #ffffff33;border-radius:14px;z-index:8;display:none;flex-direction:column;overflow:hidden;box-shadow:0 24px 70px #000d}
 #mapHead{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;background:#182029;border-bottom:1px solid #ffffff22;flex-wrap:wrap}
@@ -61,10 +74,9 @@ body.nohud #ui,body.nohud #compass,body.nohud #mini,body.nohud #streetbar,body.n
   <div id="status">Lade Three.js …</div>
   <div id="charInfo" style="font-size:12px;color:#ffd54a;margin-top:3px">Charakter: Aufrechtstehender · Sicht: 100 % · 3. Person</div>
   <div id="clockInfo" style="font-size:12px;color:#bfe0ff;margin-top:2px">Uhrzeit: 12:00 · Tag (20×)</div>
-  <div>Klick ins Bild: Maus steuern · Esc: lösen<br>WASD bewegen · Shift schnell · V 1./3. Person<br>F fliegen/laufen · Leertaste springen/steigen · C sinken<br>Tab Karte (Pins) · T Schnellreise (PLZ) · ^ Konsole</div>
+  <div>Klick ins Bild: Maus steuern · Esc: lösen<br>WASD bewegen · Shift schnell · V 1./3. Person<br>F fliegen/laufen · Leertaste springen/steigen · C sinken<br>Tab Karte (Schnellreise) · E Bus · R Türen · T Bus-Reset · ^ Konsole</div>
   <button id="retry">OSM neu laden</button>
   <button id="mapOpen">Karte (Tab)</button>
-  <button id="ftOpen">Schnellreise (T)</button>
   <button id="charOpen">Charakter</button>
   <button id="viewBtn">Perspektive (V)</button><br>
   Oder gespeicherte Overpass-JSON-Datei:<br><input type="file" id="file" accept=".json">
@@ -72,10 +84,6 @@ body.nohud #ui,body.nohud #compass,body.nohud #mini,body.nohud #streetbar,body.n
 <div id="charModal">
   <h3><span>Spieler-Charakter wählen (Plain White)</span></h3>
   <div class="cgrid" id="charGrid"></div>
-</div>
-<div id="ft">
-  <h3><span>Schnellreise nach Postleitzahl (Weimar)</span><button class="close" id="ftClose">Schließen (T/Esc)</button></h3>
-  <div class="grid" id="ftGrid"></div>
 </div>
 <div id="mapOverlay">
   <div id="mapHead">
@@ -90,6 +98,23 @@ body.nohud #ui,body.nohud #compass,body.nohud #mini,body.nohud #streetbar,body.n
 <div id="streetbar"><span class="tag">Ort</span><span class="name" id="streetName">Marktplatz</span></div>
 <div id="con"><div id="log">Befehle: tm · tcl · tfc · set time day|morning|night|&lt;0-24&gt; · set timescale &lt;n&gt; · tp &lt;Ort|list&gt; · char · help</div><input id="cmd" autocomplete="off" spellcheck="false"></div>
 <div id="busPrompt"></div>
+<div id="busModal">
+  <div class="box">
+    <button class="close" id="busModalClose" type="button">Abbrechen (Esc)</button>
+    <h2>Weimarer Linienbus (Solaris Urbino 12 hydrogen)</h2>
+    <p>Wähle, ob du selbst fahren oder als Fahrgast auf der Linie 2 mitfahren möchtest (Tasten 1 / 2).</p>
+    <div class="bgrid">
+      <button class="bopt" id="busChooseDriver" type="button">
+        <div class="btitle">1 · Als Fahrer einsteigen</div>
+        <div class="bdesc">Steuere den Bus selbst mit WASD, Leertaste (Bremse), R (Türen) und T (Bus-Reset).</div>
+      </button>
+      <button class="bopt" id="busChoosePassenger" type="button">
+        <div class="btitle">2 · Als Fahrgast mitfahren (Linie 2)</div>
+        <div class="bdesc">Ein NPC-Fahrer übernimmt und fährt automatisch die echte Linie 2 durch Weimar.</div>
+      </button>
+    </div>
+  </div>
+</div>
 <div id="osm">Gebäude/Straßen © OSM (ODbL) · Höhen/Wehre: Stat. Jahrbuch Weimar &amp; TLUBN</div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <script type="module">
@@ -240,6 +265,14 @@ let inBus = false;
 let busMovedByPlayer = false;
 let busCamYawOff = 0;
 let busCamPitch = 0.08;
+let busMode = 'parked'; // 'parked' | 'driver' | 'passenger'
+let busModalOpen = false;
+let drivableRoadWays = [];
+let linie2Route = [];
+let linie2WpIdx = 0;
+let linie2DwellTimer = 0;
+let linie2CurrentStopName = 'Goetheplatz';
+let linie2NextStopName = 'Hauptbahnhof';
 
 const _cSkyDay = new THREE.Color(0xcfe4ff);
 const _cSkyGold = new THREE.Color(0xffad78);
@@ -6126,6 +6159,8 @@ function clearWorld() {
   roadMeshes = [];
   roadDrawList = [];
   theatreLights = [];
+  drivableRoadWays = [];
+  linie2Route = [];
   mapBaseDirty = true;
 }
 
@@ -6283,6 +6318,8 @@ function buildRoads(roadWays) {
   roadMeshes.forEach(m => { scene.remove(m); disposeObject(m); });
   roadMeshes = [];
   roadDrawList = [];
+  drivableRoadWays = [];
+  linie2Route = [];
 
   if ((!roadWays || !roadWays.length) && highwayGrid.size) {
     const seenSeg = new Set();
@@ -6427,6 +6464,34 @@ function buildRoads(roadWays) {
           const a = r0 + q, b = r0 + q + 1, c2 = r1 + q, d = r1 + q + 1;
           tgt.idx.push(a, b, c2, b, d, c2);
         }
+      }
+    }
+
+    if (spec.tier === 'major' || spec.tier === 'street') {
+      drivableRoadWays.push({
+        name: t.name || '',
+        tier: spec.tier,
+        isBridge,
+        pts: sampled.slice(),
+        ys: ys.slice(),
+      });
+    }
+
+    if (isBridge) {
+      for (let i = 0; i < sampled.length - 1; i++) {
+        const p0 = sampled[i], p1 = sampled[i + 1];
+        const dx = p1.x - p0.x, dz = p1.z - p0.z;
+        const segL = Math.hypot(dx, dz);
+        if (segL < 0.2) continue;
+        const ux = dx / segL, uz = dz / segL;
+        const mx = (p0.x + p1.x) * 0.5, mz = (p0.z + p1.z) * 0.5;
+        const yDeck = (ys[i] + ys[i + 1]) * 0.5;
+        addRotatedBoxCollider(
+          mx, mz, ux, uz,
+          -segL * 0.5 - 0.25, segL * 0.5 + 0.25,
+          -halfW - 0.35, halfW + 0.35,
+          yDeck, yDeck - 0.75
+        );
       }
     }
   }
@@ -6976,6 +7041,7 @@ async function build(data) {
   buildRoads(roadWays);
   buildTrees(osmTrees);
   if (!busMovedByPlayer) placeBusAtGoetheplatz();
+  if (busMode === 'passenger') syncAutopilotToNearestPoint(false);
   mapBaseDirty = true;
   unstick();
   updateStreetBar(player.x, player.z);
@@ -7463,7 +7529,27 @@ function createWeimarLinienbus() {
   const rearFlankMat = new THREE.MeshLambertMaterial({ map: makeBusRearTex() });
   const plateMat = new THREE.MeshLambertMaterial({ map: makeBusPlateTex() });
 
-  const frontLedMat = new THREE.MeshBasicMaterial({ map: makeBusLedTex('2  Goetheplatz', 512, 96, 50), color: 0xd8d8d8 });
+  const frontLedCanvas = document.createElement('canvas');
+  frontLedCanvas.width = 512;
+  frontLedCanvas.height = 96;
+  const frontLedCtx = frontLedCanvas.getContext('2d');
+  const drawFrontLedText = (text) => {
+    frontLedCtx.fillStyle = '#0a0d11';
+    frontLedCtx.fillRect(0, 0, 512, 96);
+    frontLedCtx.fillStyle = '#ff9d1c';
+    frontLedCtx.font = 'bold 46px monospace';
+    frontLedCtx.textAlign = 'center';
+    frontLedCtx.textBaseline = 'middle';
+    frontLedCtx.fillText(text, 256, 50);
+    frontLedCtx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+    for (let y = 0; y < 96; y += 4) frontLedCtx.fillRect(0, y, 512, 1);
+    for (let x = 0; x < 512; x += 4) frontLedCtx.fillRect(x, 0, 1, 96);
+  };
+  let currentDestText = '2  Goetheplatz';
+  drawFrontLedText(currentDestText);
+  const frontLedTex = new THREE.CanvasTexture(frontLedCanvas);
+  frontLedTex.colorSpace = THREE.SRGBColorSpace;
+  const frontLedMat = new THREE.MeshBasicMaterial({ map: frontLedTex, color: 0xd8d8d8 });
   const sideLedMat = new THREE.MeshBasicMaterial({ map: makeBusLedTex('2', 128, 96, 68), color: 0xd8d8d8 });
   const rearLedMat = new THREE.MeshBasicMaterial({ map: makeBusLedTex('2', 128, 96, 68), color: 0xd8d8d8 });
   const headlightMat = new THREE.MeshBasicMaterial({ color: 0xcfd6de });
@@ -7539,17 +7625,48 @@ function createWeimarLinienbus() {
 
   const leftGlass = new THREE.Mesh(new THREE.PlaneGeometry(BUS_LENGTH - 0.24, winH - 0.18), glassMat);
   leftGlass.position.set(BUS_HALF_W - 0.03, winY - 0.05, 0); leftGlass.rotation.y = Math.PI / 2; root.add(leftGlass);
-  const rightGlass = new THREE.Mesh(new THREE.PlaneGeometry(BUS_LENGTH - 0.24, winH - 0.18), glassMat);
-  rightGlass.position.set(-BUS_HALF_W + 0.03, winY - 0.05, 0); rightGlass.rotation.y = -Math.PI / 2; root.add(rightGlass);
+  const rightSpans = [[-5.9, -4.51], [-3.19, -0.11], [1.21, 3.99], [5.31, 5.9]];
+  for (const [z0, z1] of rightSpans) {
+    const fixedWin = new THREE.Mesh(new THREE.PlaneGeometry(z1 - z0, winH - 0.18), glassMat);
+    fixedWin.position.set(-BUS_HALF_W + 0.03, winY - 0.05, (z0 + z1) / 2);
+    fixedWin.rotation.y = -Math.PI / 2;
+    root.add(fixedWin);
+  }
 
-  for (const dz of [4.65, 0.55, -3.85]) {
-    const doorLowGlass = new THREE.Mesh(new THREE.PlaneGeometry(1.24, lowerH - 0.08), glassMat);
-    doorLowGlass.position.set(-BUS_HALF_W + 0.03, floorY + lowerH / 2, dz);
-    doorLowGlass.rotation.y = -Math.PI / 2; root.add(doorLowGlass);
-    const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.06, roofY - floorY - 0.12, 0.05), darkTrimMat);
-    mullion.position.set(-BUS_HALF_W + 0.04, (roofY + floorY) / 2, dz); root.add(mullion);
-    const doorLed = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.72), doorGlowMat);
-    doorLed.position.set(-BUS_HALF_W + 0.01, roofY - 0.16, dz); root.add(doorLed);
+  const doorCenters = [4.65, 0.55, -3.85];
+  const doorLeaves = [];
+  const leafH = roofY - floorY - 0.14;
+  const leafY = (roofY + floorY) / 2 - 0.02;
+  const leafW = 0.62;
+  for (const dz of doorCenters) {
+    for (const dir of [-1, 1]) {
+      const leaf = new THREE.Group();
+      const baseZ = dz + dir * (leafW * 0.5 + 0.01);
+      leaf.position.set(-BUS_HALF_W + 0.035, leafY, baseZ);
+
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(leafW - 0.05, leafH - 0.1), glassMat);
+      pane.rotation.y = -Math.PI / 2;
+      leaf.add(pane);
+
+      const topBar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, leafW), darkTrimMat);
+      topBar.position.set(0, leafH / 2 - 0.03, 0);
+      leaf.add(topBar);
+      const botBar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.09, leafW), darkTrimMat);
+      botBar.position.set(0, -leafH / 2 + 0.045, 0);
+      leaf.add(botBar);
+      const midBar = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.04, leafW), darkTrimMat);
+      midBar.position.set(0, beltY - leafY, 0);
+      leaf.add(midBar);
+      const seal = new THREE.Mesh(new THREE.BoxGeometry(0.055, leafH, 0.045), darkTrimMat);
+      seal.position.set(0, 0, -dir * (leafW / 2 - 0.02));
+      leaf.add(seal);
+
+      root.add(leaf);
+      doorLeaves.push({ group: leaf, baseZ, dir });
+    }
+    const doorLed = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.055, 0.78), doorGlowMat);
+    doorLed.position.set(-BUS_HALF_W + 0.01, roofY - 0.15, dz);
+    root.add(doorLed);
   }
 
   const windshield = new THREE.Mesh(new THREE.PlaneGeometry(BUS_WIDTH - 0.18, roofY - beltY + 0.08), windshieldMat);
@@ -7704,7 +7821,7 @@ function createWeimarLinienbus() {
 
   root.rotation.order = 'YXZ';
   const ctrl = {
-    root, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, speed: 0, steerAngle: 0, wheelSpin: 0, driverMesh,
+    root, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, speed: 0, steerAngle: 0, wheelSpin: 0, driverMesh, doorsOpen: false, doorProgress: 0,
     setPose(x, y, z, yaw, pitch = 0, roll = 0) {
       ctrl.x = x; ctrl.y = y; ctrl.z = z; ctrl.yaw = yaw; ctrl.pitch = pitch; ctrl.roll = roll;
       root.position.set(x, y, z); root.rotation.set(pitch, yaw, roll);
@@ -7729,11 +7846,34 @@ function createWeimarLinienbus() {
       cabinLightRear.intensity = 12.5 * nf;
     },
     setDriverVisible(v) { driverMesh.visible = v; },
+    setDoorsOpen(open) { ctrl.doorsOpen = !!open; },
+    toggleDoors() { ctrl.doorsOpen = !ctrl.doorsOpen; return ctrl.doorsOpen; },
+    setDestination(text) {
+      if (text === currentDestText) return;
+      currentDestText = text;
+      drawFrontLedText(text);
+      frontLedTex.needsUpdate = true;
+    },
     updateVisuals(dt) {
       ctrl.wheelSpin += (ctrl.speed / 0.51) * dt;
       for (const w of spinWheels) w.rotation.x = ctrl.wheelSpin;
       for (const p of frontSteerPivots) p.rotation.y = ctrl.steerAngle;
       steerPivot.rotation.z = -ctrl.steerAngle * 5.2;
+      const targetDoor = ctrl.doorsOpen ? 1 : 0;
+      if (Math.abs(ctrl.doorProgress - targetDoor) > 0.001) {
+        const step = Math.min(Math.abs(targetDoor - ctrl.doorProgress), 2.4 * dt);
+        ctrl.doorProgress += Math.sign(targetDoor - ctrl.doorProgress) * step;
+      } else {
+        ctrl.doorProgress = targetDoor;
+      }
+      const dp = ctrl.doorProgress;
+      const plugOut = Math.min(1, dp * 2.6) * 0.09;
+      const slideAlong = Math.max(0, (dp - 0.18) / 0.82) * 0.54;
+      for (const dl of doorLeaves) {
+        dl.group.position.x = -BUS_HALF_W + 0.035 - plugOut;
+        dl.group.position.z = dl.baseZ + dl.dir * slideAlong;
+      }
+      doorGlowMat.color.setHex(dp > 0.15 ? 0x4cff7a : 0x246b38);
       root.position.set(ctrl.x, ctrl.y, ctrl.z);
       root.rotation.set(ctrl.pitch, ctrl.yaw, ctrl.roll);
     },
@@ -7751,30 +7891,77 @@ function createWeimarLinienbus() {
   return ctrl;
 }
 
-function busHullBlocked(cx, cz, cyaw, baseFeet) {
-  const sy = Math.sin(cyaw), cy = Math.cos(cyaw);
-  const pts = [
-    [BUS_HALF_W - 0.12, BUS_HALF_L - 0.25], [-(BUS_HALF_W - 0.12), BUS_HALF_L - 0.25],
-    [BUS_HALF_W - 0.12, 0], [-(BUS_HALF_W - 0.12), 0],
-    [BUS_HALF_W - 0.12, -(BUS_HALF_L - 0.25)], [-(BUS_HALF_W - 0.12), -(BUS_HALF_L - 0.25)]
-  ];
-  for (const [lx, lz] of pts) {
-    if (blocked(cx + lx * cy + lz * sy, cz - lx * sy + lz * cy, baseFeet, 0.3)) return true;
+function busSurfaceHeight(wx, wz, refY) {
+  let bestY = terrainHeight(wx, wz);
+  const cell = grid.get(cellKey(Math.floor(wx / CELL), Math.floor(wz / CELL)));
+  if (cell) {
+    const climbCap = (refY !== undefined ? refY : bestY) + 0.78;
+    for (const o of cell) {
+      const top = o.userData.top;
+      if (top <= bestY || top > climbCap) continue;
+      if (inRing(wx, -wz, o.userData.outer) && !(o.userData.holes || []).some(h => inRing(wx, -wz, h))) {
+        bestY = top;
+      }
+    }
+  }
+  return bestY;
+}
+
+function busPointBlocked(wx, wz, baseFeet, radius = 0.22) {
+  const offsets = [[0, 0], [radius, 0], [-radius, 0], [0, radius], [0, -radius]];
+  for (const [dx, dz] of offsets) {
+    const px = wx + dx, pz = wz + dz;
+    const cell = grid.get(cellKey(Math.floor(px / CELL), Math.floor(pz / CELL)));
+    if (!cell) continue;
+    for (const o of cell) {
+      const top = o.userData.top;
+      const base = o.userData.base ?? -Infinity;
+      if (top > baseFeet + 0.58 && baseFeet + 2.65 > base) {
+        if (inRing(px, -pz, o.userData.outer) && !(o.userData.holes || []).some(h => inRing(px, -pz, h))) {
+          return true;
+        }
+      }
+    }
   }
   return false;
 }
 
-function sampleBusTerrain(cx, cz, cyaw) {
+function countBusBlockedProbes(cx, cz, cyaw, refY) {
   const sy = Math.sin(cyaw), cy = Math.cos(cyaw);
-  const pt = (lx, lz) => terrainHeight(cx + lx * cy + lz * sy, cz - lx * sy + lz * cy);
-  const hFL = pt(BUS_HALF_W - 0.2, BUS_FRONT_AXLE_Z), hFR = pt(-(BUS_HALF_W - 0.2), BUS_FRONT_AXLE_Z);
-  const hRL = pt(BUS_HALF_W - 0.2, BUS_REAR_AXLE_Z),  hRR = pt(-(BUS_HALF_W - 0.2), BUS_REAR_AXLE_Z);
-  return {
-    y: (hFL + hFR + hRL + hRR) * 0.25,
-    pitch: Math.atan2((hRL + hRR) * 0.5 - (hFL + hFR) * 0.5, BUS_WHEELBASE),
-    roll: Math.atan2((hFL + hRL) * 0.5 - (hFR + hRR) * 0.5, BUS_WIDTH - 0.4)
-  };
+  const hw = BUS_HALF_W - 0.14;
+  const hl = BUS_HALF_L - 0.25;
+  const pts = [[hw, hl], [-hw, hl], [hw, 0], [-hw, 0], [hw, -hl], [-hw, -hl]];
+  let hits = 0, leftHits = 0, rightHits = 0;
+  for (const [lx, lz] of pts) {
+    const wx = cx + lx * cy + lz * sy;
+    const wz = cz - lx * sy + lz * cy;
+    const surfY = busSurfaceHeight(wx, wz, refY);
+    if (busPointBlocked(wx, wz, Math.max(refY, surfY), 0.20)) {
+      hits++;
+      if (lx > 0) leftHits++; else rightHits++;
+    }
+  }
+  return { hits, leftHits, rightHits };
 }
+
+function busHullBlocked(cx, cz, cyaw, refY) {
+  return countBusBlockedProbes(cx, cz, cyaw, refY).hits > 0;
+}
+
+function sampleBusTerrain(cx, cz, cyaw, refY) {
+  const sy = Math.sin(cyaw), cy = Math.cos(cyaw);
+  const baseRef = refY !== undefined ? refY : terrainHeight(cx, cz);
+  const pt = (lx, lz) => busSurfaceHeight(cx + lx * cy + lz * sy, cz - lx * sy + lz * cy, baseRef);
+  const hFL = pt(BUS_HALF_W - 0.22, BUS_FRONT_AXLE_Z);
+  const hFR = pt(-(BUS_HALF_W - 0.22), BUS_FRONT_AXLE_Z);
+  const hRL = pt(BUS_HALF_W - 0.22, BUS_REAR_AXLE_Z);
+  const hRR = pt(-(BUS_HALF_W - 0.22), BUS_REAR_AXLE_Z);
+  const y = (hFL + hFR + hRL + hRR) * 0.25;
+  const pitch = Math.max(-0.28, Math.min(0.28, Math.atan2(((hRL + hRR) - (hFL + hFR)) * 0.5, BUS_WHEELBASE)));
+  const roll = Math.max(-0.22, Math.min(0.22, Math.atan2(((hFL + hRL) - (hFR + hRR)) * 0.5, BUS_WIDTH - 0.44)));
+  return { y, pitch, roll };
+}
+
 
 function placeBusAtGoetheplatz() {
   if (!linienbus) { linienbus = createWeimarLinienbus(); scene.add(linienbus.root); }
@@ -7808,108 +7995,361 @@ function placeBusAtGoetheplatz() {
   linienbus.setNightFactor(busNightFactor, false);
 }
 
-function enterBus() {
+
+function resetBusToStreetStart() {
+  if (!linienbus) return;
+  const bx = linienbus.x, bz = linienbus.z;
+  let bestWay = null, bestD2 = Infinity;
+  for (const w of drivableRoadWays) {
+    if (!w.pts || w.pts.length < 2) continue;
+    for (let i = 0; i < w.pts.length - 1; i++) {
+      const a = w.pts[i], b = w.pts[i + 1];
+      const d2 = distToSegmentSq(bx, bz, a.x, a.z, b.x, b.z);
+      if (d2 < bestD2) { bestD2 = d2; bestWay = w; }
+    }
+  }
+  let rx = bx, rz = bz, ryaw = linienbus.yaw, label = 'Goetheplatz', placed = false;
+  if (bestWay) {
+    label = bestWay.name || 'Straße';
+    for (let i = 0; i < bestWay.pts.length - 1; i++) {
+      const p0 = bestWay.pts[i], p1 = bestWay.pts[i + 1];
+      if (Math.hypot(p1.x - p0.x, p1.z - p0.z) < 0.5) continue;
+      const yaw = Math.atan2(p1.x - p0.x, p1.z - p0.z);
+      const sy = busSurfaceHeight(p0.x, p0.z, bestWay.ys[i] ?? terrainHeight(p0.x, p0.z));
+      if (!busHullBlocked(p0.x, p0.z, yaw, sy)) { rx = p0.x; rz = p0.z; ryaw = yaw; placed = true; break; }
+    }
+    if (!placed) {
+      const p0 = bestWay.pts[0], p1 = bestWay.pts[1];
+      rx = p0.x; rz = p0.z; ryaw = Math.atan2(p1.x - p0.x, p1.z - p0.z); placed = true;
+    }
+  }
+  if (!placed) { placeBusAtGoetheplatz(); status('Linienbus zurückgesetzt: Goetheplatz'); return; }
+  const surf = sampleBusTerrain(rx, rz, ryaw);
+  linienbus.speed = 0; linienbus.steerAngle = 0;
+  linienbus.setPose(rx, surf.y, rz, ryaw, surf.pitch, surf.roll);
+  if (inBus) {
+    player.x = rx; player.y = surf.y; player.z = rz; player.yaw = ryaw + Math.PI;
+    if (busMode === 'passenger') syncAutopilotToNearestPoint(false);
+  }
+  status(`Linienbus zurückgesetzt an Straßenanfang (${label})`);
+}
+
+const LINIE2_STOPS = [
+  { name: 'Goetheplatz',             lat: 50.98155, lon: 11.32465, dest: '2  Bodelschwinghstr.' },
+  { name: 'Ernst-Thälmann-Straße',   lat: 50.98540, lon: 11.32540, dest: '2  Bodelschwinghstr.' },
+  { name: 'Hauptbahnhof',            lat: 50.99125, lon: 11.32635, dest: '2  Bodelschwinghstr.' },
+  { name: 'Friedensstraße / Atrium', lat: 50.98590, lon: 11.33120, dest: '2  Bodelschwinghstr.' },
+  { name: 'Hellerweg / EJBW',        lat: 50.98220, lon: 11.33720, dest: '2  Bodelschwinghstr.' },
+  { name: 'Jenaer Straße',           lat: 50.97810, lon: 11.33880, dest: '2  Bodelschwinghstr.' },
+  { name: 'Bodelschwinghstraße',     lat: 50.97080, lon: 11.34120, dest: '2  Shakespearestr.' },
+  { name: 'Jenaer Straße',           lat: 50.97810, lon: 11.33880, dest: '2  Shakespearestr.' },
+  { name: 'Friedensstraße / Atrium', lat: 50.98590, lon: 11.33120, dest: '2  Shakespearestr.' },
+  { name: 'Hauptbahnhof',            lat: 50.99125, lon: 11.32635, dest: '2  Shakespearestr.' },
+  { name: 'Goetheplatz',             lat: 50.98155, lon: 11.32465, dest: '2  Shakespearestr.' },
+  { name: 'Wielandplatz',            lat: 50.97691, lon: 11.32796, dest: '2  Shakespearestr.' },
+  { name: 'Poseckscher Garten',      lat: 50.97420, lon: 11.32120, dest: '2  Shakespearestr.' },
+  { name: 'Shakespearestraße',       lat: 50.97684, lon: 11.31250, dest: '2  Bodelschwinghstr.' },
+];
+
+function buildLinie2Route() {
+  const stopXZ = LINIE2_STOPS.map(s => { const [x, z] = llToXZ(s.lat, s.lon); return { ...s, x, z }; });
+  const buildFallbackLeg = (a, b, stopMeta) => {
+    const out = [], dist = Math.hypot(b.x - a.x, b.z - a.z), steps = Math.max(2, Math.ceil(dist / 6));
+    for (let i = 1; i <= steps; i++) {
+      const f = i / steps;
+      out.push({ x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, stop: i === steps ? stopMeta : null });
+    }
+    return out;
+  };
+  if (!drivableRoadWays.length) {
+    const pts = [];
+    for (let i = 0; i < stopXZ.length; i++) pts.push(...buildFallbackLeg(stopXZ[i], stopXZ[(i + 1) % stopXZ.length], stopXZ[(i + 1) % stopXZ.length]));
+    linie2Route = pts; return linie2Route;
+  }
+  const SNAP = 4.0, nodeMap = new Map(), nodes = [], adj = [];
+  const getNode = (x, z) => {
+    const key = Math.round(x / SNAP) + ',' + Math.round(z / SNAP);
+    let id = nodeMap.get(key);
+    if (id === undefined) { id = nodes.length; nodeMap.set(key, id); nodes.push({ x, z }); adj.push([]); }
+    return id;
+  };
+  for (const w of drivableRoadWays) {
+    const weight = w.tier === 'major' ? 1.0 : 1.25;
+    let prev = -1;
+    for (const p of w.pts) {
+      const id = getNode(p.x, p.z);
+      if (prev >= 0 && prev !== id) {
+        const d = Math.hypot(nodes[id].x - nodes[prev].x, nodes[id].z - nodes[prev].z);
+        if (d > 0.4 && d < 90) { adj[prev].push({ to: id, cost: d * weight }); adj[id].push({ to: prev, cost: d * weight }); }
+      }
+      prev = id;
+    }
+  }
+  const nearestNode = (tx, tz) => {
+    let best = -1, bestD2 = Infinity;
+    for (let i = 0; i < nodes.length; i++) {
+      if (!adj[i].length) continue;
+      const d2 = (nodes[i].x - tx) ** 2 + (nodes[i].z - tz) ** 2;
+      if (d2 < bestD2) { bestD2 = d2; best = i; }
+    }
+    return best;
+  };
+  const astar = (startId, goalId) => {
+    if (startId < 0 || goalId < 0 || startId === goalId) return null;
+    const gx = nodes[goalId].x, gz = nodes[goalId].z;
+    const gScore = new Float32Array(nodes.length).fill(1e12);
+    const cameFrom = new Int32Array(nodes.length).fill(-1);
+    const closed = new Uint8Array(nodes.length);
+    gScore[startId] = 0;
+    const heap = [{ id: startId, f: Math.hypot(nodes[startId].x - gx, nodes[startId].z - gz) }];
+    const push = (it) => { heap.push(it); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p].f <= heap[i].f) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; while (true) { let l = i * 2 + 1, r = l + 1, s = i; if (l < heap.length && heap[l].f < heap[s].f) s = l; if (r < heap.length && heap[r].f < heap[s].f) s = r; if (s === i) break; [heap[i], heap[s]] = [heap[s], heap[i]]; i = s; } } return top; };
+    let expanded = 0;
+    while (heap.length && expanded < 18000) {
+      const cur = pop().id;
+      if (cur === goalId) { const path = []; let k = goalId; while (k !== -1) { path.push(nodes[k]); k = cameFrom[k]; } return path.reverse(); }
+      if (closed[cur]) continue; closed[cur] = 1; expanded++;
+      for (const e of adj[cur]) {
+        if (closed[e.to]) continue;
+        const ng = gScore[cur] + e.cost;
+        if (ng < gScore[e.to]) { gScore[e.to] = ng; cameFrom[e.to] = cur; push({ id: e.to, f: ng + Math.hypot(nodes[e.to].x - gx, nodes[e.to].z - gz) }); }
+      }
+    }
+    return null;
+  };
+  const full = [];
+  for (let i = 0; i < stopXZ.length; i++) {
+    const a = stopXZ[i], b = stopXZ[(i + 1) % stopXZ.length];
+    const path = astar(nearestNode(a.x, a.z), nearestNode(b.x, b.z));
+    if (path && path.length >= 2) {
+      for (let j = 1; j < path.length; j++) {
+        const pPrev = path[j - 1], pCur = path[j], sub = Math.max(1, Math.ceil(Math.hypot(pCur.x - pPrev.x, pCur.z - pPrev.z) / 5));
+        for (let k = 1; k <= sub; k++) {
+          const f = k / sub;
+          full.push({ x: pPrev.x + (pCur.x - pPrev.x) * f, z: pPrev.z + (pCur.z - pPrev.z) * f, stop: (j === path.length - 1 && k === sub) ? b : null });
+        }
+      }
+    } else full.push(...buildFallbackLeg(a, b, b));
+  }
+  linie2Route = full;
+  return linie2Route;
+}
+
+function findNextRouteStop(startIdx) {
+  const n = linie2Route.length;
+  for (let k = 0; k < n; k++) {
+    const wp = linie2Route[(startIdx + k) % n];
+    if (wp.stop) return { stop: wp.stop, stepsAhead: k };
+  }
+  return null;
+}
+
+function syncAutopilotToNearestPoint(snapIfFar = true) {
+  if (!linienbus) return;
+  if (!linie2Route.length) buildLinie2Route();
+  if (!linie2Route.length) return;
+  let bestIdx = 0, bestD2 = Infinity;
+  for (let i = 0; i < linie2Route.length; i++) {
+    const d2 = (linie2Route[i].x - linienbus.x) ** 2 + (linie2Route[i].z - linienbus.z) ** 2;
+    if (d2 < bestD2) { bestD2 = d2; bestIdx = i; }
+  }
+  linie2WpIdx = (bestIdx + 1) % linie2Route.length;
+  linie2DwellTimer = 0;
+  const nxt = findNextRouteStop(linie2WpIdx);
+  if (nxt) { linie2NextStopName = nxt.stop.name; linienbus.setDestination(nxt.stop.dest); }
+  if (snapIfFar && bestD2 > 18 * 18) {
+    const p0 = linie2Route[bestIdx], p1 = linie2Route[(bestIdx + 1) % linie2Route.length];
+    const yaw = Math.atan2(p1.x - p0.x, p1.z - p0.z);
+    const surf = sampleBusTerrain(p0.x, p0.z, yaw);
+    linienbus.speed = 0; linienbus.steerAngle = 0;
+    linienbus.setPose(p0.x, surf.y, p0.z, yaw, surf.pitch, surf.roll);
+  }
+}
+
+function toggleBusModal(force) {
+  const el = $('busModal');
+  if (!el) return;
+  const open = force !== undefined ? force : !busModalOpen;
+  busModalOpen = open;
+  el.style.display = open ? 'block' : 'none';
+  for (const k in keys) keys[k] = false;
+  if (open && document.pointerLockElement) document.exitPointerLock();
+}
+
+function enterBus(mode = 'driver') {
   if (!linienbus || inBus || freeCam) return;
-  inBus = true; flying = false; velocityY = 0;
-  busCamYawOff = 0; busCamPitch = thirdPerson ? -0.14 : 0.0;
-  linienbus.setDriverVisible(thirdPerson);
+  toggleBusModal(false);
+  inBus = true;
+  busMode = mode === 'passenger' ? 'passenger' : 'driver';
+  flying = false; velocityY = 0; busCamYawOff = 0;
+  if (busMode === 'passenger') {
+    thirdPerson = false; busCamPitch = -0.02;
+    linienbus.setDriverVisible(true); linienbus.setDoorsOpen(false);
+    syncAutopilotToNearestPoint(true);
+    $('charInfo').textContent = `Charakter: ${currentChar.title} · Sicht: ${Math.round(currentChar.vision * 100)} % · Fahrgast (Linie 2)`;
+  } else {
+    busCamPitch = thirdPerson ? -0.14 : 0.0;
+    linienbus.setDriverVisible(thirdPerson);
+    linienbus.setDestination('2  Goetheplatz');
+  }
   if (playerRoot) playerRoot.visible = false;
 }
 
 function exitBus() {
   if (!linienbus || !inBus) return;
-  inBus = false; busBraking = false; linienbus.speed = 0;
-  linienbus.setDriverVisible(false);
-  linienbus.setNightFactor(busNightFactor, false);
-  let ex = linienbus.x, ez = linienbus.z;
-  for (const [lx, lz] of [[-2.35, 0.8], [-2.35, 4.3], [2.35, 0.8], [0, -7.2], [0, 7.2]]) {
+  inBus = false; busMode = 'parked'; busBraking = false; linie2DwellTimer = 0;
+  linienbus.speed = 0; linienbus.setDriverVisible(false); linienbus.setNightFactor(busNightFactor, false);
+  const candidates = [[-2.35, 0.8], [-2.35, 4.3], [2.35, 0.8], [0, -7.2], [0, 7.2]];
+  let ex = linienbus.x, ez = linienbus.z, ey = linienbus.y;
+  for (const [lx, lz] of candidates) {
     const pt = linienbus.getWorldPoint(lx, 0, lz);
-    if (!blocked(pt.x, pt.z, terrainHeight(pt.x, pt.z), 0.4)) { ex = pt.x; ez = pt.z; break; }
+    const sy = busSurfaceHeight(pt.x, pt.z, linienbus.y);
+    if (!busPointBlocked(pt.x, pt.z, sy, 0.35)) { ex = pt.x; ez = pt.z; ey = sy; break; }
   }
-  player.x = ex; player.z = ez; player.y = terrainHeight(ex, ez);
+  player.x = ex; player.z = ez; player.y = ey;
   player.yaw = linienbus.yaw + Math.PI; player.pitch = 0; velocityY = 0;
   if (playerRoot) playerRoot.visible = thirdPerson;
+  $('charInfo').textContent = `Charakter: ${currentChar.title} · Sicht: ${Math.round(currentChar.vision * 100)} % · ${thirdPerson ? '3. Person' : '1. Person'}`;
+}
+
+function updateAutopilotBus(dt) {
+  if (!linie2Route.length) buildLinie2Route();
+  if (!linie2Route.length) return;
+  const n = linie2Route.length;
+  if (linie2DwellTimer > 0) {
+    linie2DwellTimer -= dt;
+    linienbus.speed = Math.max(0, linienbus.speed - 10 * dt);
+    busBraking = true;
+    linienbus.setDoorsOpen(linie2DwellTimer > 0.7);
+    if (linie2DwellTimer <= 0) {
+      linienbus.setDoorsOpen(false);
+      const nxt = findNextRouteStop(linie2WpIdx);
+      if (nxt) { linie2NextStopName = nxt.stop.name; linienbus.setDestination(nxt.stop.dest); }
+    }
+    return;
+  }
+  if (linienbus.doorProgress > 0.12) { linienbus.setDoorsOpen(false); linienbus.speed = 0; busBraking = true; return; }
+  let safety = 0;
+  while (safety++ < 10) {
+    const wp = linie2Route[linie2WpIdx];
+    if (Math.hypot(wp.x - linienbus.x, wp.z - linienbus.z) < 5.5) {
+      if (wp.stop) {
+        linie2CurrentStopName = wp.stop.name; linienbus.setDestination(wp.stop.dest);
+        linie2DwellTimer = 4.2; linienbus.setDoorsOpen(true); linienbus.speed = 0; busBraking = true;
+        linie2WpIdx = (linie2WpIdx + 1) % n; return;
+      }
+      linie2WpIdx = (linie2WpIdx + 1) % n;
+    } else break;
+  }
+  const target = linie2Route[(linie2WpIdx + 2) % n];
+  let err = Math.atan2(target.x - linienbus.x, target.z - linienbus.z) - linienbus.yaw;
+  while (err > Math.PI) err -= Math.PI * 2;
+  while (err < -Math.PI) err += Math.PI * 2;
+  linienbus.steerAngle += (Math.max(-0.58, Math.min(0.58, err * 1.45)) - linienbus.steerAngle) * (1 - Math.exp(-8 * dt));
+  const nxt = findNextRouteStop(linie2WpIdx);
+  if (nxt) linie2NextStopName = nxt.stop.name;
+  let distToStop = 999;
+  if (nxt && nxt.stepsAhead <= 6) {
+    const swp = linie2Route[(linie2WpIdx + nxt.stepsAhead) % n];
+    distToStop = Math.hypot(swp.x - linienbus.x, swp.z - linienbus.z);
+  }
+  let targetSpeed = 11.2 * Math.max(0.36, 1 - Math.abs(err) * 0.85);
+  if (distToStop < 26) targetSpeed = Math.min(targetSpeed, Math.max(2.6, (distToStop / 26) * 10.5));
+  if (linienbus.speed < targetSpeed) { linienbus.speed = Math.min(targetSpeed, linienbus.speed + 3.8 * dt); busBraking = false; }
+  else { linienbus.speed = Math.max(targetSpeed, linienbus.speed - 7.5 * dt); busBraking = linienbus.speed - targetSpeed > 0.8; }
+  const yawStep = (linienbus.speed / BUS_WHEELBASE) * Math.tan(linienbus.steerAngle) * dt;
+  const candYaw = linienbus.yaw + yawStep + err * Math.min(1, 2.2 * dt) * (linienbus.speed > 0.5 ? 0.35 : 0);
+  linienbus.yaw = candYaw;
+  linienbus.x += Math.sin(candYaw) * linienbus.speed * dt;
+  linienbus.z += Math.cos(candYaw) * linienbus.speed * dt;
+  busMovedByPlayer = true;
 }
 
 function updateBus(dt) {
   if (!linienbus) return;
   const promptEl = $('busPrompt');
   if (inBus && !freeCam) {
-    const accelIn = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0);
-    const handbrake = !!keys['Space'];
-    const steerIn = (keys['KeyA'] ? 1 : 0) - (keys['KeyD'] ? 1 : 0);
-    let braking = handbrake;
-    if (handbrake) {
-      if (Math.abs(linienbus.speed) <= 15.5 * dt) linienbus.speed = 0;
-      else linienbus.speed -= Math.sign(linienbus.speed) * 15.5 * dt;
-    } else if (accelIn > 0) {
-      if (linienbus.speed < 0) { linienbus.speed = Math.min(0, linienbus.speed + 12 * dt); braking = true; }
-      else linienbus.speed = Math.min(14.5, linienbus.speed + 5.0 * dt);
-    } else if (accelIn < 0) {
-      if (linienbus.speed > 0.15) { linienbus.speed = Math.max(0, linienbus.speed - 12 * dt); braking = true; }
-      else linienbus.speed = Math.max(-4.5, linienbus.speed - 3.6 * dt);
+    if (busMode === 'passenger') {
+      updateAutopilotBus(dt);
     } else {
-      if (Math.abs(linienbus.speed) <= 2.6 * dt) linienbus.speed = 0;
-      else linienbus.speed -= Math.sign(linienbus.speed) * 2.6 * dt;
+      const accelIn = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0);
+      const handbrake = !!keys['Space'];
+      const steerIn = (keys['KeyA'] ? 1 : 0) - (keys['KeyD'] ? 1 : 0);
+      let braking = handbrake;
+      if (handbrake) linienbus.speed = Math.abs(linienbus.speed) <= 15.5 * dt ? 0 : linienbus.speed - Math.sign(linienbus.speed) * 15.5 * dt;
+      else if (accelIn > 0) { if (linienbus.speed < 0) { linienbus.speed = Math.min(0, linienbus.speed + 12 * dt); braking = true; } else linienbus.speed = Math.min(14.5, linienbus.speed + 5 * dt); }
+      else if (accelIn < 0) { if (linienbus.speed > 0.15) { linienbus.speed = Math.max(0, linienbus.speed - 12 * dt); braking = true; } else linienbus.speed = Math.max(-4.5, linienbus.speed - 3.6 * dt); }
+      else linienbus.speed = Math.abs(linienbus.speed) <= 2.6 * dt ? 0 : linienbus.speed - Math.sign(linienbus.speed) * 2.6 * dt;
+      busBraking = braking;
+      if (steerIn !== 0) linienbus.steerAngle = Math.max(-0.62, Math.min(0.62, linienbus.steerAngle + steerIn * 2.1 * dt));
+      else linienbus.steerAngle = Math.abs(linienbus.steerAngle) <= 2.8 * dt ? 0 : linienbus.steerAngle - Math.sign(linienbus.steerAngle) * 2.8 * dt;
+
+      const dYaw = (linienbus.speed / BUS_WHEELBASE) * Math.tan(linienbus.steerAngle) * dt;
+      const candYaw = linienbus.yaw + dYaw;
+      const stepX = Math.sin(candYaw) * linienbus.speed * dt;
+      const stepZ = Math.cos(candYaw) * linienbus.speed * dt;
+      const nx = linienbus.x + stepX, nz = linienbus.z + stepZ;
+      const currProbe = countBusBlockedProbes(linienbus.x, linienbus.z, linienbus.yaw, linienbus.y);
+      const nextProbe = countBusBlockedProbes(nx, nz, candYaw, linienbus.y);
+
+      if (nextProbe.hits === 0 || (currProbe.hits > 0 && nextProbe.hits < currProbe.hits)) {
+        linienbus.x = nx; linienbus.z = nz; linienbus.yaw = candYaw;
+        if (Math.abs(linienbus.speed) > 0.2) busMovedByPlayer = true;
+      } else {
+        const pushDir = nextProbe.leftHits > nextProbe.rightHits ? -1 : (nextProbe.rightHits > nextProbe.leftHits ? 1 : 0);
+        const sy = Math.sin(linienbus.yaw), cy = Math.cos(linienbus.yaw);
+        const slideCandidates = [
+          ...(pushDir !== 0 ? [
+            [linienbus.x + stepX * 0.72 + pushDir * cy * 0.22, linienbus.z + stepZ * 0.72 - pushDir * sy * 0.22, linienbus.yaw, 0.85],
+            [linienbus.x + stepX * 0.45 + pushDir * cy * 0.36, linienbus.z + stepZ * 0.45 - pushDir * sy * 0.36, linienbus.yaw - pushDir * 0.025, 0.75],
+          ] : []),
+          [linienbus.x + sy * linienbus.speed * dt * 0.75, linienbus.z + cy * linienbus.speed * dt * 0.75, linienbus.yaw, 0.8],
+          [nx, linienbus.z, linienbus.yaw, 0.65],
+          [linienbus.x, nz, linienbus.yaw, 0.65],
+        ];
+        let slid = false;
+        for (const [cx2, cz2, cyaw2, dampSpd] of slideCandidates) {
+          const p = countBusBlockedProbes(cx2, cz2, cyaw2, linienbus.y);
+          if (p.hits === 0 || (currProbe.hits > 0 && p.hits < currProbe.hits)) {
+            linienbus.x = cx2; linienbus.z = cz2; linienbus.yaw = cyaw2; linienbus.speed *= dampSpd; slid = true; break;
+          }
+        }
+        if (!slid) linienbus.speed = 0;
+      }
     }
-    busBraking = braking;
 
-    if (steerIn !== 0) linienbus.steerAngle = Math.max(-0.62, Math.min(0.62, linienbus.steerAngle + steerIn * 2.1 * dt));
-    else {
-      const rec = 2.8 * dt;
-      if (Math.abs(linienbus.steerAngle) <= rec) linienbus.steerAngle = 0;
-      else linienbus.steerAngle -= Math.sign(linienbus.steerAngle) * rec;
-    }
-
-    const candYaw = linienbus.yaw + (linienbus.speed / BUS_WHEELBASE) * Math.tan(linienbus.steerAngle) * dt;
-    const nx = linienbus.x + Math.sin(candYaw) * linienbus.speed * dt;
-    const nz = linienbus.z + Math.cos(candYaw) * linienbus.speed * dt;
-    if (!busHullBlocked(nx, nz, candYaw, linienbus.y + 0.35)) {
-      linienbus.x = nx; linienbus.z = nz; linienbus.yaw = candYaw;
-      if (Math.abs(linienbus.speed) > 0.2) busMovedByPlayer = true;
-    } else if (!busHullBlocked(nx, linienbus.z, linienbus.yaw, linienbus.y + 0.35)) {
-      linienbus.x = nx; linienbus.speed *= 0.55;
-    } else if (!busHullBlocked(linienbus.x, nz, linienbus.yaw, linienbus.y + 0.35)) {
-      linienbus.z = nz; linienbus.speed *= 0.55;
-    } else linienbus.speed = 0;
-
-    linienbus.x = Math.max(-19000, Math.min(19000, linienbus.x));
-    linienbus.z = Math.max(-19000, Math.min(19000, linienbus.z));
-    const surf = sampleBusTerrain(linienbus.x, linienbus.z, linienbus.yaw);
-    const damp = 1 - Math.exp(-10 * dt);
+    const surf = sampleBusTerrain(linienbus.x, linienbus.z, linienbus.yaw, linienbus.y);
+    const damp = 1 - Math.exp(-12 * dt);
     linienbus.y += (surf.y - linienbus.y) * damp;
     linienbus.pitch += (surf.pitch - linienbus.pitch) * damp;
     linienbus.roll += (surf.roll - linienbus.roll) * damp;
     if (thirdPerson && Math.abs(linienbus.speed) > 1.0 && Math.abs(busCamYawOff) > 0.001) busCamYawOff *= Math.exp(-1.2 * dt);
 
-    linienbus.setNightFactor(busNightFactor, busBraking);
+    linienbus.setNightFactor(busNightFactor, busBraking, linienbus.speed < -0.1);
     linienbus.updateVisuals(dt);
-    player.x = linienbus.x; player.y = linienbus.y; player.z = linienbus.z;
-    player.yaw = linienbus.yaw + Math.PI;
+    player.x = linienbus.x; player.y = linienbus.y; player.z = linienbus.z; player.yaw = linienbus.yaw + Math.PI;
 
     if (promptEl) {
       const kmh = Math.round(Math.abs(linienbus.speed) * 3.6);
-      const gear = linienbus.speed < -0.1 ? 'R' : 'D';
-      promptEl.textContent = `Linienbus 2 · ${kmh} km/h (${gear}) · WASD fahren · Leertaste bremsen · V Ansicht · E aussteigen`;
+      const doorTxt = linienbus.doorsOpen ? 'Türen offen' : 'Türen zu';
+      promptEl.textContent = busMode === 'passenger'
+        ? `Linie 2 Fahrgast · ${kmh} km/h · ${linie2DwellTimer > 0 ? `Halt: ${linie2CurrentStopName} (${doorTxt})` : `Nächster Halt: ${linie2NextStopName}`} · V Ansicht · E aussteigen`
+        : `Linienbus 2 · ${kmh} km/h (${linienbus.speed < -0.1 ? 'R' : 'D'}) · ${doorTxt} · WASD · R Türen · T Reset · V Ansicht · E aussteigen`;
       promptEl.style.display = 'block';
     }
   } else {
-    if (Math.abs(linienbus.speed) > 0.01) {
-      linienbus.speed *= Math.exp(-5 * dt);
-      if (Math.abs(linienbus.speed) < 0.05) linienbus.speed = 0;
-      linienbus.updateVisuals(dt);
-    }
+    if (Math.abs(linienbus.speed) > 0.01) { linienbus.speed *= Math.exp(-5 * dt); if (Math.abs(linienbus.speed) < 0.05) linienbus.speed = 0; }
     busBraking = false;
-    linienbus.setNightFactor(busNightFactor, false);
+    linienbus.setNightFactor(busNightFactor, false, false);
+    linienbus.updateVisuals(dt);
     if (promptEl) {
-      if (!freeCam && linienbus.isNearPlayer(player.x, player.z)) {
-        promptEl.textContent = 'E · In Weimarer Linienbus einsteigen (Solaris Urbino 12 H₂)';
+      if (!freeCam && !busModalOpen && linienbus.isNearPlayer(player.x, player.z)) {
+        promptEl.textContent = `E · Linienbus (Fahrer / Fahrgast) · R · ${linienbus.doorsOpen ? 'Türen schließen' : 'Türen öffnen'} · T · Bus-Reset`;
         promptEl.style.display = 'block';
       } else promptEl.style.display = 'none';
     }
   }
 }
-
 function syncCamera() {
   if (freeCam) {
     camera.position.set(camPos.x, camPos.y, camPos.z);
@@ -7932,6 +8372,11 @@ function syncCamera() {
       let camY = Math.max(linienbus.y + 3.8 - Math.sin(busCamPitch) * dist, groundY(camX, camZ) + 0.5);
       camera.position.set(camX, camY, camZ);
       camera.lookAt(linienbus.x, linienbus.y + 1.95, linienbus.z);
+    } else if (busMode === 'passenger') {
+      const eyePt = linienbus.getWorldPoint(-0.74, 1.98, 1.15);
+      camera.position.set(eyePt.x, eyePt.y, eyePt.z);
+      camera.rotation.y = linienbus.yaw + Math.PI + busCamYawOff;
+      camera.rotation.x = busCamPitch;
     } else {
       const eyePt = linienbus.getWorldPoint(0.76, 2.24, 4.72);
       camera.position.set(eyePt.x, eyePt.y, eyePt.z);
@@ -7939,7 +8384,7 @@ function syncCamera() {
       camera.rotation.x = busCamPitch;
     }
     if (playerRoot) playerRoot.visible = false;
-    linienbus.setDriverVisible(thirdPerson);
+    linienbus.setDriverVisible(busMode === 'passenger' ? true : thirdPerson);
     updateCelestialTargets(linienbus.x, linienbus.y, linienbus.z);
     return;
   }
@@ -7984,7 +8429,7 @@ function updateCelestialTargets(ax, ay, az) {
 
 const canvas = renderer.domElement;
 canvas.addEventListener('click', () => {
-  if ($('charModal').style.display === 'block' || $('ft').style.display === 'block' || mapOpen) return;
+  if ($('charModal').style.display === 'block' || busModalOpen || mapOpen) return;
   canvas.requestPointerLock();
 });
 document.addEventListener('pointerlockchange', () => {});
@@ -8027,18 +8472,31 @@ window.addEventListener('keydown', e => {
     if (e.code === 'Escape') toggleWorldMap(false);
     return;
   }
-  if (e.code === 'KeyT' && !e.repeat) { e.preventDefault(); toggleFastTravel(); return; }
-  const ftOpen = $('ft').style.display === 'block';
+  if (busModalOpen) {
+    if (e.code === 'Escape' || e.code === 'KeyE') { toggleBusModal(false); return; }
+    if (e.code === 'Digit1') { enterBus('driver'); return; }
+    if (e.code === 'Digit2') { enterBus('passenger'); return; }
+    return;
+  }
   if (e.code === 'Escape') {
-    if (ftOpen) { toggleFastTravel(false); return; }
     $('charModal').style.display = 'none';
     return;
   }
-  if (ftOpen) return;
   keys[e.code] = true;
+  if (e.code === 'KeyT' && !e.repeat) {
+    e.preventDefault();
+    resetBusToStreetStart();
+    return;
+  }
+  if (e.code === 'KeyR' && !e.repeat && linienbus) {
+    if (inBus || linienbus.isNearPlayer(player.x, player.z)) {
+      const opened = linienbus.toggleDoors();
+      status(opened ? 'Linienbus-Türen geöffnet (R)' : 'Linienbus-Türen geschlossen (R)');
+    }
+  }
   if (e.code === 'KeyE' && !e.repeat && !freeCam) {
     if (inBus) exitBus();
-    else if (linienbus && linienbus.isNearPlayer(player.x, player.z)) enterBus();
+    else if (linienbus && linienbus.isNearPlayer(player.x, player.z)) toggleBusModal(true);
   }
   if (e.code === 'KeyV') {
     thirdPerson = !thirdPerson;
@@ -8050,6 +8508,9 @@ window.addEventListener('keydown', e => {
   if (e.code === 'Space') e.preventDefault();
 });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
+if ($('busChooseDriver')) $('busChooseDriver').onclick = (e) => { e.target.blur(); enterBus('driver'); };
+if ($('busChoosePassenger')) $('busChoosePassenger').onclick = (e) => { e.target.blur(); enterBus('passenger'); };
+if ($('busModalClose')) $('busModalClose').onclick = (e) => { e.target.blur(); toggleBusModal(false); };
 
 $('viewBtn').onclick = () => {
   thirdPerson = !thirdPerson;
@@ -8062,6 +8523,7 @@ const FLAT_DEST = FAST_TRAVEL.flatMap(g => g.places);
 
 function toggleFastTravel(force) {
   const el = $('ft');
+  if (!el) return;
   const open = force !== undefined ? force : el.style.display !== 'block';
   el.style.display = open ? 'block' : 'none';
   for (const k in keys) keys[k] = false;
@@ -8115,30 +8577,6 @@ function fastTravelTo(place, plz) {
   status(`Schnellreise: ${place.name} (${plz})`);
 }
 
-$('ftOpen').onclick = e => { e.target.blur(); toggleFastTravel(); };
-$('ftClose').onclick = e => { e.target.blur(); toggleFastTravel(false); };
-(function fillFT() {
-  const g = $('ftGrid');
-  for (const group of FAST_TRAVEL) {
-    const box = document.createElement('div');
-    box.className = 'plz';
-    const title = document.createElement('div');
-    title.className = 'plz-title';
-    title.textContent = group.label;
-    box.appendChild(title);
-    for (const place of group.places) {
-      const btn = document.createElement('button');
-      btn.className = 'dest';
-      btn.textContent = place.name;
-      btn.onclick = e => {
-        e.target.blur();
-        fastTravelTo(place, group.plz);
-      };
-      box.appendChild(btn);
-    }
-    g.appendChild(box);
-  }
-})();
 
 // ---------------------------------------------------------------------------
 // Interaktive Hauptansicht-Karte (Tab) mit Schnellreise-Markern
