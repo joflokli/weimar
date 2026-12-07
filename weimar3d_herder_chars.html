@@ -7073,29 +7073,92 @@ function makePlainHumanoid(opts) {
     const head = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.30, 0.28), whiteMat);
     head.position.set(0, 1.58, 0);
     g.add(head);
-    for (const sx of [-1, 1]) {
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.55, 0.11), whiteMat);
-      arm.position.set(sx * 0.28, 1.12, 0);
-      g.add(arm);
-    }
-    for (const sx of [-1, 1]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.70, 0.13), whiteMat);
-      leg.position.set(sx * 0.11, 0.40, 0);
-      g.add(leg);
-    }
+
+    const armL = new THREE.Group();
+    armL.position.set(-0.28, 1.395, 0);
+    const armLMesh = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.55, 0.11), whiteMat);
+    armLMesh.position.set(0, -0.275, 0);
+    armL.add(armLMesh);
+    g.add(armL);
+
+    const armR = new THREE.Group();
+    armR.position.set(0.28, 1.395, 0);
+    const armRMesh = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.55, 0.11), whiteMat);
+    armRMesh.position.set(0, -0.275, 0);
+    armR.add(armRMesh);
+    g.add(armR);
+
+    const legL = new THREE.Group();
+    legL.position.set(-0.11, 0.75, 0);
+    const legLMesh = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.70, 0.13), whiteMat);
+    legLMesh.position.set(0, -0.35, 0);
+    legL.add(legLMesh);
+    g.add(legL);
+
+    const legR = new THREE.Group();
+    legR.position.set(0.11, 0.75, 0);
+    const legRMesh = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.70, 0.13), whiteMat);
+    legRMesh.position.set(0, -0.35, 0);
+    legR.add(legRMesh);
+    g.add(legR);
+
     if (opts.cane) {
       const cane = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.15, 6), darkMat);
-      cane.position.set(0.38, 0.58, 0.15);
+      cane.position.set(0.10, -0.815, 0.15);
       cane.rotation.z = -0.25;
-      g.add(cane);
+      armR.add(cane);
       const tip = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 4), greyMat);
-      tip.position.set(0.52, 0.05, 0.15);
-      g.add(tip);
+      tip.position.set(0.24, -1.345, 0.15);
+      armR.add(tip);
     }
+
+    g.userData.rig = { armL, armR, legL, legR, hasCane: !!opts.cane };
   }
 
   g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   return g;
+}
+
+let walkPhase = 0;
+let walkBlend = 0;
+let floatTime = 0;
+
+function updateCharacterAnim(dt, movedDist) {
+  const rig = playerRoot && playerRoot.userData && playerRoot.userData.rig;
+  if (!rig) return;
+
+  const smooth = 1 - Math.exp(-12 * dt);
+  let tArmL = 0, tArmR = 0, tLegL = 0, tLegR = 0;
+
+  if (flying) {
+    floatTime += dt;
+    const baseTilt = 25 * Math.PI / 180; // 25 deg backward (+rotation.x)
+    const swayLeg = Math.sin(floatTime * 2.2) * 0.04;
+    const swayArm = Math.cos(floatTime * 2.0) * 0.04;
+    tLegL = baseTilt + swayLeg;
+    tLegR = baseTilt - swayLeg;
+    tArmL = baseTilt + 0.03 + swayArm;
+    tArmR = baseTilt + 0.03 - swayArm;
+    walkBlend += (0 - walkBlend) * smooth;
+  } else {
+    const isMoving = movedDist > 0.0005;
+    if (isMoving) {
+      walkPhase += movedDist * 3.1;
+      walkBlend += (1 - walkBlend) * (1 - Math.exp(-14 * dt));
+    } else {
+      walkBlend += (0 - walkBlend) * (1 - Math.exp(-12 * dt));
+    }
+    const swing = Math.sin(walkPhase) * 0.68 * walkBlend;
+    tLegL = swing;
+    tLegR = -swing;
+    tArmL = -swing;
+    tArmR = rig.hasCane ? 0 : swing;
+  }
+
+  rig.armL.rotation.x += (tArmL - rig.armL.rotation.x) * smooth;
+  rig.armR.rotation.x += (tArmR - rig.armR.rotation.x) * smooth;
+  rig.legL.rotation.x += (tLegL - rig.legL.rotation.x) * smooth;
+  rig.legR.rotation.x += (tLegR - rig.legR.rotation.x) * smooth;
 }
 
 function applyCharacter(def) {
@@ -7800,6 +7863,7 @@ function animate() {
   const dt = Math.min(0.05, clock.getDelta());
   updateDayNight(dt);
 
+  let movedDist = 0;
   if (freeCam) {
     // True detached Free Camera: 4x PC walking speed, moves freely in 3D, PC stays put!
     const fcSpeed = currentChar.speed * 4 * (keys['ShiftLeft'] || keys['ShiftRight'] ? 1.85 : 1);
@@ -7818,6 +7882,7 @@ function animate() {
       camPos.z += (vz / len3) * fcSpeed * dt;
     }
   } else {
+    const prevX = player.x, prevZ = player.z;
     const speed = currentChar.speed * (keys['ShiftLeft'] || keys['ShiftRight'] ? 1.85 : 1);
     let dx = 0, dz = 0;
     if (keys['KeyW']) { dx -= Math.sin(player.yaw); dz -= Math.cos(player.yaw); }
@@ -7832,6 +7897,7 @@ function animate() {
       if (!blocked(nx, player.z)) player.x = nx;
       if (!blocked(player.x, nz)) player.z = nz;
     }
+    movedDist = Math.hypot(player.x - prevX, player.z - prevZ);
 
     const roof = buildingAt(player.x, player.z);
     const gy = Math.max(groundY(player.x, player.z),
@@ -7856,6 +7922,7 @@ function animate() {
   player.x = Math.max(-lim, Math.min(lim, player.x));
   player.z = Math.max(-lim, Math.min(lim, player.z));
 
+  updateCharacterAnim(dt, movedDist);
   syncCamera();
   drawHUD();
   renderer.render(scene, camera);
