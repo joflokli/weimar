@@ -1087,6 +1087,52 @@ function detectExtraLandmark(tags, outer) {
       (Math.hypot(bb.cx - (-255), bb.cy - 245) < 36 && bb.dy > bb.dx * 1.1 && bb.dy > 30 && areaAbs > 500)) {
     return { name: name || 'mon ami (Jugend- und Kulturzentrum)', style: 'monami', height: 12.6, roof: 'hipped', roofColor: '#4a5057', wall: '#dcded9', trim: '#a65442', feature: 'monami' };
   }
+// Weimarer Marktplatz-Ensemble (Markt 2–23: Nord-, Ost- & Südseite)
+  const hNum = parseInt(hnr, 10);
+  if (street === 'Markt' || name.includes('Stadthaus') || name.includes('Hotel Elephant') || name.includes('Schwarzen Bären') || name.includes('Hofapotheke')) {
+    if (name.includes('Stadthaus') || (street === 'Markt' && hNum === 10)) {
+      return { name: name || 'Stadthaus (Tourist-Information)', style: 'markt_stadthaus', height: 11.8, roof: 'gable', roofColor: '#484d54', wall: '#eeede7', trim: '#4f6e44', feature: 'markt_stadthaus' };
+    }
+    if (street === 'Markt' && (hNum === 11 || hNum === 12)) {
+      return { name: name || 'Cranachhaus / Markt 12', style: 'markt_cranach', height: 12.2, roof: 'gable', roofColor: '#4a4e54', wall: '#9c9791', trim: '#d8978b', feature: 'markt_cranach' };
+    }
+    if (street === 'Markt' && (hNum === 13 || hNum === 14)) {
+      return { name: name || 'Markt ' + hnr, style: 'markt_house', height: 11.6, roof: 'gable', roofColor: '#454a52', wall: '#e8d59a', trim: '#f2eee4', floors: 3 };
+    }
+    if (name.includes('Hotel Elephant') || (street === 'Markt' && hNum === 19)) {
+      return { name: 'Hotel Elephant', style: 'markt_elephant', height: 14.5, roof: 'mansard', roofColor: '#363b42', wall: '#e6e2d6', trim: '#f4f1e8', feature: 'markt_elephant' };
+    }
+    if (name.includes('Schwarzen Bären') || (street === 'Markt' && hNum === 20)) {
+      return { name: 'Zum Schwarzen Bären', style: 'markt_baer', height: 12.8, roof: 'gable', roofColor: '#3a3f46', wall: '#eae5d8', trim: '#8c3a32', feature: 'markt_baer' };
+    }
+    if (street === 'Markt' && hNum === 21) {
+      return { name: 'Roxanne & C. Keller Galerie (Markt 21)', style: 'markt_house', height: 13.0, roof: 'gable', roofColor: '#9c4b36', wall: '#e6d28b', trim: '#f2ead4', floors: 4, shopColor: '#2d2926' };
+    }
+    if (street === 'Markt' && hNum === 22) {
+      return { name: 'Harry Oeke Juwelier (Markt 22)', style: 'markt_house', height: 12.4, roof: 'gable', roofColor: '#9c4b36', wall: '#899978', trim: '#e6dec8', floors: 3, shopColor: '#c9a64c' };
+    }
+    if (street === 'Markt' && hNum === 23) {
+      return { name: 'Uhrenwelt (Markt 23)', style: 'markt_house', height: 11.8, roof: 'gable', roofColor: '#9c4b36', wall: '#eceae4', trim: '#d8d4ca', floors: 3, shopColor: '#32363a' };
+    }
+    if (street === 'Markt' && hNum === 2) {
+      return { name: 'Hibrido (Markt 2)', style: 'markt_house', height: 11.4, roof: 'gable', roofColor: '#5c6066', wall: '#dbb468', trim: '#efe4c8', floors: 3, shopColor: '#3b3732' };
+    }
+    if (street === 'Markt' && hNum === 3) {
+      return { name: 'Café am Markt (Markt 3)', style: 'markt_house', height: 11.4, roof: 'gable', roofColor: '#b3553a', wall: '#cfd4be', trim: '#ecebe2', floors: 3, shopColor: '#59554d' };
+    }
+    if (name.includes('Hofapotheke') || (street === 'Markt' && hNum === 4)) {
+      return { name: 'Hofapotheke (Markt 4)', style: 'markt_hofapotheke', height: 12.0, roof: 'gable', roofColor: '#b3553a', wall: '#e3dece', trim: '#8c3d32', feature: 'markt_hofapotheke' };
+    }
+    if (street === 'Markt' && hNum === 5) {
+      return { name: 'Markt 5', style: 'markt_house', height: 11.8, roof: 'gable', roofColor: '#b3553a', wall: '#c5ccd1', trim: '#f0f2f4', floors: 3, shopColor: '#474c52' };
+    }
+    if (street === 'Markt' && hNum === 6) {
+      return { name: 'Sorpresa (Markt 6)', style: 'markt_house', height: 12.6, roof: 'gable', roofColor: '#b85438', wall: '#d97a63', trim: '#f2ece6', floors: 3, shopColor: '#8f392c' };
+    }
+    if (street === 'Markt' && (hNum === 7 || hNum === 8 || hNum === 9)) {
+      return { name: 'Modepassage am Markt', style: 'markt_house', height: 11.8, roof: 'gable', roofColor: '#b85438', wall: '#e0dac8', trim: '#f2eee4', floors: 3, shopColor: '#44484d' };
+    }
+  }
   return null;
 }
 
@@ -5059,6 +5105,465 @@ function buildDNT(group, b, spec, fh) {
   }
   updateDayNight(0);
 }
+// ===========================================================================
+// HISTORISCHES RATHAUS (Bild 1) + MARKTPLATZ-PFLASTER + NEPTUNBRUNNEN (Bild 4 & 5)
+// ===========================================================================
+function buildRathaus(group, b, spec, fh) {
+  const M = schlossMaterials();
+  const shape = shapeFromBuilding(b);
+  const h = b.height || 14.2;
+  const baseY = fh.avgY;
+  const plinthDepth = Math.max(1.5, fh.avgY - fh.minY + 1.5);
+
+  const plinthGeo = new THREE.ExtrudeGeometry(shape, { depth: plinthDepth, bevelEnabled: false });
+  plinthGeo.rotateX(-Math.PI / 2);
+  const plinth = new THREE.Mesh(plinthGeo, M.stone);
+  plinth.position.y = -plinthDepth + 0.05;
+  group.add(plinth);
+
+  // Neo-Gothic pointed-arch 3-story cream-sandstone bay texture (Image 1!)
+  const rathausBayTex = pxCanvasTex(32, 96, (ctx) => {
+    ctx.fillStyle = '#dcd7c4'; ctx.fillRect(0, 0, 32, 96);
+    for (let y = 0; y < 96; y += 8) {
+      ctx.fillStyle = 'rgba(150,142,120,0.25)'; ctx.fillRect(0, y, 32, 1);
+    }
+    // Neo-Gothic vertical pilasters & crenellated eaves frieze
+    ctx.fillStyle = '#ebe6d6'; ctx.fillRect(0, 0, 3, 96); ctx.fillRect(29, 0, 3, 96);
+    ctx.fillStyle = '#ece7d8'; ctx.fillRect(0, 0, 32, 5);
+    for (let x = 2; x < 30; x += 6) { ctx.fillStyle = '#9c9582'; ctx.fillRect(x, 4, 3, 2); }
+    ctx.fillStyle = '#ede8d8'; ctx.fillRect(0, 33, 32, 2); ctx.fillRect(0, 64, 32, 2);
+
+    // 3 stories of Neo-Gothic pointed-arch (Spitzbogen) windows!
+    for (const [wy, wh] of [[10, 18], [40, 19], [70, 20]]) {
+      ctx.fillStyle = '#efeadd'; ctx.fillRect(8, wy + 5, 16, wh - 5);
+      // Pointed arch silhouette
+      ctx.fillStyle = '#252b30';
+      ctx.beginPath();
+      ctx.moveTo(10, wy + wh);
+      ctx.lineTo(10, wy + 7);
+      ctx.lineTo(16, wy);
+      ctx.lineTo(22, wy + 7);
+      ctx.lineTo(22, wy + wh);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#8d8676';
+      ctx.fillRect(15, wy + 3, 2, wh - 3); // Gothic tracery mullion
+      ctx.fillRect(10, wy + Math.floor(wh * 0.55), 12, 1);
+    }
+  });
+
+  const rathMat = new THREE.MeshLambertMaterial({ map: rathausBayTex });
+  const bodyGeo = extrudePolygonWithNormalizedUV(shape, h, 3.6);
+  const body = new THREE.Mesh(bodyGeo, [M.slate, rathMat]);
+  body.castShadow = body.receiveShadow = true;
+  group.add(body);
+
+  addPolygonRoof(group, b.outer, h, 2.8, M.slate);
+
+  // Align front architectural attachments onto the East Marktplatz facade!
+  let eastAngle = 0, bestLen = -1;
+  for (let i = 0; i < b.outer.length; i++) {
+    const a = b.outer[i], q = b.outer[(i + 1) % b.outer.length];
+    const edx = q.x - a.x, edz = -(q.y - a.y), len = Math.hypot(edx, edz);
+    if (len > bestLen && Math.abs(edz) > Math.abs(edx)) {
+      bestLen = len;
+      // local +Z along the facade, local +X pointing East onto Marktplatz
+      eastAngle = -Math.atan2(edx, edz);
+    }
+  }
+  const bb = boundsOf(b.outer);
+  const wrap = new THREE.Group();
+  wrap.position.set(bb.cx, 0, -bb.cy);
+  wrap.rotation.y = eastAngle;
+  group.add(wrap);
+
+  const ca = Math.cos(eastAngle), sa = Math.sin(eastAngle);
+  let maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const p of b.outer) {
+    const vx = p.x - bb.cx, vz = -p.y - (-bb.cy);
+    const lx = vx * ca - vz * sa, lz = vx * sa + vz * ca;
+    if (lx > maxX) maxX = lx;
+    if (lz < minZ) minZ = lz; if (lz > maxZ) maxZ = lz;
+  }
+  const midZ = (minZ + maxZ) / 2;
+  const stoneMat = new THREE.MeshLambertMaterial({ color: 0xdcd7c4 });
+  const trimMat  = new THREE.MeshLambertMaterial({ color: 0xeee9da });
+
+  // 1. Central 3-arch projecting Neo-Gothic Loggia Balcony Porch + Steps + 6 Hanging Flags (Image 1!)
+  const porchW = 10.6, porchH = 5.4, porchD = 2.8;
+  const porch = new THREE.Mesh(new THREE.BoxGeometry(porchD, porchH, porchW), stoneMat);
+  porch.position.set(maxX + porchD / 2 - 0.2, porchH / 2, midZ);
+  porch.castShadow = true;
+  wrap.add(porch);
+  for (const dz of [-3.2, 0, 3.2]) {
+    const archVoid = new THREE.Mesh(new THREE.BoxGeometry(porchD + 0.2, 4.1, 2.2), M.dark);
+    archVoid.position.set(maxX + porchD / 2 - 0.1, 2.05, midZ + dz);
+    wrap.add(archVoid);
+  }
+  const steps = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.75, porchW + 0.6), M.stone);
+  steps.position.set(maxX + porchD + 0.5, 0.35, midZ);
+  wrap.add(steps);
+  // Traceried stone balcony parapet + 6 iconic vertical hanging flags (Image 1!)
+  const balcRail = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.15, porchW + 0.3), trimMat);
+  balcRail.position.set(maxX + porchD - 0.2, porchH + 0.58, midZ);
+  wrap.add(balcRail);
+
+  const flagColors = [0x1c4587, 0xd4a62a, 0xc82828, 0xc99c26, 0x2c7a42, 0xeaeae6];
+  for (let i = 0; i < 6; i++) {
+    const fz = midZ - 6.8 + i * 2.7;
+    const flag = new THREE.Mesh(new THREE.BoxGeometry(0.08, 4.4, 0.75), new THREE.MeshLambertMaterial({ color: flagColors[i] }));
+    flag.position.set(maxX + 0.28, 9.2, fz);
+    wrap.add(flag);
+  }
+
+  // 2. 2-Tier Crenellated Neo-Gothic Clock & Carillon Tower (Image 1!)
+  const t1W = 9.4, t1H = 4.2, t1D = 3.2;
+  const t1 = new THREE.Mesh(new THREE.BoxGeometry(t1D, t1H, t1W), stoneMat);
+  t1.position.set(maxX - t1D / 2 + 0.2, h + t1H / 2, midZ);
+  t1.castShadow = true;
+  wrap.add(t1);
+  // Battlements (Zinnen) along tier 1
+  for (let z = -t1W / 2 + 0.4; z <= t1W / 2 - 0.4; z += 1.2) {
+    const zinn = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.55, 0.65), trimMat);
+    zinn.position.set(maxX + 0.05, h + t1H + 0.27, midZ + z);
+    wrap.add(zinn);
+  }
+  // Golden-rimmed round Rathaus clock dial on tier 1 + flanking paired Gothic arches
+  const clockDial = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.1), M.clockDial);
+  clockDial.rotation.y = Math.PI / 2;
+  clockDial.position.set(maxX + 0.26, h + 2.1, midZ);
+  wrap.add(clockDial);
+  for (const dz of [-3.1, 3.1]) {
+    const gWin = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.0, 1.3), M.dark);
+    gWin.position.set(maxX + 0.22, h + 2.0, midZ + dz);
+    wrap.add(gWin);
+  }
+  // Upper square crenellated Glockenspiel belfry turret
+  const t2W = 3.4, t2H = 5.4;
+  const t2 = new THREE.Mesh(new THREE.BoxGeometry(t2W, t2H, t2W), stoneMat);
+  t2.position.set(maxX - t2W / 2 + 0.2, h + t1H + t2H / 2, midZ);
+  t2.castShadow = true;
+  wrap.add(t2);
+  const bellArch = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.6, 1.4), M.dark);
+  bellArch.position.set(maxX + 0.25, h + t1H + 2.5, midZ);
+  wrap.add(bellArch);
+  for (const [bx, bz] of [[1.4, -1.4], [1.4, 0], [1.4, 1.4], [-1.4, -1.4], [-1.4, 1.4]]) {
+    const z2 = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.6, 0.5), trimMat);
+    z2.position.set(maxX - t2W / 2 + 0.2 + bx, h + t1H + t2H + 0.3, midZ + bz);
+    wrap.add(z2);
+  }
+
+  // North Gothic Carriage Archway linking Rathaus toward Markt 2 (Image 1 right!)
+  const archWall = new THREE.Mesh(new THREE.BoxGeometry(2.4, 7.6, 6.2), stoneMat);
+  archWall.position.set(maxX - 1.2, 3.8, minZ - 3.0);
+  wrap.add(archWall);
+  const archHole = new THREE.Mesh(new THREE.BoxGeometry(2.6, 4.6, 3.4), M.dark);
+  archHole.position.set(maxX - 1.2, 2.3, minZ - 3.0);
+  wrap.add(archHole);
+
+  // =========================================================================
+  // MARKTPLATZ PAVING + NEPTUNBRUNNEN (Images 4 & 5) + 4 GREEN TWIN-GLOBE LANTERNS
+  // =========================================================================
+  const mGroup = new THREE.Group();
+  group.add(mGroup);
+
+  // Iconic dark granite cobblestone Marktplatz with pale grey diagonal X & cross bands (Images 2, 3, 4!)
+  const marktPaveTex = pxCanvasTex(128, 128, (ctx) => {
+    ctx.fillStyle = '#6f6c66'; ctx.fillRect(0, 0, 128, 128);
+    for (let y = 0; y < 128; y += 4) for (let x = 0; x < 128; x += 4) {
+      const v = (x * 3 + y * 5) % 5;
+      ctx.fillStyle = v === 0 ? '#625f59' : (v === 2 ? '#7c7972' : '#6f6c66');
+      ctx.fillRect(x, y, 3, 3);
+    }
+    // Pale grey granite architectural diagonal & cross bands
+    ctx.strokeStyle = '#b4b2aa'; ctx.lineWidth = 3;
+    ctx.strokeRect(6, 6, 116, 116);
+    ctx.beginPath();
+    ctx.moveTo(6, 6); ctx.lineTo(122, 122);
+    ctx.moveTo(122, 6); ctx.lineTo(6, 122);
+    ctx.moveTo(64, 6); ctx.lineTo(64, 122);
+    ctx.moveTo(6, 64); ctx.lineTo(122, 64);
+    ctx.stroke();
+  }, 1, 1);
+
+  const mY = terrainHeight(0, 0) + 0.08 - baseY;
+  const marktFloor = new THREE.Mesh(
+    new THREE.BoxGeometry(50, 0.35, 56),
+    new THREE.MeshLambertMaterial({ map: marktPaveTex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+  );
+  marktFloor.position.set(1.0, mY - 0.16, -2.0);
+  marktFloor.receiveShadow = true;
+  mGroup.add(marktFloor);
+
+  // NEPTUNBRUNNEN (Images 4 & 5 — North-center of Marktplatz in front of Hofapotheke!)
+  const nx = -3.0, nz = -19.0;
+  const fY = terrainHeight(nx, nz) + 0.08 - baseY;
+  const neptun = new THREE.Group();
+  neptun.position.set(nx, fY, nz);
+  mGroup.add(neptun);
+
+  const sandMat = new THREE.MeshLambertMaterial({ color: 0xbcae93 });
+  const sandDark = new THREE.MeshLambertMaterial({ color: 0x998c74 });
+  const mossWaterMat = new THREE.MeshLambertMaterial({ color: 0x5c7f33 }); // iconic green water in Image 5!
+  const blackIron = new THREE.MeshLambertMaterial({ color: 0x1e2226 });
+  const goldCrown = new THREE.MeshLambertMaterial({ color: 0xd9b53b });
+
+  // Octagonal sandstone basin rim & green water surface
+  const basinOuter = new THREE.Mesh(new THREE.CylinderGeometry(3.85, 3.95, 0.92, 8), sandMat);
+  basinOuter.position.y = 0.46;
+  basinOuter.castShadow = basinOuter.receiveShadow = true;
+  neptun.add(basinOuter);
+  const waterDisk = new THREE.Mesh(new THREE.CylinderGeometry(3.48, 3.48, 0.08, 8), mossWaterMat);
+  waterDisk.position.y = 0.80;
+  neptun.add(waterDisk);
+
+  // Center "QUOS EGO" inscribed sandstone pedestal (Image 5)
+  const quosTex = pxCanvasTex(48, 24, (ctx) => {
+    ctx.fillStyle = '#bcae93'; ctx.fillRect(0, 0, 48, 24);
+    ctx.strokeStyle = '#877a63'; ctx.strokeRect(2, 2, 44, 20);
+    ctx.fillStyle = '#5c5240'; ctx.font = 'bold 7px serif'; ctx.textAlign = 'center';
+    ctx.fillText('QUOS EGO', 24, 15);
+  });
+  const fPed = new THREE.Mesh(new THREE.BoxGeometry(1.45, 1.35, 1.45), new THREE.MeshLambertMaterial({ map: quosTex }));
+  fPed.position.y = 1.35;
+  fPed.castShadow = true;
+  neptun.add(fPed);
+
+  // Sandstone Neptune Statue + Golden Crown + Tall Black 3-Pronged Trident (Image 5!)
+  const nLegs = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 1.1, 8), sandMat);
+  nLegs.position.y = 2.55;
+  neptun.add(nLegs);
+  const nTorso = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.95, 0.42), sandMat);
+  nTorso.position.y = 3.45;
+  neptun.add(nTorso);
+  const nHead = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), sandMat);
+  nHead.position.y = 4.15;
+  neptun.add(nHead);
+  const nCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 0.16, 8), goldCrown);
+  nCrown.position.y = 4.38;
+  neptun.add(nCrown);
+  // Tall black wrought-iron trident angled up-left (Image 5)
+  const trident = new THREE.Group();
+  trident.position.set(-0.55, 3.1, 0.25);
+  trident.rotation.z = 0.28;
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 3.6, 6), blackIron);
+  trident.add(shaft);
+  const crossBar = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.07, 0.07), blackIron);
+  crossBar.position.y = 1.65;
+  trident.add(crossBar);
+  for (const px of [-0.30, 0, 0.30]) {
+    const prong = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.55, 5), blackIron);
+    prong.position.set(px, 1.95, 0);
+    trident.add(prong);
+  }
+  neptun.add(trident);
+  // Small triton/putto with dolphin + sparkling water arc jet
+  const triton = new THREE.Mesh(new THREE.SphereGeometry(0.34, 7, 6), sandDark);
+  triton.position.set(0.38, 2.32, 0.35);
+  neptun.add(triton);
+  const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 1.35, 6), new THREE.MeshBasicMaterial({ color: 0xdff5ff }));
+  jet.position.set(0.38, 1.5, 0.72);
+  jet.rotation.x = 0.35;
+  neptun.add(jet);
+
+  addBoxCollider(nx - 3.8, nz - 3.8, nx + 3.8, nz + 3.8, baseY + fY + 1.5);
+
+  // 4 Classical Dark-Green Twin-Globe Marktplatz Lanterns (Images 1, 4 & 5 — hooked to theatreLights!)
+  const greenIron = new THREE.MeshLambertMaterial({ color: 0x2d4a3f });
+  const mLamps = [
+    [-17.5,  3.5],  // in front of Rathaus steps (Image 1!)
+    [  4.5, -21.5], // beside Neptunbrunnen / Hofapotheke (Image 5!)
+    [ 19.0, -14.5], // in front of Stadthaus / Tourist-Info (Image 4!)
+    [ 16.5,  17.5]  // South-East toward Hotel Elephant
+  ];
+  for (const [lx, lz] of mLamps) {
+    const lY = terrainHeight(lx, lz) + 0.08 - baseY;
+    const lamp = new THREE.Group();
+    lamp.position.set(lx, lY, lz);
+    const lBase = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 0.9, 8), greenIron);
+    lBase.position.y = 0.45; lamp.add(lBase);
+    const lPost = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 3.6, 8), greenIron);
+    lPost.position.y = 2.6; lPost.castShadow = true; lamp.add(lPost);
+    const lArm = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.10, 0.10), greenIron);
+    lArm.position.y = 4.35; lamp.add(lArm);
+    const bulbMat = new THREE.MeshBasicMaterial({ color: 0xd8e0e6 });
+    for (const gx of [-0.48, 0.48]) {
+      const globe = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 6), bulbMat);
+      globe.position.set(gx, 4.62, 0); lamp.add(globe);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.30, 0.18, 8), greenIron);
+      cap.position.set(gx, 4.92, 0); lamp.add(cap);
+    }
+    const ptLight = new THREE.PointLight(0xffcb7a, 0, 34, 1.6);
+    ptLight.position.set(0, 4.65, 0);
+    lamp.add(ptLight);
+    theatreLights.push({ light: ptLight, bulbMat });
+    mGroup.add(lamp);
+  }
+  updateDayNight(0);
+}
+
+// ===========================================================================
+// MARKTPLATZ HOUSES (East: Stadthaus & Cranachhaus · South: Elephant..Uhrenwelt · North: Hibrido..Modepassage)
+// ===========================================================================
+function buildMarktHouse(group, b, spec, fh) {
+  const M = schlossMaterials();
+  const shape = shapeFromBuilding(b);
+  const h = b.height || 12.0;
+  const plinthDepth = Math.max(1.5, fh.avgY - fh.minY + 1.5);
+
+  const plinthGeo = new THREE.ExtrudeGeometry(shape, { depth: plinthDepth, bevelEnabled: false });
+  plinthGeo.rotateX(-Math.PI / 2);
+  const plinth = new THREE.Mesh(plinthGeo, M.stone);
+  plinth.position.y = -plinthDepth + 0.05;
+  group.add(plinth);
+
+  const st = spec.style;
+  const roofMat = (spec.roofColor && (spec.roofColor.includes('9c4') || spec.roofColor.includes('b35') || spec.roofColor.includes('b85'))) ? M.roof : M.slate;
+
+  // Build crisp style-matched pixel-art facade texture
+  const wallTex = pxCanvasTex(64, 96, (ctx) => {
+    const bg = spec.wall || '#e3dece';
+    const tr = spec.trim || '#f0ece1';
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, 64, 96);
+    for (let i = 0; i < 140; i++) {
+      ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.12)' : 'rgba(60,50,40,0.08)';
+      ctx.fillRect((i * 19) % 64, (i * 37) % 96, 3, 2);
+    }
+
+    if (st === 'markt_stadthaus') {
+      // Crisp white Stadthaus with moss-green Renaissance trims & red "Tourist-Information" (Image 2 left!)
+      ctx.fillStyle = '#4f6e44'; ctx.fillRect(0, 0, 64, 5); ctx.fillRect(0, 56, 64, 3);
+      for (const wx of [10, 38]) {
+        drawPixelWindow(ctx, wx, 14, 15, 19, { panesY: 3, frame: '#4f6e44', glass: '#243238', sash: '#dfe3dc' });
+        drawPixelWindow(ctx, wx, 64, 15, 22, { panesY: 3, frame: '#4f6e44', glass: '#243238', sash: '#dfe3dc' });
+      }
+      ctx.fillStyle = '#d43a32'; ctx.font = 'bold 6px system-ui'; ctx.fillText('Tourist-Info', 8, 53);
+    } else if (st === 'markt_cranach') {
+      // Grey-taupe Cranachhaus with salmon-pink round ground arches & pink trims (Image 2 center!)
+      ctx.fillStyle = '#d8978b'; ctx.fillRect(0, 0, 64, 4); ctx.fillRect(0, 52, 64, 3);
+      for (const wx of [10, 38]) {
+        drawPixelWindow(ctx, wx, 12, 14, 15, { panesY: 2, frame: '#d8978b', glass: '#25313a' });
+        drawPixelWindow(ctx, wx, 33, 14, 15, { panesY: 2, frame: '#d8978b', glass: '#25313a' });
+        // Wide rose-pink round ground arch
+        drawPixelWindow(ctx, wx - 2, 60, 18, 32, { panesY: 3, arch: true, frame: '#d8978b', glass: '#3d2825' });
+      }
+    } else if (st === 'markt_elephant') {
+      // Grand Hotel Elephant cream-white facade (Image 3 left!)
+      ctx.fillStyle = '#f2efe6'; ctx.fillRect(0, 0, 64, 5); ctx.fillRect(0, 64, 64, 3);
+      for (const wx of [10, 38]) {
+        drawPixelWindow(ctx, wx, 12, 14, 16, { panesY: 3, frame: '#d6d0c0', glass: '#263440' });
+        drawPixelWindow(ctx, wx, 38, 14, 18, { panesY: 3, frame: '#d6d0c0', glass: '#263440' });
+        drawPixelWindow(ctx, wx, 70, 15, 22, { panesY: 3, arch: true, frame: '#d6d0c0', glass: '#222d36' });
+      }
+    } else if (st === 'markt_baer') {
+      // Zum Schwarzen Bären: cream-white + burgundy-red horizontal bands & window frames (Image 3!)
+      ctx.fillStyle = '#8c3a32';
+      ctx.fillRect(0, 0, 64, 4); ctx.fillRect(0, 29, 64, 3); ctx.fillRect(0, 56, 64, 3);
+      for (const wx of [10, 38]) {
+        drawPixelWindow(ctx, wx, 9, 14, 16, { panesY: 2, frame: '#8c3a32', glass: '#242e36' });
+        drawPixelWindow(ctx, wx, 35, 14, 17, { panesY: 2, frame: '#8c3a32', glass: '#242e36' });
+        drawPixelWindow(ctx, wx, 64, 16, 26, { panesY: 3, arch: true, frame: '#8c3a32', glass: '#2a221d' });
+      }
+    } else if (st === 'markt_hofapotheke') {
+      // Hofapotheke: pale cream-beige + red-brown trims + "HOFAPOTHEKE" & red A (Images 4 & 5!)
+      ctx.fillStyle = '#ede8da'; ctx.fillRect(0, 0, 64, 4);
+      ctx.fillStyle = '#c4baa3'; ctx.fillRect(0, 58, 64, 2);
+      for (const wx of [8, 40]) {
+        drawPixelWindow(ctx, wx, 12, 13, 16, { panesY: 3, frame: '#944a3d', glass: '#25313a' });
+        drawPixelWindow(ctx, wx, 36, 13, 18, { panesY: 3, frame: '#944a3d', glass: '#25313a' });
+      }
+      ctx.fillStyle = '#47433a'; ctx.font = 'bold 6px serif'; ctx.fillText('HOFAPOTHEKE', 7, 67);
+      // Red pharmacy "A" sign + arched portal
+      ctx.fillStyle = '#d62828'; ctx.fillRect(8, 72, 9, 11);
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 8px system-ui'; ctx.fillText('A', 10, 81);
+      drawPixelWindow(ctx, 26, 70, 16, 26, { panesY: 2, arch: true, frame: '#c9bfa8', glass: '#302b28' });
+    } else {
+      // Colorful Marktplatz townhouses (Hibrido, Café am Markt, Markt 5, Sorpresa, Modepassage, Roxanne, Oeke, Uhrenwelt)
+      const fl = spec.floors || 3;
+      const bandH = Math.floor(62 / (fl - 1));
+      ctx.fillStyle = tr; ctx.fillRect(0, 0, 64, 4);
+      for (let r = 0; r < fl - 1; r++) {
+        const wy = 9 + r * bandH;
+        for (const wx of [9, 39]) {
+          drawPixelWindow(ctx, wx, wy, 14, Math.min(18, bandH - 6), { panesY: 2, frame: tr, glass: '#25333f' });
+        }
+      }
+      // Ground floor shopfront
+      ctx.fillStyle = spec.shopColor || '#3c4045';
+      ctx.fillRect(0, 66, 64, 30);
+      ctx.fillStyle = '#24313b'; ctx.fillRect(6, 72, 22, 20); ctx.fillRect(36, 72, 22, 20);
+      ctx.fillStyle = '#e8dec6'; ctx.fillRect(0, 65, 64, 2);
+    }
+  });
+
+  const wallMat = new THREE.MeshLambertMaterial({ map: wallTex });
+  const bodyGeo = extrudePolygonWithNormalizedUV(shape, h, 5.2);
+  const body = new THREE.Mesh(bodyGeo, [roofMat, wallMat]);
+  body.castShadow = body.receiveShadow = true;
+  group.add(body);
+
+  // Exact polygon-hugging roof
+  addPolygonRoof(group, b.outer, h, 4.0, roofMat);
+
+  // Special 3D Renaissance gables / Erker facing Marktplatz (0, 0)!
+  const bb = boundsOf(b.outer);
+  const toCenterX = -bb.cx, toCenterZ = bb.cy; // vector toward Marktplatz (0, 0)
+  const faceAng = Math.atan2(toCenterX, toCenterZ);
+
+  if (st === 'markt_stadthaus') {
+    // Iconic White & Moss-Green Stepped Renaissance Gable facing West onto Marktplatz (Image 2 left!)
+    const gTex = pxCanvasTex(96, 56, (ctx) => {
+      ctx.fillStyle = '#eeede7'; ctx.fillRect(0, 0, 96, 56);
+      ctx.fillStyle = '#4f6e44';
+      ctx.fillRect(32, 2, 32, 5); ctx.fillRect(18, 12, 60, 4); ctx.fillRect(6, 26, 84, 4);
+      for (let x = 14; x <= 82; x += 17) ctx.fillRect(x, 12, 3, 44);
+      for (const wx of [20, 42, 64]) drawPixelWindow(ctx, wx, 34, 11, 14, { panesY: 2, frame: '#4f6e44' });
+    });
+    const gable = new THREE.Mesh(new THREE.BoxGeometry(Math.min(14, Math.max(bb.dx, bb.dy) * 0.72), 5.2, 0.45), new THREE.MeshLambertMaterial({ map: gTex }));
+    gable.position.set(bb.minX + 0.3, h + 2.4, -bb.cy);
+    gable.rotation.y = Math.PI / 2;
+    group.add(gable);
+  } else if (st === 'markt_cranach') {
+    // Twin Rose-Pink Scrolled Renaissance Gables facing West onto Marktplatz (Image 2 center!)
+    const gTex = pxCanvasTex(64, 48, (ctx) => {
+      ctx.fillStyle = '#9c9791'; ctx.fillRect(0, 0, 64, 48);
+      ctx.fillStyle = '#d8978b';
+      ctx.fillRect(20, 2, 24, 5); ctx.fillRect(10, 12, 44, 4); ctx.fillRect(4, 24, 56, 4);
+      ctx.fillRect(22, 6, 3, 42); ctx.fillRect(39, 6, 3, 42);
+      drawPixelWindow(ctx, 27, 29, 10, 13, { panesY: 2, frame: '#d8978b' });
+    });
+    const gMat = new THREE.MeshLambertMaterial({ map: gTex });
+    const gMesh = new THREE.Mesh(new THREE.BoxGeometry(Math.min(9.5, bb.dy * 0.75), 4.6, 0.45), gMat);
+    gMesh.position.set(bb.minX + 0.3, h + 2.1, -bb.cy);
+    gMesh.rotation.y = Math.PI / 2;
+    group.add(gMesh);
+  } else if (st === 'markt_hofapotheke') {
+    // Iconic 3D Projecting Red-Brown Renaissance Erker Bay Window facing South onto Neptunbrunnen (Images 4 & 5!)
+    const erkerMat = new THREE.MeshLambertMaterial({ color: 0x8a4236 });
+    const erker = new THREE.Mesh(new THREE.BoxGeometry(2.4, 3.2, 1.3), erkerMat);
+    erker.position.set(bb.cx, 5.6, -bb.minY + 0.6);
+    erker.castShadow = true;
+    group.add(erker);
+    const eWin = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.8, 0.12), M.glass);
+    eWin.position.set(bb.cx, 5.7, -bb.minY + 1.24);
+    group.add(eWin);
+    const eCap = new THREE.Mesh(new THREE.ConeGeometry(1.75, 1.3, 4), M.slate);
+    eCap.rotation.y = Math.PI / 4;
+    eCap.position.set(bb.cx, 7.85, -bb.minY + 0.6);
+    group.add(eCap);
+  } else if (st === 'markt_elephant') {
+    // Hotel Elephant front wrought-iron balcony & hanging blue flags facing North onto Marktplatz (Image 3!)
+    const eBalc = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.3, 1.4), M.trimLight);
+    eBalc.position.set(bb.cx, 5.4, -bb.maxY - 0.65);
+    group.add(eBalc);
+    for (const fx of [-3.5, 3.5]) {
+      const fl = new THREE.Mesh(new THREE.BoxGeometry(0.65, 3.2, 0.08), new THREE.MeshLambertMaterial({ color: 0x264873 }));
+      fl.position.set(bb.cx + fx, 8.2, -bb.maxY - 0.25);
+      group.add(fl);
+    }
+  }
+}
+
 
 function addLandmarkBuilding(b, spec) {
   const fh = footprintHeights(b);
@@ -5099,6 +5604,12 @@ function addLandmarkBuilding(b, spec) {
     buildMonAmiColonnade(group, b, spec, fh);
   } else if (spec.style === 'theatre') {
     buildDNT(group, b, spec, fh);
+  } else if (spec.style === 'townhall') {
+    buildRathaus(group, b, spec, fh);
+  } else if (b.id === 1376683297 || spec.style === 'markt_cranach') {
+    buildMarktHouse(group, b, { ...spec, style: 'markt_cranach', wall: '#9c9791', trim: '#d8978b', roofColor: '#4a4e54' }, fh);
+  } else if (spec.style && spec.style.startsWith('markt_')) {
+    buildMarktHouse(group, b, spec, fh);
   } else {
     // Generic landmark extrusion
     const shape = shapeFromBuilding(b);
