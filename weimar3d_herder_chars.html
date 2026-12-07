@@ -8076,26 +8076,36 @@ function busPointBlocked(wx, wz, baseFeet, radius = 0.22) {
   return false;
 }
 
-function countBusBlockedProbes(cx, cz, cyaw, refY) {
+function countBusBlockedProbes(cx, cz, cyaw, refY, pad = 0) {
   const sy = Math.sin(cyaw), cy = Math.cos(cyaw);
-  const hw = BUS_HALF_W - 0.14;
-  const hl = BUS_HALF_L - 0.25;
-  const pts = [[hw, hl], [-hw, hl], [hw, 0], [-hw, 0], [hw, -hl], [-hw, -hl]];
-  let hits = 0, leftHits = 0, rightHits = 0;
+  const hw = BUS_HALF_W - 0.10 + pad;
+  const hl = BUS_HALF_L - 0.20 + pad;
+  const pts = [
+    [hw, hl],  [-hw, hl],  [0, hl],
+    [hw, 3.9], [-hw, 3.9],
+    [hw, 2.0], [-hw, 2.0],
+    [hw, 0],   [-hw, 0],
+    [hw, -2.0], [-hw, -2.0],
+    [hw, -3.9], [-hw, -3.9],
+    [hw, -hl], [-hw, -hl], [0, -hl],
+  ];
+  let hits = 0;
+  let leftHits = 0, rightHits = 0;
   for (const [lx, lz] of pts) {
     const wx = cx + lx * cy + lz * sy;
     const wz = cz - lx * sy + lz * cy;
     const surfY = busSurfaceHeight(wx, wz, refY);
     if (busPointBlocked(wx, wz, Math.max(refY, surfY), 0.20)) {
       hits++;
-      if (lx > 0) leftHits++; else rightHits++;
+      if (lx > 0) leftHits++;
+      else if (lx < 0) rightHits++;
     }
   }
   return { hits, leftHits, rightHits };
 }
 
-function busHullBlocked(cx, cz, cyaw, refY) {
-  return countBusBlockedProbes(cx, cz, cyaw, refY).hits > 0;
+function busHullBlocked(cx, cz, cyaw, refY, pad = 0) {
+  return countBusBlockedProbes(cx, cz, cyaw, refY, pad).hits > 0;
 }
 
 function sampleBusTerrain(cx, cz, cyaw, refY) {
@@ -8119,7 +8129,7 @@ function sampleBusTerrain(cx, cz, cyaw, refY) {
 // ===========================================================================
 const LINIE2_STOPS_DIR = [
   // Leg 1: Goetheplatz West (Spawn, southbound) -> William-Shakespeare-Straße
-  { id: 'goetheplatz_s',  name: 'Goetheplatz',          lat: 50.98166, lon: 11.32506, dirX: -0.22, dirZ:  0.97, streetHint: 'Goetheplatz',           dest: '2  Shakespearestr.',  wheelchair: true,  npcs: 3, isTerminus: false,
+  { id: 'goetheplatz_s',  name: 'Goetheplatz',          lat: 50.98166, lon: 11.325075, dirX: -0.22, dirZ:  0.97, streetHint: 'Goetheplatz',           dest: '2  Shakespearestr.',  wheelchair: true,  npcs: 3, isTerminus: false,
     legStreets: ['Goetheplatz', 'Heinrich-Heine-Straße', 'Gropiusstraße'] },
   { id: 'gropius_s',      name: 'Gropiusstraße',        lat: 50.97884, lon: 11.32436, dirX: -0.35, dirZ:  0.94, streetHint: 'Gropiusstraße',         dest: '2  Shakespearestr.',  wheelchair: false, npcs: 2, isTerminus: false,
     legStreets: ['Gropiusstraße', 'Steubenstraße', 'Abraham-Lincoln-Straße'] },
@@ -8296,7 +8306,7 @@ function resolveStopRoadPlacement(stop) {
     if (bestOsm) { rawX = bestOsm.x; rawZ = bestOsm.z; }
   }
 
-  let roadX = rawX, roadZ = rawZ, yaw = desYaw, roadWidth = 7.4, oneway = '';
+  let roadX = rawX, roadZ = rawZ, yaw = desYaw, roadWidth = 7.4, oneway = '', snappedToRoad = false;
   let bestScore = Infinity;
 
   if (drivableRoadWays.length) {
@@ -8340,6 +8350,7 @@ function resolveStopRoadPlacement(stop) {
           roadX = px; roadZ = pz; yaw = cyaw;
           roadWidth = w.width || 7.4;
           oneway = w.oneway || '';
+          snappedToRoad = true;
         }
       }
     }
@@ -8362,19 +8373,39 @@ function resolveStopRoadPlacement(stop) {
 
   const halfW = roadWidth * 0.5;
   const isOneWay = oneway === 'yes' || oneway === '1' || oneway === '-1';
-  const laneShift = isOneWay
-    ? Math.max(0, Math.min(0.6, halfW - BUS_HALF_W - 0.35))
-    : Math.max(0.85, Math.min(2.05, halfW - BUS_HALF_W - 0.30));
+  let laneShift = !snappedToRoad ? 0 : (
+    isOneWay
+      ? Math.max(0, Math.min(0.6, halfW - BUS_HALF_W - 0.35))
+      : Math.max(0.85, Math.min(2.05, halfW - BUS_HALF_W - 0.30))
+  );
 
-  const curb = findCurbSidewalkPoint(roadX - Math.cos(yaw) * laneShift, roadZ + Math.sin(yaw) * laneShift, yaw, halfW, laneShift);
-  const roadY = busSurfaceHeight(roadX, roadZ, terrainHeight(roadX, roadZ));
+  // Verify the full 12 m bus hull is clear of waiting cabins & walls; shift left (away from right curb) if tight!
+  const rx = -Math.cos(yaw), rz = Math.sin(yaw);
+  let stopBusX = roadX + rx * laneShift;
+  let stopBusZ = roadZ + rz * laneShift;
+  let stopBusY = busSurfaceHeight(stopBusX, stopBusZ, terrainHeight(stopBusX, stopBusZ));
+  if (busHullBlocked(stopBusX, stopBusZ, yaw, stopBusY, 0.35)) {
+    for (let delta = 0.25; delta <= 6.0; delta += 0.25) {
+      const candShift = laneShift - delta;
+      const cx = roadX + rx * candShift;
+      const cz = roadZ + rz * candShift;
+      const cy = busSurfaceHeight(cx, cz, terrainHeight(cx, cz));
+      if (!busHullBlocked(cx, cz, yaw, cy, 0.35)) {
+        laneShift = candShift;
+        stopBusX = cx; stopBusZ = cz; stopBusY = cy;
+        break;
+      }
+    }
+  }
+
+  const curb = findCurbSidewalkPoint(stopBusX, stopBusZ, yaw, halfW, Math.max(0, laneShift));
   return {
     ...stop,
-    centerX: roadX,
-    centerZ: roadZ,
-    roadX: roadX - Math.cos(yaw) * laneShift,
-    roadZ: roadZ + Math.sin(yaw) * laneShift,
-    roadY,
+    centerX: snappedToRoad ? roadX : stopBusX,
+    centerZ: snappedToRoad ? roadZ : stopBusZ,
+    roadX: stopBusX,
+    roadZ: stopBusZ,
+    roadY: stopBusY,
     yaw,
     roadWidth,
     laneShift,
@@ -8484,21 +8515,33 @@ function placeBusAtGoetheplatz() {
     bestZ = gpStop.roadZ;
     bestYaw = gpStop.yaw;
   } else {
-    const [gx, gz] = llToXZ(50.98166, 11.32506);
+    const [gx, gz] = llToXZ(50.98166, 11.325075);
     bestX = gx; bestZ = gz; bestYaw = -0.22; // facing SSW
   }
 
-  // Ensure full 12 m bus hull is clear of any building on Goetheplatz
+  // Ensure full 12 m bus hull is cleanly clear of all 3 Goetheplatz West waiting cabins & facades!
   const y0 = busSurfaceHeight(bestX, bestZ, terrainHeight(bestX, bestZ));
-  if (busHullBlocked(bestX, bestZ, bestYaw, y0)) {
-    const [gx, gz] = llToXZ(50.98166, 11.32506);
-    outer: for (let r = 1.5; r <= 32; r += 1.5) {
-      for (let k = 0; k < 16; k++) {
-        const a = (k / 16) * Math.PI * 2;
-        const tx = gx + Math.cos(a) * r, tz = gz + Math.sin(a) * r;
-        const ty = busSurfaceHeight(tx, tz, terrainHeight(tx, tz));
-        if (!busHullBlocked(tx, tz, bestYaw, ty)) {
-          bestX = tx; bestZ = tz; break outer;
+  if (busHullBlocked(bestX, bestZ, bestYaw, y0, 0.40)) {
+    // First nudge gently to the bus's LEFT (EAST on Goetheplatz West) in fine 0.25 m steps
+    const lx = Math.cos(bestYaw), lz = -Math.sin(bestYaw);
+    let cleared = false;
+    for (let shift = 0.25; shift <= 6.5; shift += 0.25) {
+      const tx = bestX + lx * shift, tz = bestZ + lz * shift;
+      const ty = busSurfaceHeight(tx, tz, terrainHeight(tx, tz));
+      if (!busHullBlocked(tx, tz, bestYaw, ty, 0.40)) {
+        bestX = tx; bestZ = tz; cleared = true; break;
+      }
+    }
+    if (!cleared) {
+      const [gx, gz] = llToXZ(50.98166, 11.325075);
+      outer: for (let r = 1.0; r <= 32; r += 1.0) {
+        for (let k = 0; k < 16; k++) {
+          const a = (k / 16) * Math.PI * 2;
+          const tx = gx + Math.cos(a) * r, tz = gz + Math.sin(a) * r;
+          const ty = busSurfaceHeight(tx, tz, terrainHeight(tx, tz));
+          if (!busHullBlocked(tx, tz, bestYaw, ty, 0.40)) {
+            bestX = tx; bestZ = tz; break outer;
+          }
         }
       }
     }
@@ -8520,7 +8563,6 @@ function placeBusAtGoetheplatz() {
   }
 }
 
-// T-Key Reset: Move bus cleanly to the beginning of the current (or nearest) street
 function resetBusToStreetStart() {
   if (!linienbus) return;
   const bx = linienbus.x, bz = linienbus.z;
@@ -8587,11 +8629,11 @@ function segmentHitsBuilding(ax, az, bx, bz) {
 }
 
 function buildBuildingFreeGridPath(ax, az, bx, bz) {
-  const STEP = 7.5;
+  const STEP = 5.0;
   const sGx = Math.round(ax / STEP), sGz = Math.round(az / STEP);
   const gGx = Math.round(bx / STEP), gGz = Math.round(bz / STEP);
-  const minGx = Math.min(sGx, gGx) - 24, maxGx = Math.max(sGx, gGx) + 24;
-  const minGz = Math.min(sGz, gGz) - 24, maxGz = Math.max(sGz, gGz) + 24;
+  const minGx = Math.min(sGx, gGx) - 32, maxGx = Math.max(sGx, gGx) + 32;
+  const minGz = Math.min(sGz, gGz) - 32, maxGz = Math.max(sGz, gGz) + 32;
 
   const key = (x, z) => x + ',' + z;
   const cellFreeCache = new Map();
@@ -8602,7 +8644,7 @@ function buildBuildingFreeGridPath(ax, az, bx, bz) {
     if (cellFreeCache.has(k)) return cellFreeCache.get(k);
     const wx = gx * STEP, wz = gz * STEP;
     const sy = busSurfaceHeight(wx, wz, terrainHeight(wx, wz));
-    const ok = !busPointBlocked(wx, wz, sy, 1.35);
+    const ok = !busPointBlocked(wx, wz, sy, 1.75);
     cellFreeCache.set(k, ok);
     return ok;
   };
@@ -9072,28 +9114,30 @@ function buildLinie2Route(skipStopRebuild = false) {
 
     const halfW = (uniform[i].width || 7.4) * 0.5;
     const isOW = uniform[i].oneway === 'yes' || uniform[i].oneway === '1' || uniform[i].oneway === '-1';
-    let shift = isOW
-      ? Math.max(0, Math.min(0.55, halfW - BUS_HALF_W - 0.35))
-      : Math.max(0.85, Math.min(2.00, halfW - BUS_HALF_W - 0.30));
+    let shift = !drivableRoadWays.length ? 0 : (
+      isOW
+        ? Math.max(0, Math.min(0.55, halfW - BUS_HALF_W - 0.35))
+        : Math.max(0.85, Math.min(2.00, halfW - BUS_HALF_W - 0.30))
+    );
 
-    // Verify shifted right-lane point stays clear of any building wall; taper back toward centerline if pinched
+    // Verify full 12 m bus hull at shifted lane stays clear of cabins & walls; taper left if pinched
     const rx = -Math.cos(yaw), rz = Math.sin(yaw);
-    while (shift > 0.15) {
+    while (shift > -1.6) {
       const sx = uniform[i].x + rx * shift;
       const sz = uniform[i].z + rz * shift;
       const sy = busSurfaceHeight(sx, sz, terrainHeight(sx, sz));
-      if (!busPointBlocked(sx, sz, sy, BUS_HALF_W + 0.15)) break;
-      shift -= 0.35;
+      if (!busHullBlocked(sx, sz, yaw, sy, 0.25)) break;
+      shift -= 0.30;
     }
-    rawShifts[i] = Math.max(0, shift);
+    rawShifts[i] = shift;
   }
 
-  // Smooth lane shift over ±4 samples so lane changes are silky smooth
+  // Smooth lane shift over ±4 samples, never exceeding cleared rawShifts[i] into right-side cabins/walls
   const route = new Array(un);
   for (let i = 0; i < un; i++) {
     let avgShift = 0;
     for (let k = -4; k <= 4; k++) avgShift += rawShifts[(i + k + un) % un];
-    avgShift /= 9;
+    avgShift = Math.min(avgShift / 9, rawShifts[i]);
     const yaw = tangents[i].yaw;
     const rx = -Math.cos(yaw), rz = Math.sin(yaw);
     const ox = uniform[i].x + rx * avgShift;
