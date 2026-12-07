@@ -2607,42 +2607,42 @@ function makeLionStatue(M, x, y, z, dirX = -1) {
   return g;
 }
 
-function buildSchlossturm(group, M, twX, twZ, floorY, yBot, baseY, colliderFn) {
+function buildSchlossturm(group, M, twX, twZ, groundY, yBot, baseY, towerRadius, colliderFn) {
   const TOTAL_HEIGHT = 59.0;
-  const SANDSTONE_HEIGHT = 31.1; // 31.1 / 59.0 = 52.71% (~53% pure sandstone bricks)
-  // Upper black plating: 27.9 / 59.0 = 47.29% (~47% black plating)
+  const SANDSTONE_HEIGHT = 25.5;
 
-  const shaftR = 4.22;
-  const shaftTop = floorY + SANDSTONE_HEIGHT;
+  const baseR = Math.min(4.75, Math.max(4.22, towerRadius || 4.25));
+  const shaftTopR = baseR + 0.06;
+  const shaftBotR = shaftTopR + 0.36;
+  const shaftTop = groundY + SANDSTONE_HEIGHT;
+  const shaftBot = Math.min(yBot, groundY - 4.0);
 
-  // 1. LOWER ~53% — PURE CYLINDRICAL SANDSTONE BRICK SHAFT (floorY -> +31.1 m)
+  // 1. LOWER PURE CYLINDRICAL SANDSTONE BRICK SHAFT (groundY -> +25.5 m)
   const shaft = new THREE.Mesh(
-    new THREE.CylinderGeometry(shaftR, shaftR + 0.34, shaftTop - yBot, 20),
+    new THREE.CylinderGeometry(shaftTopR, shaftBotR, shaftTop - shaftBot, 24),
     M.towerSandstone
   );
-  shaft.position.set(twX, (shaftTop + yBot) / 2, twZ);
+  shaft.position.set(twX, (shaftTop + shaftBot) / 2, twZ);
   shaft.castShadow = shaft.receiveShadow = true;
   group.add(shaft);
 
-  // Subtle flush sandstone collar tucked beneath the overhanging dark slate plating
   const collar = new THREE.Mesh(
-    new THREE.CylinderGeometry(shaftR + 0.08, shaftR + 0.02, 0.28, 20),
+    new THREE.CylinderGeometry(shaftTopR + 0.08, shaftTopR + 0.02, 0.28, 24),
     M.towerSandstone
   );
   collar.position.set(twX, shaftTop - 0.14, twZ);
   group.add(collar);
 
-  // Sparse narrow recessed slit openings along the sandstone brick cylinder
   const slits = [
-    [floorY + 13.5, 0.4],
-    [floorY + 18.8, 2.1],
-    [floorY + 23.2, -1.1],
-    [floorY + 27.4, 0.85],
-    [floorY + 27.4, 3.95],
+    [groundY + 11.5, 0.45],
+    [groundY + 16.0, 2.1],
+    [groundY + 19.6, -1.05],
+    [groundY + 22.8, 0.85],
+    [groundY + 22.8, 3.95],
   ];
   for (const [sy, ang] of slits) {
-    const tFrac = Math.max(0, Math.min(1, (sy - yBot) / (shaftTop - yBot)));
-    const rAtY = shaftR + 0.34 * (1 - tFrac) - 0.03;
+    const tFrac = Math.max(0, Math.min(1, (sy - shaftBot) / (shaftTop - shaftBot)));
+    const rAtY = shaftTopR + (shaftBotR - shaftTopR) * (1 - tFrac) - 0.02;
     const slit = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.05, 0.16), M.dark);
     slit.position.set(twX + Math.cos(ang) * rAtY, sy, twZ + Math.sin(ang) * rAtY);
     slit.rotation.y = -ang + Math.PI / 2;
@@ -2650,19 +2650,19 @@ function buildSchlossturm(group, M, twX, twZ, floorY, yBot, baseY, colliderFn) {
   }
 
   colliderFn(
-    twX - shaftR - 0.15,
-    twZ - shaftR - 0.15,
-    twX + shaftR + 0.15,
-    twZ + shaftR + 0.15,
-    baseY + floorY + TOTAL_HEIGHT
+    twX - shaftBotR - 0.1,
+    twZ - shaftBotR - 0.1,
+    twX + shaftBotR + 0.1,
+    twZ + shaftBotR + 0.1,
+    baseY + groundY + TOTAL_HEIGHT
   );
 
-  // 2. UPPER ~47% — FULL BLACK-SLATE PLATED SUPERSTRUCTURE (+31.1 m -> +59.0 m)
+  // 2. UPPER BLACK-SLATE PLATED SUPERSTRUCTURE (+25.5 m -> +57.0 m, 31.5 m)
 
-  // Tier A: Dark-slate flared corbel skirt & octagonal watchman's gallery
-  const skirtH = 1.05;
+  // Tier A: Dark-slate flared corbel skirt & octagonal watchman's gallery (4.2 m)
+  const skirtH = 1.2;
   const skirt = new THREE.Mesh(
-    new THREE.CylinderGeometry(4.92, shaftR + 0.04, skirtH, 8),
+    new THREE.CylinderGeometry(4.96, shaftTopR + 0.04, skirtH, 8),
     M.towerSlate
   );
   skirt.rotation.y = Math.PI / 8;
@@ -2672,20 +2672,20 @@ function buildSchlossturm(group, M, twX, twZ, floorY, yBot, baseY, colliderFn) {
 
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2;
-    const corbel = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.95, 0.58), M.towerSlate);
+    const corbel = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.1, 0.62), M.towerSlate);
     corbel.position.set(
-      twX + Math.cos(a) * (shaftR + 0.22),
-      shaftTop + 0.42,
-      twZ + Math.sin(a) * (shaftR + 0.22)
+      twX + Math.cos(a) * (shaftTopR + 0.24),
+      shaftTop + 0.48,
+      twZ + Math.sin(a) * (shaftTopR + 0.24)
     );
     corbel.rotation.y = -a + Math.PI / 2;
     group.add(corbel);
   }
 
   const galBase = shaftTop + skirtH;
-  const galH = 2.25;
+  const galH = 2.6;
   const gallery = new THREE.Mesh(
-    new THREE.CylinderGeometry(4.86, 4.92, galH, 8),
+    new THREE.CylinderGeometry(4.9, 4.96, galH, 8),
     M.towerSlate
   );
   gallery.rotation.y = Math.PI / 8;
@@ -2695,26 +2695,26 @@ function buildSchlossturm(group, M, twX, twZ, floorY, yBot, baseY, colliderFn) {
 
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
-    const win = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.25, 0.18), M.dark);
-    win.position.set(twX + Math.cos(a) * 4.52, galBase + galH * 0.55, twZ + Math.sin(a) * 4.52);
+    const win = new THREE.Mesh(new THREE.BoxGeometry(0.98, 1.4, 0.18), M.dark);
+    win.position.set(twX + Math.cos(a) * 4.56, galBase + galH * 0.54, twZ + Math.sin(a) * 4.56);
     win.rotation.y = -a + Math.PI / 2;
     group.add(win);
   }
 
-  const galCorniceH = 0.35;
+  const galCorniceH = 0.4;
   const galCornice = new THREE.Mesh(
-    new THREE.CylinderGeometry(5.16, 4.94, galCorniceH, 8),
+    new THREE.CylinderGeometry(5.22, 4.98, galCorniceH, 8),
     M.towerSlate
   );
   galCornice.rotation.y = Math.PI / 8;
   galCornice.position.set(twX, galBase + galH + galCorniceH / 2, twZ);
   group.add(galCornice);
 
-  // Tier B: Tall Dark-Slate Octagonal Belfry & Clock Drum
+  // Tier B: Tall Dark-Slate Octagonal Belfry & Clock Drum (10.0 m)
   const drumBase = galBase + galH + galCorniceH;
-  const drumH = 7.55;
+  const drumH = 9.5;
   const drum = new THREE.Mesh(
-    new THREE.CylinderGeometry(4.56, 4.78, drumH, 8),
+    new THREE.CylinderGeometry(4.54, 4.82, drumH, 8),
     M.towerSlate
   );
   drum.rotation.y = Math.PI / 8;
@@ -2724,22 +2724,22 @@ function buildSchlossturm(group, M, twX, twZ, floorY, yBot, baseY, colliderFn) {
 
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
-    const louver = new THREE.Mesh(new THREE.BoxGeometry(1.02, 3.1, 0.18), M.dark);
-    louver.position.set(twX + Math.cos(a) * 4.39, drumBase + 2.15, twZ + Math.sin(a) * 4.39);
+    const louver = new THREE.Mesh(new THREE.BoxGeometry(1.06, 3.8, 0.18), M.dark);
+    louver.position.set(twX + Math.cos(a) * 4.44, drumBase + 2.6, twZ + Math.sin(a) * 4.44);
     louver.rotation.y = -a + Math.PI / 2;
     group.add(louver);
   }
 
   const midBand = new THREE.Mesh(
-    new THREE.CylinderGeometry(4.84, 4.86, 0.28, 8),
+    new THREE.CylinderGeometry(4.84, 4.88, 0.3, 8),
     M.towerSlate
   );
   midBand.rotation.y = Math.PI / 8;
-  midBand.position.set(twX, drumBase + 4.1, twZ);
+  midBand.position.set(twX, drumBase + 5.1, twZ);
   group.add(midBand);
 
   const dialDist = 4.31;
-  const dialY = drumBase + 5.75;
+  const dialY = drumBase + 7.25;
   const cardinalFaces = [
     [0, dialDist, 0],
     [0, -dialDist, Math.PI],
@@ -2747,106 +2747,106 @@ function buildSchlossturm(group, M, twX, twZ, floorY, yBot, baseY, colliderFn) {
     [-dialDist, 0, -Math.PI / 2],
   ];
   for (const [ox, oz, rot] of cardinalFaces) {
-    const dialBack = new THREE.Mesh(new THREE.BoxGeometry(2.58, 2.58, 0.14), M.towerSlate);
+    const dialBack = new THREE.Mesh(new THREE.BoxGeometry(2.74, 2.74, 0.14), M.towerSlate);
     dialBack.position.set(twX + ox * 0.99, dialY, twZ + oz * 0.99);
     dialBack.rotation.y = rot;
     group.add(dialBack);
 
-    const dial = new THREE.Mesh(new THREE.PlaneGeometry(2.42, 2.42), M.clockDial);
+    const dial = new THREE.Mesh(new THREE.PlaneGeometry(2.58, 2.58), M.clockDial);
     dial.position.set(twX + ox * 1.01, dialY, twZ + oz * 1.01);
     dial.rotation.y = rot;
     group.add(dial);
   }
 
-  const eavesH = 0.45;
+  const eavesH = 0.5;
   const cupBase = drumBase + drumH;
   const eavesCornice = new THREE.Mesh(
-    new THREE.CylinderGeometry(5.12, 4.68, eavesH, 8),
+    new THREE.CylinderGeometry(5.16, 4.68, eavesH, 8),
     M.towerSlate
   );
   eavesCornice.rotation.y = Math.PI / 8;
   eavesCornice.position.set(twX, cupBase + eavesH / 2, twZ);
   group.add(eavesCornice);
 
-  // Tier C: Sweeping Dark-Slate Welsche Haube (Baroque Ogee Cupola)
+  // Tier C: Sweeping Dark-Slate Welsche Haube Cupola (8.5 m)
   const domeStart = cupBase + eavesH;
   const domeProfile = [
     new THREE.Vector2(4.68, 0.0),
-    new THREE.Vector2(5.12, 0.95),
-    new THREE.Vector2(4.96, 2.25),
-    new THREE.Vector2(4.15, 3.90),
-    new THREE.Vector2(3.05, 5.30),
-    new THREE.Vector2(2.05, 6.50),
-    new THREE.Vector2(1.66, 7.65),
+    new THREE.Vector2(5.15, 1.05),
+    new THREE.Vector2(4.98, 2.50),
+    new THREE.Vector2(4.18, 4.35),
+    new THREE.Vector2(3.08, 5.90),
+    new THREE.Vector2(2.08, 7.25),
+    new THREE.Vector2(1.70, 8.50),
   ];
   const dome = new THREE.Mesh(new THREE.LatheGeometry(domeProfile, 16), M.towerSlate);
   dome.position.set(twX, domeStart, twZ);
   dome.castShadow = dome.receiveShadow = true;
   group.add(dome);
 
-  // Tier D: Open Dark-Plated Octagonal Lantern & Upper Baroque Onion Hood
-  const lantBase = domeStart + 7.65;
-  const lantH = 3.3;
+  // Tier D: Tall Open Dark-Plated Octagonal Lantern & Upper Baroque Onion Hood (8.8 m)
+  const lantBase = domeStart + 8.5;
+  const lantH = 4.35;
 
   const lantFloor = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.86, 1.82, 0.34, 8),
+    new THREE.CylinderGeometry(1.92, 1.86, 0.38, 8),
     M.towerSlate
   );
   lantFloor.rotation.y = Math.PI / 8;
-  lantFloor.position.set(twX, lantBase + 0.17, twZ);
+  lantFloor.position.set(twX, lantBase + 0.19, twZ);
   group.add(lantFloor);
 
   for (let i = 0; i < 8; i++) {
     const a = Math.PI / 8 + (i / 8) * Math.PI * 2;
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, lantH, 0.24), M.towerLantern);
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.25, lantH, 0.25), M.towerLantern);
     post.position.set(
-      twX + Math.cos(a) * 1.42,
-      lantBase + lantH / 2 + 0.2,
-      twZ + Math.sin(a) * 1.42
+      twX + Math.cos(a) * 1.48,
+      lantBase + lantH / 2 + 0.22,
+      twZ + Math.sin(a) * 1.48
     );
     post.castShadow = true;
     group.add(post);
   }
 
-  const bell = new THREE.Mesh(new THREE.ConeGeometry(0.54, 0.88, 8), M.gold);
+  const bell = new THREE.Mesh(new THREE.ConeGeometry(0.58, 0.96, 8), M.gold);
   bell.position.set(twX, lantBase + lantH * 0.56, twZ);
   group.add(bell);
 
   const lantTopRing = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.88, 1.72, 0.3, 8),
+    new THREE.CylinderGeometry(1.96, 1.78, 0.34, 8),
     M.towerSlate
   );
   lantTopRing.rotation.y = Math.PI / 8;
-  lantTopRing.position.set(twX, lantBase + lantH + 0.15, twZ);
+  lantTopRing.position.set(twX, lantBase + lantH + 0.17, twZ);
   group.add(lantTopRing);
 
-  const hoodStart = lantBase + lantH + 0.25;
+  const hoodStart = lantBase + lantH + 0.3;
   const upperOnionProfile = [
-    new THREE.Vector2(1.74, 0.0),
-    new THREE.Vector2(1.98, 0.52),
-    new THREE.Vector2(1.66, 1.18),
-    new THREE.Vector2(0.96, 1.92),
-    new THREE.Vector2(0.38, 2.48),
-    new THREE.Vector2(0.14, 2.75),
+    new THREE.Vector2(1.82, 0.0),
+    new THREE.Vector2(2.12, 0.78),
+    new THREE.Vector2(1.80, 1.75),
+    new THREE.Vector2(1.06, 2.85),
+    new THREE.Vector2(0.42, 3.68),
+    new THREE.Vector2(0.14, 4.15),
   ];
   const upperHood = new THREE.Mesh(new THREE.LatheGeometry(upperOnionProfile, 16), M.towerLantern);
   upperHood.position.set(twX, hoodStart, twZ);
   upperHood.castShadow = true;
   group.add(upperHood);
 
-  // Tier E: Gilded Orb, Mast & Cross Finial
-  const finialBase = hoodStart + 2.75;
+  // Tier E: Gilded Orb, Mast & Cross Finial (2.0 m -> 59.0 m)
+  const finialBase = hoodStart + 4.15;
   const ball = new THREE.Mesh(new THREE.SphereGeometry(0.4, 10, 8), M.gold);
-  ball.position.set(twX, finialBase + 0.32, twZ);
+  ball.position.set(twX, finialBase + 0.3, twZ);
   group.add(ball);
 
-  const rodH = Math.max(1.8, floorY + TOTAL_HEIGHT - (finialBase + 0.32));
+  const rodH = Math.max(1.7, groundY + TOTAL_HEIGHT - (finialBase + 0.3));
   const rod = new THREE.Mesh(new THREE.BoxGeometry(0.1, rodH, 0.1), M.gold);
-  rod.position.set(twX, finialBase + 0.32 + rodH / 2, twZ);
+  rod.position.set(twX, finialBase + 0.3 + rodH / 2, twZ);
   group.add(rod);
 
   const cross = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.12, 0.12), M.gold);
-  cross.position.set(twX, finialBase + 0.32 + rodH * 0.72, twZ);
+  cross.position.set(twX, finialBase + 0.3 + rodH * 0.72, twZ);
   group.add(cross);
 }
 
@@ -3188,9 +3188,13 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
     const dxT = schlossTowerPos.x - origX, dzT = schlossTowerPos.z - origZ;
     const lxT = dxT * ca - dzT * sa;
     const lzT = dxT * sa + dzT * ca;
-    buildSchlossturm(castle, M, lxT, lzT, floorY, yBot, baseY, rBox);
+    const towerGroundY = terrainHeight(schlossTowerPos.x, schlossTowerPos.z) - baseY;
+    buildSchlossturm(castle, M, lxT, lzT, towerGroundY, yBot, baseY, schlossTowerPos.r, rBox);
   } else {
-    buildSchlossturm(castle, M, x0 + 4.42, zS - 4.42, floorY, yBot, baseY, rBox);
+    const twX = x0 + 4.42, twZ = zS - 4.42;
+    const twWld = toWorld(twX, twZ);
+    const towerGroundY = terrainHeight(twWld.x, twWld.z) - baseY;
+    buildSchlossturm(castle, M, twX, twZ, towerGroundY, yBot, baseY, 4.35, rBox);
   }
 }
 
@@ -3400,10 +3404,11 @@ function buildBastille(group, b, spec, fh) {
   const tunCrownY = tunSpringY + tunHalfW; // ~4.45 m crown height
 
   // 2. Carve exact 3D tunnel out of b.outer using half-plane clips (zero change to outer silhouette or roof!)
+  const wallRing = info.roofRing;
   const dCenter = rx * pInX + ry * pInY;
-  const leftRing = clipRingHalfPlane(b.outer, -rx, -ry, dCenter - tunHalfW);
-  const rightRing = clipRingHalfPlane(b.outer, rx, ry, -dCenter - tunHalfW);
-  let stripRing = clipRingHalfPlane(b.outer, rx, ry, -dCenter + tunHalfW);
+  const leftRing = clipRingHalfPlane(wallRing, -rx, -ry, dCenter - tunHalfW);
+  const rightRing = clipRingHalfPlane(wallRing, rx, ry, -dCenter - tunHalfW);
+  let stripRing = clipRingHalfPlane(wallRing, rx, ry, -dCenter + tunHalfW);
   stripRing = clipRingHalfPlane(stripRing, -rx, -ry, dCenter + tunHalfW);
 
   const addSection = (ring, depth, yOff, isWall) => {
@@ -3441,6 +3446,7 @@ function buildBastille(group, b, spec, fh) {
   for (let i = 0; i < n; i++) {
     if (info.arcSet.has(i)) continue;
     const prev = b.outer[(i - 1 + n) % n], p = b.outer[i], next = b.outer[(i + 1) % n];
+    if (schlossTowerPos && Math.hypot(p.x - schlossTowerPos.x, -p.y - schlossTowerPos.z) < (schlossTowerPos.r || 4.4) + 0.65) continue;
     const d1 = Math.hypot(p.x - prev.x, p.y - prev.y);
     const d2 = Math.hypot(next.x - p.x, next.y - p.y);
     if (d1 < 3.4 || d2 < 3.4) continue;
