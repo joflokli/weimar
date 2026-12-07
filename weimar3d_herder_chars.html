@@ -10306,7 +10306,9 @@ function drawHUD() {
   const nhn = Math.round(208.6 + terrainHeight(px, -py));
   mctx.fillStyle = '#000b'; mctx.fillRect(0, 220, 240, 20);
   mctx.fillStyle = '#fff'; mctx.font = '12px system-ui'; mctx.textAlign = 'left';
-  mctx.fillText('N ↑   Markt: ' + Math.round(dist) + ' m · ' + nhn + ' m NHN', 8, 234);
+  mctx.fillText('N ↑   Markt: ' + Math.round(dist) + ' m', 8, 234);
+  mctx.fillStyle = 'rgba(255,255,255,0.78)'; mctx.font = '11px system-ui'; mctx.textAlign = 'right';
+  mctx.fillText('▲ ' + nhn + ' m NHN', 232, 234);
 
   updateStreetBar(px, -py);
 }
@@ -10342,7 +10344,7 @@ function animate() {
     updateBus(dt);
   } else {
     const prevX = player.x, prevZ = player.z;
-    const speed = currentChar.speed * (keys['ShiftLeft'] || keys['ShiftRight'] ? 1.85 : 1);
+    const speed = currentChar.speed * (flying ? 4 : 1) * (keys['ShiftLeft'] || keys['ShiftRight'] ? 1.85 : 1);
     let dx = 0, dz = 0;
     if (keys['KeyW']) { dx -= Math.sin(player.yaw); dz -= Math.cos(player.yaw); }
     if (keys['KeyS']) { dx += Math.sin(player.yaw); dz += Math.cos(player.yaw); }
