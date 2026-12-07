@@ -8243,40 +8243,42 @@ function findCurbSidewalkPoint(busX, busZ, yaw, roadHalfW = 3.8, laneShift = 1.5
   // Right-hand side of bus heading (+sin(yaw), +cos(yaw)) is (-cos(yaw), +sin(yaw))
   const sy = Math.sin(yaw), cy = Math.cos(yaw);
   const rx = -cy, rz = sy;
-  const edgeFromBus = Math.max(roadHalfW - laneShift, BUS_HALF_W + 0.35);
+  const edgeFromBus = roadSpatialGrid.size
+    ? Math.max(roadHalfW - laneShift, BUS_HALF_W + 0.40)
+    : (BUS_HALF_W + 0.45);
   const distCandidates = [
-    edgeFromBus + 1.25,
-    edgeFromBus + 1.75,
-    edgeFromBus + 2.35,
-    edgeFromBus + 0.90,
-    edgeFromBus + 3.00,
+    edgeFromBus + 1.05,
+    edgeFromBus + 1.55,
+    edgeFromBus + 2.15,
+    edgeFromBus + 0.70,
+    edgeFromBus + 2.85,
   ];
-  const alongCandidates = [0, -3.5, 3.5, -7.0, 7.0, -11.0, 11.0];
+  const alongCandidates = [0, -3.2, 3.2, -6.4, 6.4, -9.6, 9.6];
 
-  // Pass 1: strictly off ALL rendered roads AND clear of ALL buildings
+  // Pass 1: strictly off ALL rendered roads, clear of buildings, AND unobstructed line-of-sight to bus doors
   for (const along of alongCandidates) {
     for (const d of distCandidates) {
       const cx = busX + rx * d + sy * along;
       const cz = busZ + rz * d + cy * along;
       const cy0 = busSurfaceHeight(cx, cz, terrainHeight(cx, cz));
-      if (!isPointOnAnyRoad(cx, cz, 0.50) && !busPointBlocked(cx, cz, cy0, 0.85)) {
+      if (!isPointOnAnyRoad(cx, cz, 0.45) && !busPointBlocked(cx, cz, cy0, 0.75) && !segmentHitsBuilding(busX + sy * along, busZ + cy * along, cx, cz)) {
         return { curbX: cx, curbZ: cz, curbY: cy0, along, rightDist: d };
       }
     }
   }
-  // Pass 2: off roads even if tight to facade
+  // Pass 2: off roads even if tight to cabin/facade
   for (const along of alongCandidates) {
     for (const d of distCandidates) {
       const cx = busX + rx * d + sy * along;
       const cz = busZ + rz * d + cy * along;
       const cy0 = busSurfaceHeight(cx, cz, terrainHeight(cx, cz));
-      if (!isPointOnAnyRoad(cx, cz, 0.25) && !busPointBlocked(cx, cz, cy0, 0.45)) {
+      if (!isPointOnAnyRoad(cx, cz, 0.20) && !busPointBlocked(cx, cz, cy0, 0.40)) {
         return { curbX: cx, curbZ: cz, curbY: cy0, along, rightDist: d };
       }
     }
   }
   // Fallback right beside outer road edge
-  const d = edgeFromBus + 1.25;
+  const d = edgeFromBus + 1.05;
   const cx = busX + rx * d, cz = busZ + rz * d;
   return { curbX: cx, curbZ: cz, curbY: busSurfaceHeight(cx, cz, terrainHeight(cx, cz)), along: 0, rightDist: d };
 }
@@ -8356,16 +8358,27 @@ function resolveStopRoadPlacement(stop) {
     }
   }
 
-  // Ensure road anchor itself is clear of buildings
+  // Ensure road anchor itself is clear of buildings/cabins: nudge LEFT (toward roadway) FIRST so we never jump behind cabins!
   const y0 = busSurfaceHeight(roadX, roadZ, terrainHeight(roadX, roadZ));
   if (busPointBlocked(roadX, roadZ, y0, 1.15)) {
-    outer: for (let r = 2; r <= 40; r += 2) {
-      for (let k = 0; k < 16; k++) {
-        const a = (k / 16) * Math.PI * 2;
-        const tx = rawX + Math.cos(a) * r, tz = rawZ + Math.sin(a) * r;
-        const ty = busSurfaceHeight(tx, tz, terrainHeight(tx, tz));
-        if (!busPointBlocked(tx, tz, ty, 1.15)) {
-          roadX = tx; roadZ = tz; break outer;
+    const lx0 = Math.cos(yaw), lz0 = -Math.sin(yaw);
+    let cleared = false;
+    for (let r = 0.5; r <= 12; r += 0.5) {
+      const tx = roadX + lx0 * r, tz = roadZ + lz0 * r;
+      const ty = busSurfaceHeight(tx, tz, terrainHeight(tx, tz));
+      if (!busPointBlocked(tx, tz, ty, 1.25)) {
+        roadX = tx; roadZ = tz; cleared = true; break;
+      }
+    }
+    if (!cleared) {
+      outer: for (let r = 2; r <= 40; r += 2) {
+        for (let k = 0; k < 16; k++) {
+          const a = (k / 16) * Math.PI * 2;
+          const tx = rawX + Math.cos(a) * r, tz = rawZ + Math.sin(a) * r;
+          const ty = busSurfaceHeight(tx, tz, terrainHeight(tx, tz));
+          if (!busPointBlocked(tx, tz, ty, 1.15)) {
+            roadX = tx; roadZ = tz; break outer;
+          }
         }
       }
     }
@@ -8438,16 +8451,25 @@ function buildBusStopsAndNPCs() {
     const st = busStopsRuntime[sIdx];
     const routeWp = linie2Route.find(wp => wp.stop && wp.stop.id === st.id);
     if (routeWp) {
-      st.roadX = routeWp.x;
-      st.roadZ = routeWp.z;
-      st.yaw = routeWp.yaw;
-      st.roadWidth = routeWp.roadWidth || st.roadWidth || 7.4;
-      st.laneShift = routeWp.laneShift !== undefined ? routeWp.laneShift : st.laneShift;
-      st.roadY = busSurfaceHeight(st.roadX, st.roadZ, terrainHeight(st.roadX, st.roadZ));
-      const curb = findCurbSidewalkPoint(st.roadX, st.roadZ, st.yaw, st.roadWidth * 0.5, st.laneShift);
-      st.curbX = curb.curbX;
-      st.curbZ = curb.curbZ;
-      st.curbY = curb.curbY;
+      const wpY = busSurfaceHeight(routeWp.x, routeWp.z, terrainHeight(routeWp.x, routeWp.z));
+      const aligned = Math.cos(routeWp.yaw - st.yaw) > 0.72;
+      if (drivableRoadWays.length > 0 && aligned && !busHullBlocked(routeWp.x, routeWp.z, routeWp.yaw, wpY, 0.35)) {
+        st.roadX = routeWp.x;
+        st.roadZ = routeWp.z;
+        st.yaw = routeWp.yaw;
+        st.roadWidth = routeWp.roadWidth || st.roadWidth || 7.4;
+        st.laneShift = routeWp.laneShift !== undefined ? routeWp.laneShift : st.laneShift;
+        st.roadY = wpY;
+        const curb = findCurbSidewalkPoint(st.roadX, st.roadZ, st.yaw, st.roadWidth * 0.5, Math.max(0, st.laneShift));
+        st.curbX = curb.curbX;
+        st.curbZ = curb.curbZ;
+        st.curbY = curb.curbY;
+      } else {
+        // Keep the stop's verified heading & clear roadway position; align routeWp to it!
+        routeWp.x = st.roadX;
+        routeWp.z = st.roadZ;
+        routeWp.yaw = st.yaw;
+      }
     }
 
     const prop = makeBusStopProp(st.name);
@@ -8509,26 +8531,27 @@ function placeBusAtGoetheplatz() {
   }
   // Spawn on the WEST lane of Goetheplatz facing SOUTH toward Gropiusstraße / William-Shakespeare-Straße!
   const gpStop = busStopsRuntime.find(s => s.id === 'goetheplatz_s');
+  const southYaw = Math.atan2(-0.22, 0.97);
   let bestX, bestZ, bestYaw;
   if (gpStop) {
     bestX = gpStop.roadX;
     bestZ = gpStop.roadZ;
-    bestYaw = gpStop.yaw;
+    bestYaw = Math.cos(gpStop.yaw - southYaw) > 0.72 ? gpStop.yaw : southYaw;
   } else {
     const [gx, gz] = llToXZ(50.98166, 11.325075);
-    bestX = gx; bestZ = gz; bestYaw = -0.22; // facing SSW
+    bestX = gx; bestZ = gz; bestYaw = southYaw;
   }
 
   // Ensure full 12 m bus hull is cleanly clear of all 3 Goetheplatz West waiting cabins & facades!
   const y0 = busSurfaceHeight(bestX, bestZ, terrainHeight(bestX, bestZ));
-  if (busHullBlocked(bestX, bestZ, bestYaw, y0, 0.40)) {
+  if (busHullBlocked(bestX, bestZ, bestYaw, y0, 0.45)) {
     // First nudge gently to the bus's LEFT (EAST on Goetheplatz West) in fine 0.25 m steps
     const lx = Math.cos(bestYaw), lz = -Math.sin(bestYaw);
     let cleared = false;
-    for (let shift = 0.25; shift <= 6.5; shift += 0.25) {
+    for (let shift = 0.25; shift <= 8.0; shift += 0.25) {
       const tx = bestX + lx * shift, tz = bestZ + lz * shift;
       const ty = busSurfaceHeight(tx, tz, terrainHeight(tx, tz));
-      if (!busHullBlocked(tx, tz, bestYaw, ty, 0.40)) {
+      if (!busHullBlocked(tx, tz, bestYaw, ty, 0.45)) {
         bestX = tx; bestZ = tz; cleared = true; break;
       }
     }
@@ -8539,12 +8562,17 @@ function placeBusAtGoetheplatz() {
           const a = (k / 16) * Math.PI * 2;
           const tx = gx + Math.cos(a) * r, tz = gz + Math.sin(a) * r;
           const ty = busSurfaceHeight(tx, tz, terrainHeight(tx, tz));
-          if (!busHullBlocked(tx, tz, bestYaw, ty, 0.40)) {
+          if (!busHullBlocked(tx, tz, bestYaw, ty, 0.45)) {
             bestX = tx; bestZ = tz; break outer;
           }
         }
       }
     }
+  }
+  if (gpStop) {
+    gpStop.roadX = bestX;
+    gpStop.roadZ = bestZ;
+    gpStop.yaw = bestYaw;
   }
 
   const surf = sampleBusTerrain(bestX, bestZ, bestYaw);
@@ -8629,24 +8657,28 @@ function segmentHitsBuilding(ax, az, bx, bz) {
 }
 
 function buildBuildingFreeGridPath(ax, az, bx, bz) {
-  const STEP = 5.0;
+  const STEP = 6.0;
   const sGx = Math.round(ax / STEP), sGz = Math.round(az / STEP);
   const gGx = Math.round(bx / STEP), gGz = Math.round(bz / STEP);
-  const minGx = Math.min(sGx, gGx) - 32, maxGx = Math.max(sGx, gGx) + 32;
-  const minGz = Math.min(sGz, gGz) - 32, maxGz = Math.max(sGz, gGz) + 32;
+  const minGx = Math.min(sGx, gGx) - 28, maxGx = Math.max(sGx, gGx) + 28;
+  const minGz = Math.min(sGz, gGz) - 28, maxGz = Math.max(sGz, gGz) + 28;
 
   const key = (x, z) => x + ',' + z;
-  const cellFreeCache = new Map();
-  const isCellFree = (gx, gz) => {
-    if (gx === sGx && gz === sGz) return true;
-    if (gx === gGx && gz === gGz) return true;
+  const cellCostCache = new Map();
+  // Returns 0 = blocked (narrow alley/wall), 1 = tight near facade (penalized), 2 = wide open roadway
+  const getCellClearance = (gx, gz) => {
+    if (gx === sGx && gz === sGz) return 2;
+    if (gx === gGx && gz === gGz) return 2;
     const k = key(gx, gz);
-    if (cellFreeCache.has(k)) return cellFreeCache.get(k);
+    if (cellCostCache.has(k)) return cellCostCache.get(k);
     const wx = gx * STEP, wz = gz * STEP;
     const sy = busSurfaceHeight(wx, wz, terrainHeight(wx, wz));
-    const ok = !busPointBlocked(wx, wz, sy, 1.75);
-    cellFreeCache.set(k, ok);
-    return ok;
+    let cl = 0;
+    if (!busPointBlocked(wx, wz, sy, 2.55)) {
+      cl = busPointBlocked(wx, wz, sy, 4.2) ? 1 : 2;
+    }
+    cellCostCache.set(k, cl);
+    return cl;
   };
 
   const gScore = new Map();
@@ -8682,7 +8714,7 @@ function buildBuildingFreeGridPath(ax, az, bx, bz) {
 
   const dirs = [[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.414],[-1,1,1.414],[1,-1,1.414],[-1,-1,1.414]];
   let expanded = 0;
-  while (heap.length && expanded < 4500) {
+  while (heap.length && expanded < 5000) {
     const cur = pop();
     if (cur.k === goalK) {
       const raw = [];
@@ -8705,9 +8737,11 @@ function buildBuildingFreeGridPath(ax, az, bx, bz) {
       const nx = cur.x + dx, nz = cur.z + dz;
       if (nx < minGx || nx > maxGx || nz < minGz || nz > maxGz) continue;
       const nk = key(nx, nz);
-      if (closed.has(nk) || !isCellFree(nx, nz)) continue;
-      if (dx !== 0 && dz !== 0 && (!isCellFree(cur.x + dx, cur.z) || !isCellFree(cur.x, cur.z + dz))) continue;
-      const ng = baseG + cost;
+      if (closed.has(nk)) continue;
+      const cl = getCellClearance(nx, nz);
+      if (cl === 0) continue;
+      if (dx !== 0 && dz !== 0 && (getCellClearance(cur.x + dx, cur.z) === 0 || getCellClearance(cur.x, cur.z + dz) === 0)) continue;
+      const ng = baseG + cost + (cl === 1 ? 2.2 : 0);
       if (ng < (gScore.get(nk) ?? 1e12)) {
         gScore.set(nk, ng);
         cameFrom.set(nk, cur.k);
