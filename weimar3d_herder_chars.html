@@ -2371,6 +2371,66 @@ function schlossMaterials() {
   const matFrom = (c, rx = 1, ry = 1, extra = {}) =>
     new THREE.MeshLambertMaterial({ map: texFromCanvas(c, rx, ry), ...extra });
 
+  const towerSandstoneC = pxCanvas(128, 128, (ctx) => {
+    ctx.fillStyle = '#9e8c6f';
+    ctx.fillRect(0, 0, 128, 128);
+    for (let y = 0; y < 128; y += 6) {
+      const off = (y / 6) % 2 ? 6 : 0;
+      for (let x = -12; x < 128; x += 12) {
+        const h = ((x * 7 + y * 13) & 0xffff) % 6;
+        ctx.fillStyle =
+          h === 0 ? '#88765b' :
+          h === 1 ? '#b09e80' :
+          h === 2 ? '#bba98b' :
+          h === 3 ? '#938165' : '#a39173';
+        ctx.fillRect(x + off, y, 11, 5);
+        ctx.fillStyle = 'rgba(255, 245, 224, 0.14)';
+        ctx.fillRect(x + off, y, 11, 1);
+        ctx.fillStyle = '#6d5e47';
+        ctx.fillRect(x + off, y + 5, 12, 1);
+        ctx.fillRect(x + off + 11, y, 1, 6);
+      }
+    }
+  });
+
+  const towerSlateC = pxCanvas(64, 64, (ctx) => {
+    ctx.fillStyle = '#1d2228';
+    ctx.fillRect(0, 0, 64, 64);
+    for (let y = 0; y < 64; y += 6) {
+      const off = (y / 6) % 2 ? 4 : 0;
+      for (let x = -8; x < 64; x += 8) {
+        const v = ((x * 3 + y * 5 + off) & 0xffff) % 5;
+        ctx.fillStyle =
+          v === 0 ? '#14181d' :
+          v === 2 ? '#272e36' :
+          v === 4 ? '#222830' : '#1c2127';
+        ctx.fillRect(x + off, y, 7, 5);
+        ctx.fillStyle = 'rgba(180, 196, 214, 0.08)';
+        ctx.fillRect(x + off, y, 7, 1);
+      }
+      ctx.fillStyle = '#0e1116';
+      ctx.fillRect(0, y + 5, 64, 1);
+    }
+  });
+
+  const towerLanternC = pxCanvas(64, 64, (ctx) => {
+    ctx.fillStyle = '#1b2425';
+    ctx.fillRect(0, 0, 64, 64);
+    for (let y = 0; y < 64; y += 6) {
+      const off = (y / 6) % 2 ? 4 : 0;
+      for (let x = -8; x < 64; x += 8) {
+        const v = ((x * 5 + y * 7 + off) & 0xffff) % 5;
+        ctx.fillStyle =
+          v === 0 ? '#131a1b' :
+          v === 2 ? '#243132' :
+          v === 4 ? '#1f2b2b' : '#1a2324';
+        ctx.fillRect(x + off, y, 7, 5);
+      }
+      ctx.fillStyle = '#0e1314';
+      ctx.fillRect(0, y + 5, 64, 1);
+    }
+  });
+
   schlossMats = {
     bay3Arched: (bays) => matFrom(bay3ArchedC, bays, 1),
     bay3Rect:   (bays) => matFrom(bay3RectC, bays, 1),
@@ -2388,6 +2448,9 @@ function schlossMaterials() {
     bastilleGable:   matFrom(bastilleGableC, 1, 1),
     hofdamenhausBay: matFrom(hofdamenhausBayC, 1, 1),
     tower:          matFrom(towerStoneC, 4, 4),
+    towerSandstone: matFrom(towerSandstoneC, 4, 3.6),
+    towerSlate:     matFrom(towerSlateC, 3, 2.5, { side: THREE.DoubleSide }),
+    towerLantern:   matFrom(towerLanternC, 2, 2, { side: THREE.DoubleSide }),
     clockDial:      matFrom(clockDialC, 1, 1),
     roof:           matFrom(redRoofC, 3, 2, { side: THREE.DoubleSide }),
     slate:          matFrom(slateC, 3, 2, { side: THREE.DoubleSide }),
@@ -2544,109 +2607,246 @@ function makeLionStatue(M, x, y, z, dirX = -1) {
   return g;
 }
 
-function buildSchlossturm(group, M, twX, twZ, yBot, baseY) {
-  const shaftR = 4.25, shaftH = 34.5;
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(shaftR, shaftR + 0.32, shaftH - yBot, 16), M.tower);
-  shaft.position.set(twX, (shaftH + yBot) / 2, twZ);
+function buildSchlossturm(group, M, twX, twZ, floorY, yBot, baseY, colliderFn) {
+  const TOTAL_HEIGHT = 59.0;
+  const SANDSTONE_HEIGHT = 31.1; // 31.1 / 59.0 = 52.71% (~53% pure sandstone bricks)
+  // Upper black plating: 27.9 / 59.0 = 47.29% (~47% black plating)
+
+  const shaftR = 4.22;
+  const shaftTop = floorY + SANDSTONE_HEIGHT;
+
+  // 1. LOWER ~53% — PURE CYLINDRICAL SANDSTONE BRICK SHAFT (floorY -> +31.1 m)
+  const shaft = new THREE.Mesh(
+    new THREE.CylinderGeometry(shaftR, shaftR + 0.34, shaftTop - yBot, 20),
+    M.towerSandstone
+  );
+  shaft.position.set(twX, (shaftTop + yBot) / 2, twZ);
   shaft.castShadow = shaft.receiveShadow = true;
   group.add(shaft);
-  addBoxCollider(twX - shaftR, twZ - shaftR, twX + shaftR, twZ + shaftR, baseY + shaftH);
+
+  // Subtle flush sandstone collar tucked beneath the overhanging dark slate plating
+  const collar = new THREE.Mesh(
+    new THREE.CylinderGeometry(shaftR + 0.08, shaftR + 0.02, 0.28, 20),
+    M.towerSandstone
+  );
+  collar.position.set(twX, shaftTop - 0.14, twZ);
+  group.add(collar);
+
+  // Sparse narrow recessed slit openings along the sandstone brick cylinder
+  const slits = [
+    [floorY + 13.5, 0.4],
+    [floorY + 18.8, 2.1],
+    [floorY + 23.2, -1.1],
+    [floorY + 27.4, 0.85],
+    [floorY + 27.4, 3.95],
+  ];
+  for (const [sy, ang] of slits) {
+    const tFrac = Math.max(0, Math.min(1, (sy - yBot) / (shaftTop - yBot)));
+    const rAtY = shaftR + 0.34 * (1 - tFrac) - 0.03;
+    const slit = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.05, 0.16), M.dark);
+    slit.position.set(twX + Math.cos(ang) * rAtY, sy, twZ + Math.sin(ang) * rAtY);
+    slit.rotation.y = -ang + Math.PI / 2;
+    group.add(slit);
+  }
+
+  colliderFn(
+    twX - shaftR - 0.15,
+    twZ - shaftR - 0.15,
+    twX + shaftR + 0.15,
+    twZ + shaftR + 0.15,
+    baseY + floorY + TOTAL_HEIGHT
+  );
+
+  // 2. UPPER ~47% — FULL BLACK-SLATE PLATED SUPERSTRUCTURE (+31.1 m -> +59.0 m)
+
+  // Tier A: Dark-slate flared corbel skirt & octagonal watchman's gallery
+  const skirtH = 1.05;
+  const skirt = new THREE.Mesh(
+    new THREE.CylinderGeometry(4.92, shaftR + 0.04, skirtH, 8),
+    M.towerSlate
+  );
+  skirt.rotation.y = Math.PI / 8;
+  skirt.position.set(twX, shaftTop + skirtH / 2, twZ);
+  skirt.castShadow = skirt.receiveShadow = true;
+  group.add(skirt);
 
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2;
-    const corbel = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.2, 0.65), M.stone);
-    corbel.position.set(twX + Math.cos(a) * 4.45, shaftH - 0.35, twZ + Math.sin(a) * 4.45);
+    const corbel = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.95, 0.58), M.towerSlate);
+    corbel.position.set(
+      twX + Math.cos(a) * (shaftR + 0.22),
+      shaftTop + 0.42,
+      twZ + Math.sin(a) * (shaftR + 0.22)
+    );
     corbel.rotation.y = -a + Math.PI / 2;
     group.add(corbel);
   }
 
-  const galH = 3.3;
-  const gallery = new THREE.Mesh(new THREE.CylinderGeometry(5.05, 4.95, galH, 8), M.stone);
+  const galBase = shaftTop + skirtH;
+  const galH = 2.25;
+  const gallery = new THREE.Mesh(
+    new THREE.CylinderGeometry(4.86, 4.92, galH, 8),
+    M.towerSlate
+  );
   gallery.rotation.y = Math.PI / 8;
-  gallery.position.set(twX, shaftH + galH / 2, twZ);
-  gallery.castShadow = true;
+  gallery.position.set(twX, galBase + galH / 2, twZ);
+  gallery.castShadow = gallery.receiveShadow = true;
   group.add(gallery);
+
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
-    const win = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.45, 0.25), M.dark);
-    win.position.set(twX + Math.cos(a) * 4.65, shaftH + galH * 0.56, twZ + Math.sin(a) * 4.65);
+    const win = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.25, 0.18), M.dark);
+    win.position.set(twX + Math.cos(a) * 4.52, galBase + galH * 0.55, twZ + Math.sin(a) * 4.52);
     win.rotation.y = -a + Math.PI / 2;
     group.add(win);
   }
-  const galCornice = new THREE.Mesh(new THREE.CylinderGeometry(5.4, 5.4, 0.42, 8), M.stone);
+
+  const galCorniceH = 0.35;
+  const galCornice = new THREE.Mesh(
+    new THREE.CylinderGeometry(5.16, 4.94, galCorniceH, 8),
+    M.towerSlate
+  );
   galCornice.rotation.y = Math.PI / 8;
-  galCornice.position.set(twX, shaftH + galH + 0.21, twZ);
+  galCornice.position.set(twX, galBase + galH + galCorniceH / 2, twZ);
   group.add(galCornice);
 
-  const drumBase = shaftH + galH + 0.42;
-  const drumH = 5.4;
-  const drum = new THREE.Mesh(new THREE.CylinderGeometry(4.75, 4.95, drumH, 8), M.slate);
+  // Tier B: Tall Dark-Slate Octagonal Belfry & Clock Drum
+  const drumBase = galBase + galH + galCorniceH;
+  const drumH = 7.55;
+  const drum = new THREE.Mesh(
+    new THREE.CylinderGeometry(4.56, 4.78, drumH, 8),
+    M.towerSlate
+  );
   drum.rotation.y = Math.PI / 8;
   drum.position.set(twX, drumBase + drumH / 2, twZ);
-  drum.castShadow = true;
+  drum.castShadow = drum.receiveShadow = true;
   group.add(drum);
 
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
-    const louver = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.2, 0.2), M.dark);
-    louver.position.set(twX + Math.cos(a) * 4.52, drumBase + 1.5, twZ + Math.sin(a) * 4.52);
+    const louver = new THREE.Mesh(new THREE.BoxGeometry(1.02, 3.1, 0.18), M.dark);
+    louver.position.set(twX + Math.cos(a) * 4.39, drumBase + 2.15, twZ + Math.sin(a) * 4.39);
     louver.rotation.y = -a + Math.PI / 2;
     group.add(louver);
   }
 
-  for (const [ox, oz, rot] of [[0, 4.58, 0], [0, -4.58, Math.PI], [4.58, 0, Math.PI / 2], [-4.58, 0, -Math.PI / 2]]) {
-    const dial = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), M.clockDial);
-    dial.position.set(twX + ox, drumBase + drumH * 0.68, twZ + oz);
+  const midBand = new THREE.Mesh(
+    new THREE.CylinderGeometry(4.84, 4.86, 0.28, 8),
+    M.towerSlate
+  );
+  midBand.rotation.y = Math.PI / 8;
+  midBand.position.set(twX, drumBase + 4.1, twZ);
+  group.add(midBand);
+
+  const dialDist = 4.31;
+  const dialY = drumBase + 5.75;
+  const cardinalFaces = [
+    [0, dialDist, 0],
+    [0, -dialDist, Math.PI],
+    [dialDist, 0, Math.PI / 2],
+    [-dialDist, 0, -Math.PI / 2],
+  ];
+  for (const [ox, oz, rot] of cardinalFaces) {
+    const dialBack = new THREE.Mesh(new THREE.BoxGeometry(2.58, 2.58, 0.14), M.towerSlate);
+    dialBack.position.set(twX + ox * 0.99, dialY, twZ + oz * 0.99);
+    dialBack.rotation.y = rot;
+    group.add(dialBack);
+
+    const dial = new THREE.Mesh(new THREE.PlaneGeometry(2.42, 2.42), M.clockDial);
+    dial.position.set(twX + ox * 1.01, dialY, twZ + oz * 1.01);
     dial.rotation.y = rot;
     group.add(dial);
   }
 
+  const eavesH = 0.45;
   const cupBase = drumBase + drumH;
-  const cornice = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.2, 0.45, 8), M.slate);
-  cornice.rotation.y = Math.PI / 8;
-  cornice.position.set(twX, cupBase + 0.22, twZ);
-  group.add(cornice);
+  const eavesCornice = new THREE.Mesh(
+    new THREE.CylinderGeometry(5.12, 4.68, eavesH, 8),
+    M.towerSlate
+  );
+  eavesCornice.rotation.y = Math.PI / 8;
+  eavesCornice.position.set(twX, cupBase + eavesH / 2, twZ);
+  group.add(eavesCornice);
 
-  const prof = [
-    new THREE.Vector2(4.75, 0), new THREE.Vector2(5.15, 1.0), new THREE.Vector2(5.0, 2.3),
-    new THREE.Vector2(4.1, 4.1), new THREE.Vector2(2.7, 5.6), new THREE.Vector2(1.55, 6.8),
-    new THREE.Vector2(1.25, 7.3)
+  // Tier C: Sweeping Dark-Slate Welsche Haube (Baroque Ogee Cupola)
+  const domeStart = cupBase + eavesH;
+  const domeProfile = [
+    new THREE.Vector2(4.68, 0.0),
+    new THREE.Vector2(5.12, 0.95),
+    new THREE.Vector2(4.96, 2.25),
+    new THREE.Vector2(4.15, 3.90),
+    new THREE.Vector2(3.05, 5.30),
+    new THREE.Vector2(2.05, 6.50),
+    new THREE.Vector2(1.66, 7.65),
   ];
-  const dome = new THREE.Mesh(new THREE.LatheGeometry(prof, 12), M.slate);
-  dome.position.set(twX, cupBase + 0.45, twZ);
-  dome.castShadow = true;
+  const dome = new THREE.Mesh(new THREE.LatheGeometry(domeProfile, 16), M.towerSlate);
+  dome.position.set(twX, domeStart, twZ);
+  dome.castShadow = dome.receiveShadow = true;
   group.add(dome);
 
-  const lantBase = cupBase + 0.45 + 7.3;
-  const lantH = 3.2;
-  const lantFloor = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.55, 0.35, 8), M.copper);
+  // Tier D: Open Dark-Plated Octagonal Lantern & Upper Baroque Onion Hood
+  const lantBase = domeStart + 7.65;
+  const lantH = 3.3;
+
+  const lantFloor = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.86, 1.82, 0.34, 8),
+    M.towerSlate
+  );
   lantFloor.rotation.y = Math.PI / 8;
   lantFloor.position.set(twX, lantBase + 0.17, twZ);
   group.add(lantFloor);
 
   for (let i = 0; i < 8; i++) {
     const a = Math.PI / 8 + (i / 8) * Math.PI * 2;
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, lantH, 0.24), M.copper);
-    post.position.set(twX + Math.cos(a) * 1.25, lantBase + lantH / 2 + 0.2, twZ + Math.sin(a) * 1.25);
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, lantH, 0.24), M.towerLantern);
+    post.position.set(
+      twX + Math.cos(a) * 1.42,
+      lantBase + lantH / 2 + 0.2,
+      twZ + Math.sin(a) * 1.42
+    );
+    post.castShadow = true;
     group.add(post);
   }
-  const bell = new THREE.Mesh(new THREE.ConeGeometry(0.52, 0.85, 8), M.gold);
-  bell.position.set(twX, lantBase + lantH * 0.55, twZ);
+
+  const bell = new THREE.Mesh(new THREE.ConeGeometry(0.54, 0.88, 8), M.gold);
+  bell.position.set(twX, lantBase + lantH * 0.56, twZ);
   group.add(bell);
 
-  const lantCap = new THREE.Mesh(new THREE.ConeGeometry(1.78, 2.0, 8), M.copper);
-  lantCap.rotation.y = Math.PI / 8;
-  lantCap.position.set(twX, lantBase + lantH + 1.1, twZ);
-  group.add(lantCap);
+  const lantTopRing = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.88, 1.72, 0.3, 8),
+    M.towerSlate
+  );
+  lantTopRing.rotation.y = Math.PI / 8;
+  lantTopRing.position.set(twX, lantBase + lantH + 0.15, twZ);
+  group.add(lantTopRing);
 
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 6), M.gold);
-  ball.position.set(twX, lantBase + lantH + 2.45, twZ);
+  const hoodStart = lantBase + lantH + 0.25;
+  const upperOnionProfile = [
+    new THREE.Vector2(1.74, 0.0),
+    new THREE.Vector2(1.98, 0.52),
+    new THREE.Vector2(1.66, 1.18),
+    new THREE.Vector2(0.96, 1.92),
+    new THREE.Vector2(0.38, 2.48),
+    new THREE.Vector2(0.14, 2.75),
+  ];
+  const upperHood = new THREE.Mesh(new THREE.LatheGeometry(upperOnionProfile, 16), M.towerLantern);
+  upperHood.position.set(twX, hoodStart, twZ);
+  upperHood.castShadow = true;
+  group.add(upperHood);
+
+  // Tier E: Gilded Orb, Mast & Cross Finial
+  const finialBase = hoodStart + 2.75;
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.4, 10, 8), M.gold);
+  ball.position.set(twX, finialBase + 0.32, twZ);
   group.add(ball);
-  const rod = new THREE.Mesh(new THREE.BoxGeometry(0.10, 2.3, 0.10), M.gold);
-  rod.position.set(twX, lantBase + lantH + 3.8, twZ);
+
+  const rodH = Math.max(1.8, floorY + TOTAL_HEIGHT - (finialBase + 0.32));
+  const rod = new THREE.Mesh(new THREE.BoxGeometry(0.1, rodH, 0.1), M.gold);
+  rod.position.set(twX, finialBase + 0.32 + rodH / 2, twZ);
   group.add(rod);
-  const cross = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.12, 0.12), M.gold);
-  cross.position.set(twX, lantBase + lantH + 4.35, twZ);
+
+  const cross = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.12, 0.12), M.gold);
+  cross.position.set(twX, finialBase + 0.32 + rodH * 0.72, twZ);
   group.add(cross);
 }
 
@@ -2988,12 +3188,9 @@ function buildStadtschloss(group, b, spec, wallMat, fh) {
     const dxT = schlossTowerPos.x - origX, dzT = schlossTowerPos.z - origZ;
     const lxT = dxT * ca - dzT * sa;
     const lzT = dxT * sa + dzT * ca;
-    buildSchlossturm(castle, M, lxT, lzT, yBot, baseY);
-    rBox(lxT - 4.3, lzT - 4.3, lxT + 4.3, lzT + 4.3, baseY + 34.5);
+    buildSchlossturm(castle, M, lxT, lzT, floorY, yBot, baseY, rBox);
   } else {
-    buildSchlossturm(castle, M, x0 + 4.42, zS - 4.42, yBot, baseY);
-    const tw = x0 + 4.42, tz = zS - 4.42;
-    rBox(tw - 4.25, tz - 4.25, tw + 4.25, tz + 4.25, baseY + 34.5);
+    buildSchlossturm(castle, M, x0 + 4.42, zS - 4.42, floorY, yBot, baseY, rBox);
   }
 }
 
