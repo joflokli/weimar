@@ -66,9 +66,56 @@ body.nohud #ui,body.nohud #compass,body.nohud #mini,body.nohud #streetbar,body.n
 #worldMap{width:100%;height:100%;display:block;cursor:grab}
 #worldMap:active{cursor:grabbing}
 #mapTip{position:fixed;pointer-events:none;background:#0d1218ee;color:#fff;border:1px solid #ffd54a;border-radius:6px;padding:5px 9px;font-size:12px;display:none;z-index:9;white-space:nowrap;box-shadow:0 6px 18px #000a}
+canvas{outline:none}
+#charModal{display:none}
+#charModal .char-sub{font-size:12px;font-weight:500;color:#ffd54a}
+body.in-menu #ui,body.in-menu #compass,body.in-menu #mini,body.in-menu #streetbar,body.in-menu #busPrompt{display:none!important}
+#mainMenu{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(circle at 50% 42%,rgba(14,19,27,.55) 0%,rgba(9,13,19,.88) 100%);backdrop-filter:blur(6px);color:#f4f1ea;transition:opacity .25s ease}
+#mainMenu.ready{background:radial-gradient(circle at 50% 42%,rgba(14,19,27,.36) 0%,rgba(9,13,19,.78) 100%);backdrop-filter:blur(3px)}
+.menu-card{width:min(560px,92vw);padding:40px 42px 36px;background:rgba(14,18,25,.88);border:1px solid rgba(255,255,255,.14);border-radius:14px;box-shadow:0 28px 80px rgba(0,0,0,.62);display:flex;flex-direction:column;align-items:center;text-align:center}
+.menu-eyebrow{font-size:12px;font-weight:500;letter-spacing:.08em;color:rgba(244,241,234,.66);margin-bottom:10px}
+.menu-title{margin:0;font-family:Georgia,'Times New Roman',serif;font-size:clamp(2.75rem,6vw,4.25rem);font-weight:700;letter-spacing:.09em;line-height:1.05;color:#faf7f0}
+.menu-divider{width:64px;height:2px;background:#e5ba4f;margin:22px 0 28px}
+.menu-loader{width:100%;text-align:left;margin-bottom:28px}
+.menu-loader-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;font-size:13px;font-weight:500;color:#eef1f5;margin-bottom:10px}
+.menu-pct{font-family:monospace;font-variant-numeric:tabular-nums;font-size:13px;font-weight:600;color:#e5ba4f;white-space:nowrap;flex-shrink:0}
+.menu-bar-track{width:100%;height:10px;background:rgba(255,255,255,.10);border-radius:999px;overflow:hidden;border:1px solid rgba(255,255,255,.08)}
+.menu-bar-fill{width:0%;height:100%;background:linear-gradient(90deg,#c9942a 0%,#f0ca63 100%);border-radius:999px;transition:width .22s ease}
+.menu-loader-sub{margin-top:9px;font-size:12px;line-height:1.45;color:rgba(238,241,245,.64);min-height:18px}
+.menu-actions{width:100%;display:flex;flex-direction:column;align-items:center;gap:14px}
+#startGameBtn{width:100%;min-height:48px;padding:12px 28px;border-radius:9px;border:1px solid transparent;font:700 15px system-ui,sans-serif;letter-spacing:.03em;white-space:nowrap;cursor:pointer;background:#e5ba4f;color:#11161d;transition:background .18s ease,transform .15s ease}
+#startGameBtn:hover:not(:disabled){background:#f2cb68;transform:translateY(-1px)}
+#startGameBtn:disabled{background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.14);color:rgba(244,241,234,.42);cursor:not-allowed;transform:none}
+.menu-file-link{font-size:12px;color:rgba(238,241,245,.62);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.menu-file-link:hover{color:#f4f1ea}
+.menu-file-link input[type="file"]{display:none}
 </style>
 </head>
 <body>
+<div id="mainMenu" role="dialog" aria-modal="true" aria-labelledby="mainMenuTitle">
+  <div class="menu-card">
+    <div class="menu-eyebrow">Weimar · Marktplatz · Ilm-Tal · Linie 2</div>
+    <h1 id="mainMenuTitle" class="menu-title">WEIMAR 3D</h1>
+    <div class="menu-divider" aria-hidden="true"></div>
+    <div class="menu-loader">
+      <div class="menu-loader-head">
+        <span id="menuLoadText">Verbinde mit OpenStreetMap Overpass …</span>
+        <span id="menuLoadPct" class="menu-pct">0 %</span>
+      </div>
+      <div class="menu-bar-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="menuProgressBar">
+        <div class="menu-bar-fill" id="menuProgressFill"></div>
+      </div>
+      <div class="menu-loader-sub" id="menuLoadSub">Warte auf vollständige OSM-Antwort (Gebäude, Straßen, Ilm &amp; Haltestellen)</div>
+    </div>
+    <div class="menu-actions">
+      <button id="startGameBtn" type="button" disabled>Start Game</button>
+      <label class="menu-file-link" for="menuFile">
+        <span>Oder gespeicherte Overpass-JSON laden</span>
+        <input type="file" id="menuFile" accept=".json">
+      </label>
+    </div>
+  </div>
+</div>
 <div id="vision20"></div>
 <div id="ui">
   <div id="status">Lade Three.js …</div>
@@ -82,7 +129,7 @@ body.nohud #ui,body.nohud #compass,body.nohud #mini,body.nohud #streetbar,body.n
   Oder gespeicherte Overpass-JSON-Datei:<br><input type="file" id="file" accept=".json">
 </div>
 <div id="charModal">
-  <h3><span>Spieler-Charakter wählen (Plain White)</span></h3>
+  <h3><span>Charakter wählen · Marktplatz</span><span class="char-sub" id="charModalSub">Zeit pausiert bis zur Auswahl</span></h3>
   <div class="cgrid" id="charGrid"></div>
 </div>
 <div id="mapOverlay">
@@ -124,9 +171,54 @@ import * as THREE from 'three';
 const LAT = 50.9795, LON = 11.3297;          // Start: Marktplatz
 const MX = 111320 * Math.cos(LAT * Math.PI / 180), MZ = 111320;
 const QUERY = `[out:json][timeout:180];area["de:amtlicher_gemeindeschluessel"="16055000"]->.a;(way["building"](area.a);relation["building"](area.a);way["highway"]["name"](area.a);way["waterway"="river"]["name"="Ilm"](50.93,11.24,51.03,11.43);node["natural"="tree"](area.a);node["highway"="bus_stop"](area.a););out geom;`;
-const SERVERS = ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+const SERVERS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+];
 const $ = id => document.getElementById(id);
-const status = t => $('status').textContent = t;
+const status = t => { const el = $('status'); if (el) el.textContent = t; };
+
+let gameState = 'menu'; // 'menu' | 'charselect' | 'playing'
+let worldLoaded = false;
+let hasSelectedCharacter = false;
+let conOpen = false;
+let resumePointerLockPending = false;
+let overpassAbort = null;
+let loadRunId = 0;
+
+function isTimeFrozen() {
+  return gameState !== 'playing' || !hasSelectedCharacter || conOpen;
+}
+
+function isSimFrozen() {
+  return gameState !== 'playing' || !hasSelectedCharacter || conOpen;
+}
+
+function setMenuProgress(pct, text, sub) {
+  const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+  const fill = $('menuProgressFill');
+  const bar = $('menuProgressBar');
+  const pctEl = $('menuLoadPct');
+  const textEl = $('menuLoadText');
+  const subEl = $('menuLoadSub');
+  if (fill) fill.style.width = clamped + '%';
+  if (bar) bar.setAttribute('aria-valuenow', String(clamped));
+  if (pctEl) pctEl.textContent = clamped + ' %';
+  if (textEl && text !== undefined) textEl.textContent = text;
+  if (subEl && sub !== undefined) subEl.textContent = sub;
+}
+
+function setStartReady(ready) {
+  worldLoaded = ready;
+  const btn = $('startGameBtn');
+  if (btn) btn.disabled = !ready;
+  const menu = $('mainMenu');
+  if (menu) menu.classList.toggle('ready', ready);
+}
+
+document.body.classList.add('in-menu');
 
 const renderer = new THREE.WebGLRenderer({antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -301,7 +393,7 @@ const _tmpC1 = new THREE.Color();
 const _tmpC2 = new THREE.Color();
 
 function updateDayNight(dt = 0) {
-  if (dt > 0 && timeScale > 0) {
+  if (dt > 0 && timeScale > 0 && !isTimeFrozen()) {
     gameHour = (gameHour + (dt * timeScale) / 3600) % 24;
   }
 
@@ -407,7 +499,9 @@ function updateDayNight(dt = 0) {
       : (gameHour >= 7.5 && gameHour < 17.0) ? 'Tag'
       : (gameHour >= 17.0 && gameHour < 19.3) ? 'Abenddämmerung'
       : 'Nacht';
-    clockEl.textContent = `Uhrzeit: ${pad(hh)}:${pad(mm)} · ${phase} (${timeScale}×)`;
+    clockEl.textContent = isTimeFrozen()
+      ? `Uhrzeit: ${pad(hh)}:${pad(mm)} · ${phase} (Pausiert)`
+      : `Uhrzeit: ${pad(hh)}:${pad(mm)} · ${phase} (${timeScale}×)`;
   }
 }
 
@@ -7038,7 +7132,10 @@ async function build(data) {
   building = true;
   try {
   clearWorld();
+  setStartReady(false);
   status('Gebäude, Straßen & Ilm werden geladen …');
+  setMenuProgress(48, 'Verarbeite OpenStreetMap-Daten …', 'Analysiere Gebäude, Straßen, Ilm & Haltestellen');
+  await new Promise(r => setTimeout(r, 0));
   const osmTrees = [];
   const roadWays = [];
   const riverWays = [];
@@ -7102,6 +7199,8 @@ async function build(data) {
   }
 
   // Update ground + Ilm river to exact OSM GPS course BEFORE placing buildings, Sternbrücke, roads & trees!
+  setMenuProgress(54, 'Berechne Ilm-Verlauf & Gelände …', `${list.length.toLocaleString('de-DE')} Gebäude & ${roadWays.length.toLocaleString('de-DE')} Straßen gefunden`);
+  await new Promise(r => setTimeout(r, 0));
   let ilmFromOsm = buildIlmFromOSM(riverWays);
   if (!ilmFromOsm) ilmFromOsm = await ensureIlmFromOSM();
 
@@ -7156,8 +7255,10 @@ async function build(data) {
   let count = 0, seen = 0, landmarkCount = 0;
   for (const w of list) {
     if (w.skip) continue;
-    if (++seen % 1000 === 0) {
+    if (++seen % 500 === 0) {
       status(`Gebäude werden erzeugt … ${seen} / ${list.length}`);
+      const pct = 58 + (seen / Math.max(1, list.length)) * 28;
+      setMenuProgress(pct, 'Erzeuge Gebäude & Landmarken …', `${seen.toLocaleString('de-DE')} / ${list.length.toLocaleString('de-DE')} Gebäude`);
       await new Promise(r => setTimeout(r, 0));
     }
     const { id, outer, holes, tags, spec, height, isLandmark } = w;
@@ -7190,18 +7291,31 @@ async function build(data) {
       }
     }
   }
+  setMenuProgress(88, 'Erzeuge Straßen, Brücken & Bäume …', `${roadWays.length.toLocaleString('de-DE')} Straßenabschnitte · ${osmTrees.length.toLocaleString('de-DE')} Bäume`);
+  await new Promise(r => setTimeout(r, 0));
   flushTiles();
   buildSternbruecke();
   buildRoads(roadWays);
   buildTrees(osmTrees);
+  setMenuProgress(95, 'Initialisiere Linienbus & Haltestellen …', 'Linie 2 (Goetheplatz – Shakespearestraße – Bodelschwinghstraße)');
+  await new Promise(r => setTimeout(r, 0));
   buildBusStopsAndNPCs();
   if (!busMovedByPlayer) placeBusAtGoetheplatz();
   if (busMode === 'passenger') syncAutopilotToNearestPoint(false);
   mapBaseDirty = true;
+  if (gameState !== 'playing') {
+    player.x = 0;
+    player.z = 8;
+    player.yaw = 0;
+    player.pitch = 0;
+    player.y = groundY(player.x, player.z);
+  }
   unstick();
+  syncCamera();
   updateStreetBar(player.x, player.z);
   status(`${count} Gebäude · ${landmarkCount} Landmarken · ${ilmFromOsm ? ilmDebugMsg : 'Fallback-Ilm (' + riverWays.length + ' Fluss-Ways · ' + ilmDebugMsg + ')'}`);
-  $('charModal').style.display = 'block';
+  setMenuProgress(100, 'Weimar vollständig geladen', `${count.toLocaleString('de-DE')} Gebäude · ${landmarkCount} Landmarken · ${roadWays.length.toLocaleString('de-DE')} Straßen`);
+  setStartReady(true);
   } finally { building = false; }
 }
 
@@ -7396,7 +7510,7 @@ function updateCharacterAnim(dt, movedDist) {
   rig.legR.rotation.x += (tLegR - rig.legR.rotation.x) * smooth;
 }
 
-function applyCharacter(def) {
+function applyCharacter(def, isInitialBoot = false) {
   currentChar = def;
   if (playerRoot) {
     scene.remove(playerRoot);
@@ -7415,7 +7529,17 @@ function applyCharacter(def) {
 
   $('charInfo').textContent =
     `Charakter: ${def.title} · Sicht: ${Math.round(def.vision * 100)} % · ${thirdPerson ? '3. Person' : '1. Person'}`;
-  $('charModal').style.display = 'none';
+  if (!isInitialBoot) {
+    hasSelectedCharacter = true;
+    gameState = 'playing';
+    document.body.classList.remove('in-menu');
+    $('charModal').style.display = 'none';
+    const sub = $('charModalSub');
+    if (sub) sub.textContent = 'Esc zum Schließen';
+    clock.getDelta();
+    updateDayNight(0);
+    requestCanvasPointerLock();
+  }
 }
 
 function drawCharPreview(canvas, def) {
@@ -7467,23 +7591,44 @@ function initCharUI() {
     card.onclick = () => {
       document.querySelectorAll('.ccard').forEach(c => c.classList.remove('active'));
       card.classList.add('active');
-      applyCharacter(def);
+      applyCharacter(def, false);
     };
     grid.appendChild(card);
   });
-  $('charOpen').onclick = () => { $('charModal').style.display = 'block'; };
-  applyCharacter(CHAR_DEFS[0]);
-  $('charModal').style.display = 'block';
+  $('charOpen').onclick = () => {
+    if (gameState === 'menu') return;
+    if (document.pointerLockElement) document.exitPointerLock();
+    $('charModal').style.display = 'block';
+  };
+  applyCharacter(CHAR_DEFS[0], true);
+  $('charModal').style.display = 'none';
 }
 
-// ---------------------------------------------------------------------------
-// Player state & controls
-// ---------------------------------------------------------------------------
-const player = {
-  x: 0, y: 0, z: 8,
-  yaw: 0, pitch: 0
-};
-
+function enterCharacterSelectionOnMarkt() {
+  if (!worldLoaded) return;
+  const menu = $('mainMenu');
+  if (menu) menu.style.display = 'none';
+  document.body.classList.remove('in-menu');
+  if (inBus) exitBus();
+  toggleBusModal(false);
+  flying = false;
+  freeCam = false;
+  velocityY = 0;
+  player.x = 0;
+  player.z = 8;
+  player.yaw = 0;
+  player.pitch = 0;
+  player.y = groundY(player.x, player.z);
+  unstick();
+  syncCamera();
+  updateStreetBar(player.x, player.z);
+  gameState = 'charselect';
+  hasSelectedCharacter = false;
+  const sub = $('charModalSub');
+  if (sub) sub.textContent = 'Zeit pausiert bis zur Auswahl';
+  $('charModal').style.display = 'block';
+  updateDayNight(0);
+}
 function groundY(x, z) {
   return terrainHeight(x, z);
 }
@@ -9820,13 +9965,32 @@ function updateCelestialTargets(ax, ay, az) {
 }
 
 const canvas = renderer.domElement;
+canvas.tabIndex = 0;
+
+function requestCanvasPointerLock() {
+  if (gameState !== 'playing' || !hasSelectedCharacter || conOpen || mapOpen || busModalOpen || $('charModal').style.display === 'block') return;
+  try {
+    canvas.focus({ preventScroll: true });
+    const req = canvas.requestPointerLock && canvas.requestPointerLock();
+    if (req && typeof req.catch === 'function') req.catch(() => {});
+  } catch (e) {}
+}
+
 canvas.addEventListener('click', () => {
-  if ($('charModal').style.display === 'block' || busModalOpen || mapOpen) return;
-  canvas.requestPointerLock();
+  if (gameState !== 'playing' || !hasSelectedCharacter || $('charModal').style.display === 'block' || busModalOpen || mapOpen || conOpen) return;
+  resumePointerLockPending = false;
+  requestCanvasPointerLock();
 });
-document.addEventListener('pointerlockchange', () => {});
+document.addEventListener('pointerlockchange', () => {
+  if (document.pointerLockElement === canvas) {
+    resumePointerLockPending = false;
+  }
+});
+window.addEventListener('blur', () => {
+  for (const k in keys) keys[k] = false;
+});
 document.addEventListener('mousemove', e => {
-  if (document.pointerLockElement !== canvas) return;
+  if (isSimFrozen() || document.pointerLockElement !== canvas) return;
   if (freeCam) {
     camPos.yaw -= e.movementX * 0.0022;
     camPos.pitch = Math.max(-1.48, Math.min(1.48, camPos.pitch - e.movementY * 0.0020));
@@ -9838,26 +10002,47 @@ document.addEventListener('mousemove', e => {
     player.pitch = Math.max(-1.4, Math.min(1.4, player.pitch - e.movementY * 0.0020));
   }
 });
-let conOpen = false;
 function toggleConsole() {
+  if (gameState !== 'playing' || !hasSelectedCharacter) return;
   conOpen = !conOpen;
   $('con').style.display = conOpen ? 'block' : 'none';
   for (const k in keys) keys[k] = false;
   if (conOpen) {
     toggleFastTravel(false);
+    toggleBusModal(false);
+    resumePointerLockPending = false;
     if (document.pointerLockElement) document.exitPointerLock();
+    updateDayNight(0);
     setTimeout(() => { $('cmd').value = ''; cmdHistIdx = cmdHistory.length; $('cmd').focus(); }, 0);
   } else {
     $('cmd').blur();
+    canvas.focus({ preventScroll: true });
+    clock.getDelta();
+    updateDayNight(0);
+    resumePointerLockPending = true;
+    requestCanvasPointerLock();
   }
 }
 
 window.addEventListener('keydown', e => {
-  if ((e.code === 'Backquote' || e.key === '^') && !e.repeat) { e.preventDefault(); toggleConsole(); return; }
-  if (conOpen) return;
+  if (gameState === 'menu') return;
+  if ((e.code === 'Backquote' || e.key === '^') && !e.repeat) {
+    if (gameState !== 'playing' || !hasSelectedCharacter) return;
+    e.preventDefault();
+    toggleConsole();
+    return;
+  }
+  if (conOpen) {
+    if (e.code === 'Escape' && !e.repeat) {
+      e.preventDefault();
+      toggleConsole();
+    }
+    return;
+  }
+  if (gameState !== 'playing' || !hasSelectedCharacter) return;
   if (e.code === 'Tab') {
     e.preventDefault();
-    if (!e.repeat) toggleWorldMap();
+    if (!e.repeat) { toggleBusModal(false); toggleWorldMap(); }
     return;
   }
   if (mapOpen) {
@@ -9871,8 +10056,12 @@ window.addEventListener('keydown', e => {
     return;
   }
   if (e.code === 'Escape') {
-    $('charModal').style.display = 'none';
+    resumePointerLockPending = false;
+    if (hasSelectedCharacter) $('charModal').style.display = 'none';
     return;
+  }
+  if (resumePointerLockPending && document.pointerLockElement !== canvas && $('charModal').style.display !== 'block') {
+    requestCanvasPointerLock();
   }
   keys[e.code] = true;
   if (e.code === 'KeyT' && !e.repeat) {
@@ -10413,7 +10602,18 @@ function drawHUD() {
 const clock = new THREE.Clock();
 function animate() {
   requestAnimationFrame(animate);
-  const dt = Math.min(0.05, clock.getDelta());
+  const rawDt = Math.min(0.05, clock.getDelta());
+  const frozen = isSimFrozen();
+  const dt = frozen ? 0 : rawDt;
+
+  if (frozen) {
+    updateDayNight(0);
+    syncCamera();
+    if (gameState !== 'menu') drawHUD();
+    renderer.render(scene, camera);
+    return;
+  }
+
   updateDayNight(dt);
 
   let movedDist = 0;
@@ -10423,7 +10623,7 @@ function animate() {
     let vx = 0, vy = 0, vz = 0;
     const cy = Math.cos(camPos.pitch), sy = Math.sin(camPos.pitch);
     if (keys['KeyW']) { vx -= Math.sin(camPos.yaw) * cy; vz -= Math.cos(camPos.yaw) * cy; vy += sy; }
-    if (keys['KeyS']) { vx += Math.sin(camPos.yaw) * cy; vz += Math.cos(camPos.yaw) * cy; vy -= sy; }
+    if (keys['KeyS']) { vx += Math.sin(camPos.yaw) * cy; vz -= Math.cos(camPos.yaw) * cy; vy -= sy; }
     if (keys['KeyA']) { vx -= Math.cos(camPos.yaw); vz += Math.sin(camPos.yaw); }
     if (keys['KeyD']) { vx += Math.cos(camPos.yaw); vz -= Math.sin(camPos.yaw); }
     if (keys['Space']) vy += 1;
@@ -10495,43 +10695,139 @@ function animate() {
 }
 
 // ---------------------------------------------------------------------------
-// Load data
+// Load data (force-retry OSM Overpass until complete response)
 // ---------------------------------------------------------------------------
 let fileChosen = false;
-async function loadOverpass() {
-  status('Lade OSM-Daten (Overpass) …');
-  for (const server of SERVERS) {
-    try {
-      const res = await fetch(server, {
-        method: 'POST',
-        body: 'data=' + encodeURIComponent(QUERY),
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
-      });
-      if (!res.ok) continue;
-      const data = await res.json();
-      if (!fileChosen) await build(data);
-      return;
-    } catch (e) {
-      console.warn(server, e);
+
+async function readOverpassResponse(res, host) {
+  const totalHeader = Number(res.headers.get('content-length') || 0);
+  if (!res.body || typeof res.body.getReader !== 'function') {
+    setMenuProgress(32, 'Empfange OpenStreetMap-Daten …', `Server: ${host}`);
+    return await res.json();
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let received = 0;
+  let text = '';
+  let lastUi = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    received += value.byteLength;
+    text += decoder.decode(value, { stream: true });
+    const now = performance.now();
+    if (now - lastUi > 120) {
+      lastUi = now;
+      const mb = (received / (1024 * 1024)).toFixed(1);
+      const frac = totalHeader > 0
+        ? Math.min(1, received / totalHeader)
+        : 1 - Math.exp(-received / (14 * 1024 * 1024));
+      setMenuProgress(12 + frac * 32, 'Empfange OpenStreetMap-Daten …', `${mb} MB geladen · ${host}`);
     }
   }
-  if (!fileChosen) status('Overpass fehlgeschlagen – bitte JSON-Datei laden');
+  text += decoder.decode();
+  setMenuProgress(45, 'Lese JSON-Antwort …', `${(received / (1024 * 1024)).toFixed(1)} MB empfangen`);
+  await new Promise(r => setTimeout(r, 0));
+  return JSON.parse(text);
+}
+
+async function loadOverpass() {
+  if (overpassAbort) overpassAbort.abort();
+  const myRun = ++loadRunId;
+  setStartReady(false);
+  status('Lade OSM-Daten (Overpass) …');
+
+  let round = 0;
+  while (!fileChosen && myRun === loadRunId) {
+    round++;
+    for (let si = 0; si < SERVERS.length; si++) {
+      if (fileChosen || myRun !== loadRunId) return;
+      const server = SERVERS[si];
+      let host = server;
+      try { host = new URL(server).host; } catch (e) {}
+
+      const ctrl = new AbortController();
+      overpassAbort = ctrl;
+      const timeoutId = setTimeout(() => ctrl.abort(), 75000);
+      const basePct = Math.min(10, 4 + si * 2);
+      setMenuProgress(
+        basePct,
+        'Verbinde mit OpenStreetMap Overpass …',
+        `Runde ${round} · Mirror ${si + 1}/${SERVERS.length}: ${host}`
+      );
+      status(`Lade OSM-Daten (Overpass · Runde ${round}, ${host}) …`);
+
+      try {
+        const res = await fetch(server, {
+          method: 'POST',
+          body: 'data=' + encodeURIComponent(QUERY),
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          signal: ctrl.signal
+        });
+        clearTimeout(timeoutId);
+        if (fileChosen || myRun !== loadRunId) return;
+        if (!res.ok) {
+          setMenuProgress(basePct, 'Overpass antwortet nicht – wechsle Server …', `HTTP ${res.status} von ${host}`);
+          continue;
+        }
+        const data = await readOverpassResponse(res, host);
+        if (fileChosen || myRun !== loadRunId) return;
+        if (!data || !Array.isArray(data.elements) || data.elements.length === 0) {
+          setMenuProgress(basePct, 'Leere Overpass-Antwort – wechsle Server …', `${host} lieferte 0 Elemente`);
+          continue;
+        }
+        await build(data);
+        return;
+      } catch (e) {
+        clearTimeout(timeoutId);
+        if (fileChosen || myRun !== loadRunId) return;
+        console.warn(server, e);
+        setMenuProgress(basePct, 'Overpass nicht erreichbar – wechsle Server …', `${host} fehlgeschlagen`);
+      }
+    }
+
+    const waitSec = Math.min(10, 3 + round * 2);
+    for (let sec = waitSec; sec > 0; sec--) {
+      if (fileChosen || myRun !== loadRunId) return;
+      setMenuProgress(
+        6,
+        'Warte auf Overpass-Antwort …',
+        `Alle Server ausgelastet (Runde ${round}) – automatischer Neustart in ${sec} s`
+      );
+      status(`Overpass ausgelastet – neuer Versuch in ${sec} s …`);
+      await new Promise(r => setTimeout(r, 1000));
+    }
+  }
+}
+
+async function handleJsonFile(e) {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  fileChosen = true;
+  if (overpassAbort) overpassAbort.abort();
+  loadRunId++;
+  e.target.value = '';
+  setStartReady(false);
+  status('Lese Datei …');
+  setMenuProgress(35, 'Lese gespeicherte Overpass-JSON …', f.name);
+  try {
+    const data = JSON.parse(await f.text());
+    if (!data || !Array.isArray(data.elements) || data.elements.length === 0) {
+      throw new Error('Keine OSM-Elemente in der Datei gefunden');
+    }
+    await build(data);
+  } catch (err) {
+    fileChosen = false;
+    status('Datei konnte nicht gelesen werden: ' + err.message);
+    setMenuProgress(6, 'JSON ungültig – lade weiter über Overpass …', err.message);
+    loadOverpass();
+  }
 }
 
 $('retry').onclick = () => { fileChosen = false; loadOverpass(); };
-$('file').addEventListener('change', async e => {
-  const f = e.target.files[0];
-  if (!f) return;
-  fileChosen = true;
-  e.target.value = '';
-  status('Lese Datei …');
-  try {
-    const data = JSON.parse(await f.text());
-    await build(data);
-  } catch (err) {
-    status('Datei konnte nicht gelesen werden: ' + err.message);
-  }
-});
+$('file').addEventListener('change', handleJsonFile);
+if ($('menuFile')) $('menuFile').addEventListener('change', handleJsonFile);
+if ($('startGameBtn')) $('startGameBtn').onclick = () => { enterCharacterSelectionOnMarkt(); };
 
 // Console commands
 function run(line) {
@@ -10602,6 +10898,18 @@ $('cmd').addEventListener('input', e => { e.target.value = e.target.value.replac
 const cmdHistory = [];
 let cmdHistIdx = 0;
 $('cmd').addEventListener('keydown', e => {
+  if ((e.code === 'Backquote' || e.key === '^') && !e.repeat) {
+    e.preventDefault();
+    e.stopPropagation();
+    toggleConsole();
+    return;
+  }
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    e.stopPropagation();
+    toggleConsole();
+    return;
+  }
   if (e.key === 'Enter' && e.target.value.trim()) {
     const line = e.target.value.trim();
     run(line);
@@ -10625,7 +10933,6 @@ $('cmd').addEventListener('keydown', e => {
       e.target.value = '';
     }
   }
-  if (e.key === 'Escape') toggleConsole();
 });
 
 window.addEventListener('resize', () => {
@@ -10642,8 +10949,9 @@ try {
   placeBusAtGoetheplatz();
   player.y = groundY(player.x, player.z);
   syncCamera();
+  updateDayNight(0);
   animate();
-  status('Bereit · Charakter wählen oder OSM laden');
+  status('Lade OSM-Daten (Overpass) …');
   loadOverpass();
 } catch (err) {
   console.error(err);
