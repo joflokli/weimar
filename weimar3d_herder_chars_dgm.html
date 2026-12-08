@@ -256,6 +256,7 @@ body.in-menu #ui,body.in-menu #compass,body.in-menu #mini,body.in-menu #streetba
 <div id="osm">Gebäude/Straßen © OSM (ODbL) · Höhen/Wehre: Stat. Jahrbuch Weimar &amp; TLUBN</div>
 <script src="weimar_dgm_data.js"></script>
 <script src="weimar_wohnpalais.js"></script>
+<script src="weimar_lambo.js"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <script type="module">
 import * as THREE from 'three';
@@ -454,6 +455,12 @@ let busBraking = false;
 let linienbus = null;
 let inBus = false;
 let busMovedByPlayer = false;
+let lambo = null;
+let inLambo = false;
+let lamboMovedByPlayer = false;
+let lamboBraking = false;
+let lamboCamYawOff = 0;
+let lamboCamPitch = -0.10;
 let busCamYawOff = 0;
 let busCamPitch = 0.08;
 let busMode = 'parked'; // 'parked' | 'driver' | 'passenger'
@@ -590,6 +597,7 @@ function updateDayNight(dt = 0) {
     l.bulbMat.color.setHex(lampFactor > 0.08 ? (l.warmHex || 0xffe29a) : 0xd8e0e6);
   }
   if (linienbus) linienbus.setNightFactor(busNightFactor, busBraking);
+  if (lambo) lambo.setLights(busNightFactor, lamboBraking, lambo.speed < -0.15);
 
   // 5. Uhrzeit im HUD
   const clockEl = $('clockInfo');
@@ -7963,10 +7971,27 @@ function blockedByBus(wx, wz, feet, radius = 0.35) {
   return false;
 }
 
+function blockedByLambo(wx, wz, feet, radius = 0.35) {
+  if (!lambo || inLambo || flying) return false;
+  const dx = wx - lambo.x, dz = wz - lambo.z;
+  const sy = Math.sin(lambo.yaw), cy = Math.cos(lambo.yaw);
+  const lx = dx * cy - dz * sy;
+  const lz = dx * sy + dz * cy;
+  if (Math.abs(lx) < (window.LAMBO_HALF_W || 1.015) + radius && Math.abs(lz) < (window.LAMBO_HALF_L || 2.39) + radius) {
+    if (feet < lambo.y + (window.LAMBO_HEIGHT || 1.136) - 0.15 && feet + 1.8 > lambo.y - 0.25) {
+      return true;
+    }
+  }
+  return false;
+}
+
+
+function blocked(x, z, feet = player.y, radius = 0.35) {
 function blocked(x, z, feet = player.y, radius = 0.35) {
   if (blockedByBus(x, z, feet, radius)) return true;
   if (blockedByWalkableSurfaces(x, z, feet, radius)) return true;
   if (blockedByInteriorWalls(x, z, feet, Math.min(radius, 0.26))) return true;
+  if (blockedByLambo(x, z, feet, radius)) return true;
   return [[0,0],[radius,0],[-radius,0],[0,radius],[0,-radius]].some(([dx, dz]) => {
     const o = buildingAt(x + dx, z + dz);
     return o && feet < o.userData.top - 0.35 && feet + 1.8 > (o.userData.base ?? -Infinity);
@@ -8185,6 +8210,7 @@ async function build(data) {
   await new Promise(r => setTimeout(r, 0));
   buildBusStopsAndNPCs();
   if (!busMovedByPlayer) placeBusAtGoetheplatz();
+  if (!lamboMovedByPlayer) placeLamboAtWohnpalais();
   ensureStreetLampsInitialized();
   rebuildCustomStreetLamps();
   if (busMode === 'passenger') syncAutopilotToNearestPoint(false);
@@ -10776,7 +10802,7 @@ function updateBus(dt) {
     updateBusNPCs(dt);
 
     if (promptEl) {
-      if (!freeCam && !busModalOpen && linienbus.isNearPlayer(player.x, player.z)) {
+      if (!freeCam && !busModalOpen && linienbus.isNearPlayer(player.x, player.z) && !inLambo && !(lambo && !freeCam && lambo.isNearPlayer(player.x, player.z))) {
         const doorTxt = linienbus.doorsOpen ? 'Türen schließen' : 'Türen öffnen';
         promptEl.textContent = `E · Linienbus (Fahrer / Fahrgast) · R · ${doorTxt} · G · Rampe · T · Bus-Reset`;
         promptEl.style.display = 'block';
@@ -10786,6 +10812,216 @@ function updateBus(dt) {
     }
   }
 }
+function lamboSurfaceHeight(wx, wz, refY) {
+  const gy = groundY(wx, wz, refY);
+  const by = busSurfaceHeight(wx, wz, refY);
+  if (refY !== undefined && typeof wohnpalaisRuntime !== 'undefined' && wohnpalaisRuntime && gy < terrainHeight(wx, wz) - 0.15) return gy;
+  return Math.max(gy, by);
+}
+
+function sampleLamboTerrain(cx, cz, cyaw, refY) {
+  const sy = Math.sin(cyaw), cy = Math.cos(cyaw);
+  const baseRef = refY !== undefined ? refY : terrainHeight(cx, cz);
+  const pt = (lx, lz) => {
+    const wx = cx + lx * cy + lz * sy;
+    const wz = cz - lx * sy + lz * cy;
+    return lamboSurfaceHeight(wx, wz, baseRef);
+  };
+  const hFL = pt(0.86, 1.38), hFR = pt(-0.86, 1.38);
+  const hRL = pt(0.87, -1.32), hRR = pt(-0.87, -1.32);
+  const y = (hFL + hFR + hRL + hRR) * 0.25;
+  const wb = window.LAMBO_WHEELBASE || 2.7;
+  const pitch = Math.max(-0.34, Math.min(0.34, Math.atan2(((hRL + hRR) - (hFL + hFR)) * 0.5, wb)));
+  const roll = Math.max(-0.24, Math.min(0.24, Math.atan2(((hFL + hRL) - (hFR + hRR)) * 0.5, 1.72)));
+  return { y, pitch, roll };
+}
+
+function countLamboBlockedProbes(cx, cz, cyaw, refY) {
+  const sy = Math.sin(cyaw), cy = Math.cos(cyaw);
+  const hw = (window.LAMBO_HALF_W || 1.015) - 0.10;
+  const hl = (window.LAMBO_HALF_L || 2.39) - 0.14;
+  const pts = [[hw, hl], [-hw, hl], [0, hl], [hw, 0], [-hw, 0], [hw, -hl], [-hw, -hl], [0, -hl]];
+  let hits = 0, leftHits = 0, rightHits = 0;
+  for (const [lx, lz] of pts) {
+    const wx = cx + lx * cy + lz * sy;
+    const wz = cz - lx * sy + lz * cy;
+    const surfY = lamboSurfaceHeight(wx, wz, refY);
+    const hitBldg = busPointBlocked(wx, wz, Math.max(refY, surfY), 0.16);
+    const hitInt = typeof blockedByInteriorWalls === 'function' ? blockedByInteriorWalls(wx, wz, surfY, 0.18) : false;
+    let hitBus = false;
+    if (linienbus) {
+      const bdx = wx - linienbus.x, bdz = wz - linienbus.z;
+      const bsy = Math.sin(linienbus.yaw), bcy = Math.cos(linienbus.yaw);
+      if (Math.abs(bdx * bsy + bdz * bcy) < BUS_HALF_L + 0.25 && Math.abs(bdx * bcy - bdz * bsy) < BUS_HALF_W + 0.25) hitBus = true;
+    }
+    if (hitBldg || hitInt || hitBus) {
+      hits++;
+      if (lx > 0) leftHits++;
+      else if (lx < 0) rightHits++;
+    }
+  }
+  return { hits, leftHits, rightHits };
+}
+
+function placeLamboAtWohnpalais() {
+  if (typeof window.createWeimarLamborghini !== 'function') return;
+  if (!lambo) {
+    const maxAniso = renderer && renderer.capabilities ? renderer.capabilities.getMaxAnisotropy() : 4;
+    lambo = window.createWeimarLamborghini({ THREE, maxAnisotropy: maxAniso });
+    scene.add(lambo.root);
+  }
+  let lx = -302.5, lz = -728.8, lyaw = Math.PI * 0.5;
+  if (typeof wohnpalaisRuntime !== 'undefined' && wohnpalaisRuntime) {
+    lx = wohnpalaisRuntime.centerX + 3.2;
+    lz = Math.min(-728.6, wohnpalaisRuntime.centerZ + 21.6);
+  }
+  const surf = sampleLamboTerrain(lx, lz, lyaw);
+  lambo.speed = 0;
+  lambo.steerAngle = 0;
+  lambo.setDoorsOpen(false);
+  lambo.setDriverVisible(false);
+  lambo.setPose(lx, surf.y, lz, lyaw, surf.pitch, surf.roll);
+  lambo.setLights(busNightFactor, false, false);
+}
+
+function enterLambo() {
+  if (!lambo) return;
+  if (inBus) exitBus();
+  if (typeof toggleBusModal === 'function') toggleBusModal(false);
+  inLambo = true;
+  flying = false;
+  freeCam = false;
+  velocityY = 0;
+  lamboCamYawOff = 0;
+  lamboCamPitch = thirdPerson ? -0.10 : -0.02;
+  lambo.setDoorsOpen(false);
+  lambo.setDriverVisible(thirdPerson);
+  if (playerRoot) playerRoot.visible = false;
+  status('Lamborghini Aventador LP700-4 · WASD fahren · Shift Boost · Space Bremse · R Flügeltüren · V Kamera · E aussteigen');
+}
+
+function exitLambo() {
+  if (!inLambo || !lambo) return;
+  inLambo = false;
+  lambo.stopAudio();
+  lambo.setDriverVisible(false);
+  let exitPt = lambo.getWorldPoint(1.85, 0, 0.15);
+  if (blocked(exitPt.x, exitPt.z, lambo.y)) exitPt = lambo.getWorldPoint(-1.85, 0, 0.15);
+  player.x = exitPt.x;
+  player.z = exitPt.z;
+  player.y = groundY(exitPt.x, exitPt.z, lambo.y);
+  player.yaw = lambo.yaw + Math.PI;
+  player.pitch = 0;
+  velocityY = 0;
+  if (playerRoot) playerRoot.visible = thirdPerson;
+  status('Aus dem Lamborghini Aventador ausgestiegen.');
+}
+
+function updateLambo(dt) {
+  if (!lambo) return;
+  const promptEl = $('busPrompt');
+  if (inLambo && !freeCam) {
+    const accelIn = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0);
+    const boost = !!(keys['ShiftLeft'] || keys['ShiftRight']);
+    const handbrake = !!keys['Space'];
+    const steerIn = (keys['KeyA'] ? 1 : 0) - (keys['KeyD'] ? 1 : 0);
+    const maxFwd = boost ? 66.7 : 48.0;
+    const accelRate = boost ? 22.0 : 15.5;
+    let braking = handbrake;
+
+    if (handbrake) {
+      const decel = 30.0 * dt;
+      lambo.speed = Math.abs(lambo.speed) <= decel ? 0 : lambo.speed - Math.sign(lambo.speed) * decel;
+    } else if (accelIn > 0) {
+      if (lambo.speed < -0.1) { lambo.speed = Math.min(0, lambo.speed + 26.0 * dt); braking = true; }
+      else {
+        const drag = 1 - Math.min(0.65, Math.abs(lambo.speed) / (maxFwd * 1.15));
+        lambo.speed = Math.min(maxFwd, lambo.speed + accelRate * Math.max(0.28, drag) * dt);
+      }
+    } else if (accelIn < 0) {
+      if (lambo.speed > 0.25) { lambo.speed = Math.max(0, lambo.speed - 28.0 * dt); braking = true; }
+      else { lambo.speed = Math.max(-13.5, lambo.speed - 11.0 * dt); }
+    } else {
+      const coast = (4.2 + Math.abs(lambo.speed) * 0.14) * dt;
+      lambo.speed = Math.abs(lambo.speed) <= coast ? 0 : lambo.speed - Math.sign(lambo.speed) * coast;
+    }
+    lamboBraking = braking;
+
+    const speedFactor = 1 / (1 + Math.abs(lambo.speed) * 0.048);
+    const maxSteer = 0.56 * Math.max(0.28, speedFactor);
+    if (steerIn !== 0) lambo.steerAngle = Math.max(-maxSteer, Math.min(maxSteer, lambo.steerAngle + steerIn * 2.9 * dt));
+    else { const rec = 4.2 * dt; lambo.steerAngle = Math.abs(lambo.steerAngle) <= rec ? 0 : lambo.steerAngle - Math.sign(lambo.steerAngle) * rec; }
+
+    const wb = window.LAMBO_WHEELBASE || 2.7;
+    const dYaw = (lambo.speed / wb) * Math.tan(lambo.steerAngle) * dt;
+    const candYaw = lambo.yaw + dYaw;
+    const stepX = Math.sin(candYaw) * lambo.speed * dt;
+    const stepZ = Math.cos(candYaw) * lambo.speed * dt;
+    const nx = lambo.x + stepX, nz = lambo.z + stepZ;
+
+    const currProbe = countLamboBlockedProbes(lambo.x, lambo.z, lambo.yaw, lambo.y);
+    const nextProbe = countLamboBlockedProbes(nx, nz, candYaw, lambo.y);
+    if (nextProbe.hits === 0 || (currProbe.hits > 0 && nextProbe.hits < currProbe.hits)) {
+      lambo.x = nx; lambo.z = nz; lambo.yaw = candYaw;
+      if (Math.abs(lambo.speed) > 0.2) lamboMovedByPlayer = true;
+    } else {
+      const pushDir = nextProbe.leftHits > nextProbe.rightHits ? -1 : (nextProbe.rightHits > nextProbe.leftHits ? 1 : 0);
+      const sy = Math.sin(lambo.yaw), cy = Math.cos(lambo.yaw);
+      const slides = [
+        ...(pushDir !== 0 ? [[lambo.x + stepX * 0.65 + pushDir * cy * 0.22, lambo.z + stepZ * 0.65 - pushDir * sy * 0.22, lambo.yaw, 0.72]] : []),
+        [nx, lambo.z, lambo.yaw, 0.6],
+        [lambo.x, nz, lambo.yaw, 0.6],
+      ];
+      let slid = false;
+      for (const [cx2, cz2, cyaw2, dampSpd] of slides) {
+        const p = countLamboBlockedProbes(cx2, cz2, cyaw2, lambo.y);
+        if (p.hits === 0 || (currProbe.hits > 0 && p.hits < currProbe.hits)) {
+          lambo.x = cx2; lambo.z = cz2; lambo.yaw = cyaw2; lambo.speed *= dampSpd;
+          slid = true; break;
+        }
+      }
+      if (!slid) lambo.speed *= -0.15;
+    }
+
+    const lim = 19000;
+    lambo.x = Math.max(-lim, Math.min(lim, lambo.x));
+    lambo.z = Math.max(-lim, Math.min(lim, lambo.z));
+    const surf = sampleLamboTerrain(lambo.x, lambo.z, lambo.yaw, lambo.y);
+    const damp = 1 - Math.exp(-16 * dt);
+    lambo.y += (surf.y - lambo.y) * damp;
+    lambo.pitch += (surf.pitch - lambo.pitch) * damp;
+    lambo.roll += (surf.roll - lambo.roll) * damp;
+    lambo.setPose(lambo.x, lambo.y, lambo.z, lambo.yaw, lambo.pitch, lambo.roll);
+
+    if (thirdPerson && Math.abs(lambo.speed) > 1.0 && Math.abs(lamboCamYawOff) > 0.001) lamboCamYawOff *= Math.exp(-2.2 * dt);
+    lambo.setDriverVisible(thirdPerson);
+    lambo.setLights(busNightFactor, lamboBraking, lambo.speed < -0.15);
+    lambo.updateVisuals(dt, lamboBraking, Math.max(0, accelIn), true);
+    lambo.updateAudio(true, lambo.speed, Math.max(0, accelIn), lamboBraking);
+
+    player.x = lambo.x; player.y = lambo.y; player.z = lambo.z; player.yaw = lambo.yaw + Math.PI;
+    updateStreetBar(lambo.x, lambo.z);
+    if (promptEl) {
+      const kmh = Math.round(Math.abs(lambo.speed) * 3.6);
+      promptEl.textContent = `Aventador LP700-4 (${boost ? 'CORSA' : 'STRADA'}) · ${kmh} km/h · Gang ${lambo.gear} · ${Math.round(lambo.rpm)} U/min · ${lambo.doorsOpen ? 'Flügeltüren auf' : 'Flügeltüren zu'} · R Türen · V Ansicht · Shift+T Reset · E aussteigen`;
+      promptEl.style.display = 'block';
+    }
+  } else {
+    if (Math.abs(lambo.speed) > 0.02) { lambo.speed *= Math.exp(-5.5 * dt); if (Math.abs(lambo.speed) < 0.05) lambo.speed = 0; }
+    lamboBraking = false;
+    lambo.setDriverVisible(false);
+    lambo.setLights(busNightFactor, false, false);
+    lambo.updateVisuals(dt, false, 0, false);
+    lambo.stopAudio();
+    if (promptEl && !inBus && !freeCam && !busModalOpen && lambo.isNearPlayer(player.x, player.z)) {
+      promptEl.textContent = `E · Lamborghini Aventador LP700-4 fahren · R · ${lambo.doorsOpen ? 'Flügeltüren schließen' : 'Flügeltüren öffnen'} · Shift+T · Lambo-Reset`;
+      promptEl.style.display = 'block';
+    }
+  }
+}
+
+
+
 function syncCamera() {
   if (freeCam) {
     camera.position.set(camPos.x, camPos.y, camPos.z);
@@ -10794,13 +11030,41 @@ function syncCamera() {
     if (playerRoot) {
       playerRoot.position.set(player.x, player.y, player.z);
       playerRoot.rotation.y = player.yaw + Math.PI;
-      playerRoot.visible = !inBus; // PC remains visible at start location!
+      playerRoot.visible = !inBus && !inLambo; // PC remains visible at start location!
     }
     if (linienbus) linienbus.setDriverVisible(true);
     updateCelestialTargets(camPos.x, camPos.y, camPos.z);
     return;
   }
 
+  if (inLambo && lambo) {
+    const speedRatio = Math.min(1, Math.abs(lambo.speed) / 55);
+    const targetFov = thirdPerson ? 66 + speedRatio * 14 : 68 + speedRatio * 8;
+    if (Math.abs(camera.fov - targetFov) > 0.1) { camera.fov += (targetFov - camera.fov) * 0.12; camera.updateProjectionMatrix(); }
+    if (thirdPerson) {
+      const dist = 5.4 + speedRatio * 1.15;
+      const camAng = lambo.yaw + lamboCamYawOff;
+      const h = dist * Math.cos(lamboCamPitch);
+      const camX = lambo.x - Math.sin(camAng) * h;
+      const camZ = lambo.z - Math.cos(camAng) * h;
+      const camY = Math.max(lambo.y + 1.68 - Math.sin(lamboCamPitch) * dist, groundY(camX, camZ, lambo.y) + 0.35);
+      camera.position.set(camX, camY, camZ);
+      camera.lookAt(lambo.x, lambo.y + 0.72, lambo.z);
+    } else {
+      const eyePt = lambo.getWorldPoint(0.39, 0.90, -0.02);
+      camera.position.set(eyePt.x, eyePt.y, eyePt.z);
+      camera.rotation.y = lambo.yaw + Math.PI + lamboCamYawOff;
+      camera.rotation.x = lamboCamPitch;
+    }
+    if (playerRoot) playerRoot.visible = false;
+    updateCelestialTargets(lambo.x, lambo.y, lambo.z);
+    return;
+  } else if (Math.abs(camera.fov - 66) > 0.1) {
+    camera.fov += (66 - camera.fov) * 0.15;
+    camera.updateProjectionMatrix();
+  }
+
+  if (inBus && linienbus) {
   if (inBus && linienbus) {
     if (thirdPerson) {
       const dist = 13.8, camAng = linienbus.yaw + busCamYawOff, h = dist * Math.cos(busCamPitch);
@@ -10895,6 +11159,9 @@ document.addEventListener('mousemove', e => {
   if (freeCam) {
     camPos.yaw -= e.movementX * 0.0022;
     camPos.pitch = Math.max(-1.48, Math.min(1.48, camPos.pitch - e.movementY * 0.0020));
+  } else if (inLambo) {
+    lamboCamYawOff -= e.movementX * 0.0022;
+    lamboCamPitch = Math.max(-0.55, Math.min(0.45, lamboCamPitch - e.movementY * 0.0020));
   } else if (inBus) {
     busCamYawOff -= e.movementX * 0.0022;
     busCamPitch = Math.max(-0.85, Math.min(0.65, busCamPitch - e.movementY * 0.0020));
@@ -10986,6 +11253,12 @@ window.addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code === 'KeyT' && !e.repeat) {
     e.preventDefault();
+    if (e.shiftKey || inLambo) {
+      placeLamboAtWohnpalais();
+      lamboMovedByPlayer = false;
+      status('Lamborghini Aventador zurück am Rathenauplatz (Wohnpalais) abgestellt!');
+      return;
+    }
     resetBusToStreetStart();
     return;
   }
@@ -11006,6 +11279,8 @@ window.addEventListener('keydown', e => {
     }
   }
   if (e.code === 'KeyE' && !e.repeat && !freeCam) {
+    if (inLambo) { exitLambo(); return; }
+    else if (!inBus && lambo && lambo.isNearPlayer(player.x, player.z)) { enterLambo(); return; }
     if (inBus) exitBus();
     else if (linienbus && linienbus.isNearPlayer(player.x, player.z)) toggleBusModal(true);
     else if (wohnpalaisRuntime && (wohnpalaisState.nearElevator || wohnpalaisState.inElevator)) {
@@ -11031,10 +11306,11 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyV') {
     thirdPerson = !thirdPerson;
     if (inBus) busCamPitch = thirdPerson ? -0.14 : 0.0;
+    if (inLambo) lamboCamPitch = thirdPerson ? -0.10 : -0.02;
     $('charInfo').textContent =
       `Charakter: ${currentChar.title} · Sicht: ${Math.round(currentChar.vision * 100)} % · ${thirdPerson ? '3. Person' : '1. Person'}`;
   }
-  if (e.code === 'KeyF' && !e.repeat && !inBus) flying = !flying;
+  if (e.code === 'KeyF' && !e.repeat && !inBus && !inLambo) flying = !flying;
   if (e.code === 'Space') e.preventDefault();
 });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
@@ -11062,6 +11338,7 @@ function toggleFastTravel(force) {
 
 function fastTravelTo(place, plz) {
   if (inBus) exitBus();
+  if (inLambo) exitLambo();
   let tx = (place.lon - LON) * MX;
   let tz = -(place.lat - LAT) * MZ;
   let lookX = tx, lookZ = tz;
@@ -11269,6 +11546,13 @@ function renderWorldMap() {
     ctx.fillStyle = '#43c84a'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5 * dpr;
     ctx.fillRect(-4 * dpr, -9 * dpr, 8 * dpr, 18 * dpr);
     ctx.strokeRect(-4 * dpr, -9 * dpr, 8 * dpr, 18 * dpr);
+    ctx.restore();
+  if (lambo) {
+    const lSp = worldToScreen(lambo.x, -lambo.z);
+    ctx.save(); ctx.translate(lSp.sx, lSp.sy); ctx.rotate(-lambo.yaw);
+    ctx.fillStyle = '#a855f7'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5 * dpr;
+    ctx.fillRect(-4 * dpr, -8 * dpr, 8 * dpr, 16 * dpr);
+    ctx.strokeRect(-4 * dpr, -8 * dpr, 8 * dpr, 16 * dpr);
     ctx.restore();
   }
 
@@ -11657,6 +11941,7 @@ if ($('lampTeleport')) $('lampTeleport').onclick = () => {
   const sel = streetLamps.find(l => l.id === lampSelectedId);
   if (!sel) return;
   if (inBus) exitBus();
+  if (inLambo) exitLambo();
   if (freeCam) freeCam = false;
   setLampEditorMode(false); toggleWorldMap(false);
   player.x = sel.x + 2.8; player.z = sel.z + 2.8; player.y = groundY(player.x, player.z);
@@ -11897,6 +12182,14 @@ function drawHUD() {
       mctx.fillRect(-3, -6, 6, 12); mctx.strokeRect(-3, -6, 6, 12);
       mctx.restore();
     }
+  if (lambo) {
+    const lx2 = X(lambo.x), ly2 = Y(-lambo.z);
+    if (lx2 >= -12 && lx2 <= 252 && ly2 >= -12 && ly2 <= 252) {
+      mctx.save(); mctx.translate(lx2, ly2); mctx.rotate(-lambo.yaw);
+      mctx.fillStyle = '#a855f7'; mctx.strokeStyle = '#fff'; mctx.lineWidth = 1.2;
+      mctx.fillRect(-3, -5, 6, 10); mctx.strokeRect(-3, -5, 6, 10);
+      mctx.restore();
+    }
   }
 
   const dist = Math.hypot(px, py), k = dist > R * 0.85 ? R * 0.85 / dist : 1;
@@ -11953,6 +12246,8 @@ function animate() {
       camPos.y += (vy / len3) * fcSpeed * dt;
       camPos.z += (vz / len3) * fcSpeed * dt;
     }
+  } else if (inLambo) {
+    updateLambo(dt);
   } else if (inBus) {
     updateBus(dt);
   } else {
@@ -12002,6 +12297,7 @@ function animate() {
   }
 
   if (!inBus || freeCam) updateBus(dt);
+  if (!inLambo || freeCam) updateLambo(dt);
   if (wohnpalaisRuntime) {
     wohnpalaisState = wohnpalaisRuntime.update(dt, player, !!(currentChar && currentChar.wheelchair), flying);
     const promptEl = $('busPrompt');
