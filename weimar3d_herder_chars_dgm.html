@@ -6219,9 +6219,11 @@ function addGenericBuilding(b) {
     if (flat !== geo) flat.dispose();
     geo.dispose();
   };
-  const wall = new THREE.ExtrudeGeometry(shape, { depth: b.height, bevelEnabled: false });
+  const baseY = fh.minY - 2.0;
+  const wallH = Math.max(b.height, (fh.avgY + b.height) - baseY);
+  const wall = new THREE.ExtrudeGeometry(shape, { depth: wallH, bevelEnabled: false });
   wall.rotateX(-Math.PI / 2);
-  append(walls, wall, fh.avgY);
+  append(walls, wall, baseY);
   const cap = new THREE.ShapeGeometry(shape);
   cap.rotateX(-Math.PI / 2);
   append(roofs, cap, fh.avgY + b.height + 0.05);
