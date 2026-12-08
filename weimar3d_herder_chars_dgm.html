@@ -7987,7 +7987,6 @@ function blockedByLambo(wx, wz, feet, radius = 0.35) {
 
 
 function blocked(x, z, feet = player.y, radius = 0.35) {
-function blocked(x, z, feet = player.y, radius = 0.35) {
   if (blockedByBus(x, z, feet, radius)) return true;
   if (blockedByWalkableSurfaces(x, z, feet, radius)) return true;
   if (blockedByInteriorWalls(x, z, feet, Math.min(radius, 0.26))) return true;
@@ -11065,7 +11064,6 @@ function syncCamera() {
   }
 
   if (inBus && linienbus) {
-  if (inBus && linienbus) {
     if (thirdPerson) {
       const dist = 13.8, camAng = linienbus.yaw + busCamYawOff, h = dist * Math.cos(busCamPitch);
       const camX = linienbus.x - Math.sin(camAng) * h, camZ = linienbus.z - Math.cos(camAng) * h;
@@ -11262,6 +11260,7 @@ window.addEventListener('keydown', e => {
     resetBusToStreetStart();
     return;
   }
+  if (lambo && (inLambo || lambo.isNearPlayer(player.x, player.z))) { const opened = lambo.toggleDoors(); status(opened ? 'Lamborghini Flügeltüren geöffnet (R)' : 'Lamborghini Flügeltüren geschlossen (R)'); return; }
   if (e.code === 'KeyR' && !e.repeat && linienbus) {
     if (inBus || linienbus.isNearPlayer(player.x, player.z)) {
       if (driverAssistState !== 'seated') {
@@ -11547,6 +11546,7 @@ function renderWorldMap() {
     ctx.fillRect(-4 * dpr, -9 * dpr, 8 * dpr, 18 * dpr);
     ctx.strokeRect(-4 * dpr, -9 * dpr, 8 * dpr, 18 * dpr);
     ctx.restore();
+  }
   if (lambo) {
     const lSp = worldToScreen(lambo.x, -lambo.z);
     ctx.save(); ctx.translate(lSp.sx, lSp.sy); ctx.rotate(-lambo.yaw);
@@ -12182,6 +12182,7 @@ function drawHUD() {
       mctx.fillRect(-3, -6, 6, 12); mctx.strokeRect(-3, -6, 6, 12);
       mctx.restore();
     }
+  }
   if (lambo) {
     const lx2 = X(lambo.x), ly2 = Y(-lambo.z);
     if (lx2 >= -12 && lx2 <= 252 && ly2 >= -12 && ly2 <= 252) {
