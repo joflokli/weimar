@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weimar – Straßenlaternen-Editor (Standalone)</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0b1016; color: #f4f1ea; font: 14px/1.45 system-ui, sans-serif; height: 100vh; display: flex; flex-direction: column; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 10px 16px; background: #10161d; border-bottom: 1px solid #ffffff1c; }
+  header h1 { font-size: 15px; margin: 0; color: #ffd54a; }
+  header .count { font-family: monospace; font-size: 12px; color: #bfe0ff; }
+  main { flex: 1; display: flex; min-height: 0; }
+  #panel { width: 300px; max-width: 42vw; overflow-y: auto; background: #10161df2; border-right: 1px solid #ffffff1c; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .section { background: #ffffff08; border: 1px solid #ffffff16; border-radius: 8px; padding: 9px; }
+  .label { display: block; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #d6dce4; margin-bottom: 6px; }
+  .row { display: flex; gap: 6px; }
+  .row + .row { margin-top: 6px; }
+  .btn { flex: 1; background: #222e3c; color: #f3f5f7; border: 1px solid #ffffff29; border-radius: 6px; padding: 6px 8px; font-size: 12px; font-weight: 600; cursor: pointer; text-align: center; }
+  .btn:hover { background: #304154; border-color: #ffd54a; }
+  .btn.active, .btn.accent { background: #e5ba4f; color: #11161d; border-color: #f5d882; }
+  .btn.danger { background: #442326; border-color: #9e474e; color: #ffd5d8; }
+  .btn.danger:hover { background: #5e2c31; border-color: #ff7a84; }
+  .file-label { display: inline-flex; align-items: center; justify-content: center; }
+  .file-label input[type="file"] { display: none; }
+  select { width: 100%; background: #1a232e; color: #f4f1ea; border: 1px solid #ffffff2b; border-radius: 6px; padding: 6px 8px; font-size: 12px; outline: none; }
+  .help { margin-top: 6px; font-size: 11px; line-height: 1.35; color: #b7c2ce; }
+  .coords { font-family: monospace; font-size: 11px; color: #bfe0ff; margin-bottom: 6px; line-height: 1.4; white-space: pre-line; }
+  .slider-row { display: flex; justify-content: space-between; font-size: 12px; margin-top: 5px; color: #e6ebf0; }
+  .mono { font-family: monospace; color: #ffd54a; }
+  input[type="range"] { width: 100%; accent-color: #e5ba4f; margin-top: 2px; }
+  #toast { min-height: 16px; font-size: 11px; color: #7ee39b; }
+  #wrap { flex: 1; position: relative; min-width: 0; background: #0d1219; }
+  #map { display: block; width: 100%; height: 100%; cursor: crosshair; }
+  #tip { position: absolute; display: none; pointer-events: none; background: #1a232eee; border: 1px solid #ffffff2b; border-radius: 6px; padding: 4px 8px; font-size: 11px; color: #f4f1ea; z-index: 3; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Weimar – Straßenlaternen-Editor</h1>
+  <span class="count" id="count">0 Laternen</span>
+</header>
+<main>
+  <aside id="panel">
+    <div class="section">
+      <span class="label">Werkzeug</span>
+      <div class="row">
+        <button id="toolPlace" type="button" class="btn active">Platzieren</button>
+        <button id="toolSelect" type="button" class="btn">Auswählen / Ziehen</button>
+      </div>
+      <div class="help">Klick auf Karte setzt Laterne · Ziehen verschiebt · Rechtsklick löscht · Mausrad: Zoom</div>
+    </div>
+    <div class="section">
+      <label class="label" for="styleSelect">Laternen-Typ</label>
+      <select id="styleSelect">
+        <option value="double_historic">Marktplatz-Doppellaterne (Grün)</option>
+        <option value="classic_lantern">Theaterplatz-Laterne (Historisch)</option>
+        <option value="altstadt_globe">Altstadt-Kandelaber (Einzelkugel)</option>
+        <option value="modern_street">Moderne Straßenlaterne (LED-Arm)</option>
+      </select>
+    </div>
+    <div class="section">
+      <div class="row">
+        <button id="undo" type="button" class="btn">Rückgängig</button>
+        <button id="resetDefault" type="button" class="btn">Markt-Standard</button>
+      </div>
+      <div class="row">
+        <button id="clearAll" type="button" class="btn danger">Alle löschen</button>
+      </div>
+    </div>
+    <div class="section" id="selectedBox" style="display:none">
+      <span class="label">Ausgewählte Laterne</span>
+      <div class="coords" id="selCoords">–</div>
+      <label class="slider-row"><span>Drehung</span><span id="yawVal" class="mono">0°</span></label>
+      <input id="yawRange" type="range" min="0" max="355" step="5" value="0">
+      <label class="slider-row"><span>Lichtstärke</span><span id="powerVal" class="mono">1.0×</span></label>
+      <input id="powerRange" type="range" min="0.4" max="2.2" step="0.1" value="1.0">
+      <div class="row" style="margin-top:8px">
+        <button id="deleteSel" type="button" class="btn danger">Löschen</button>
+      </div>
+    </div>
+    <div class="section">
+      <span class="label">Export / Import</span>
+      <div class="row">
+        <button id="copyJson" type="button" class="btn">JSON kopieren</button>
+        <button id="copyJs" type="button" class="btn">JS-Code kopieren</button>
+      </div>
+      <div class="row">
+        <button id="downloadJson" type="button" class="btn">JSON speichern</button>
+        <label class="btn file-label">JSON laden<input id="importFile" type="file" accept=".json"></label>
+      </div>
+      <div class="help">Die JSON-Datei passt 1:1 zum Import im Spiel (Karte → Laternen-Editor → JSON laden).</div>
+      <div id="toast"></div>
+    </div>
+    <div class="section">
+      <span class="label">Mausposition</span>
+      <div class="coords" id="mouseCoords">–</div>
+    </div>
+  </aside>
+  <div id="wrap">
+    <canvas id="map"></canvas>
+    <div id="tip"></div>
+  </div>
+</main>
+<script>
+'use strict';
+const LAT = 50.9795, LON = 11.3297;
+const MX = 111320 * Math.cos(LAT * Math.PI / 180);
+const MZ = 111320;
+const STORAGE_KEY = 'weimar_lamp_editor_v1';
+const STYLE_META = {
+  double_historic: { label: 'Marktplatz-Doppellaterne', dot: '#ffd54a' },
+  classic_lantern: { label: 'Theaterplatz-Laterne',     dot: '#ff9d47' },
+  altstadt_globe:  { label: 'Altstadt-Kandelaber',      dot: '#7ae89b' },
+  modern_street:   { label: 'Moderne Straßenlaterne',   dot: '#6fd3ff' }
+};
+
+let lamps = [];
+let tool = 'place';
+let selectedId = null;
+let hover = null;
+let drag = null;
+let pan = null;
+let undoStack = [];
+let toastTimer = 0;
+let mouseW = null;
+const view = { cx: 6, cy: -2, scale: 4.0 };
+
+const canvas = $('map'), tip = $('tip'), ctx = canvas.getContext('2d');
+const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+function $(id) { return document.getElementById(id); }
+function toast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.textContent = ''; }, 3200);
+}
+function normalizeLampDef(raw, fallbackIdx = 0) {
+  const hasXZ = typeof raw.x === 'number' && Number.isFinite(raw.x) && typeof raw.z === 'number' && Number.isFinite(raw.z);
+  const hasLL = typeof raw.lat === 'number' && Number.isFinite(raw.lat) && typeof raw.lon === 'number' && Number.isFinite(raw.lon);
+  const x = hasXZ ? raw.x : (hasLL ? (raw.lon - LON) * MX : 0);
+  const z = hasXZ ? raw.z : (hasLL ? -(raw.lat - LAT) * MZ : 0);
+  const lat = hasLL ? raw.lat : +(LAT + (-z) / MZ).toFixed(6);
+  const lon = hasLL ? raw.lon : +(LON + x / MX).toFixed(6);
+  const style = STYLE_META[raw.style] ? raw.style : 'double_historic';
+  const yaw = typeof raw.yaw === 'number' && Number.isFinite(raw.yaw) ? raw.yaw : ((raw.yawDeg || 0) * Math.PI / 180);
+  const power = typeof raw.power === 'number' && Number.isFinite(raw.power) ? Math.max(0.4, Math.min(2.2, raw.power)) : 1.0;
+  return {
+    id: raw.id ? String(raw.id) : ('lamp_' + Date.now() + '_' + fallbackIdx + '_' + Math.floor(Math.random() * 9999)),
+    x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100,
+    lat: +lat.toFixed(6), lon: +lon.toFixed(6), style, yaw, power
+  };
+}
+function getFallbackMarktLamps() {
+  return [
+    { id: 'markt_default_0', x: -16.5, z: 2.0,   lat: +(LAT + (-2.0) / MZ).toFixed(6),  lon: +(LON + (-16.5) / MX).toFixed(6), style: 'double_historic', yaw: 0, power: 1.0 },
+    { id: 'markt_default_1', x: 5.0,   z: -18.5, lat: +(LAT + (18.5) / MZ).toFixed(6),  lon: +(LON + (5.0) / MX).toFixed(6),   style: 'double_historic', yaw: 0, power: 1.0 },
+    { id: 'markt_default_2', x: 21.5,  z: -2.5,  lat: +(LAT + (2.5) / MZ).toFixed(6),   lon: +(LON + (21.5) / MX).toFixed(6),  style: 'double_historic', yaw: 0, power: 1.0 },
+    { id: 'markt_default_3', x: 17.0,  z: 31.0,  lat: +(LAT + (-31.0) / MZ).toFixed(6), lon: +(LON + (17.0) / MX).toFixed(6),  style: 'double_historic', yaw: 0, power: 1.0 }
+  ];
+}
+function saveLamps() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(lamps)); } catch {}
+}
+function pushUndo() {
+  undoStack.push(lamps.map(l => ({ ...l })));
+  if (undoStack.length > 35) undoStack.shift();
+}
+function undoLamps() {
+  if (!undoStack.length) { toast('Nichts zum Rückgängig machen'); return; }
+  lamps = undoStack.pop();
+  if (!lamps.some(l => l.id === selectedId)) selectedId = null;
+  saveLamps(); syncUI(); render();
+  toast('Letzte Änderung rückgängig gemacht');
+}
+function ensureInitialized() {
+  if (lamps.length) return;
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed)) { lamps = parsed.map((r, i) => normalizeLampDef(r, i)); return; }
+    }
+  } catch {}
+  lamps = getFallbackMarktLamps();
+}
+function exportPayload() {
+  return lamps.map(l => ({
+    lat: l.lat, lon: l.lon, x: l.x, z: l.z, style: l.style,
+    yawDeg: Math.round(((l.yaw * 180 / Math.PI) % 360 + 360) % 360), power: +l.power.toFixed(2)
+  }));
+}
+function copyTextToClipboard(text, okMsg) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => toast(okMsg)).catch(() => fallbackCopy(text, okMsg));
+  } else fallbackCopy(text, okMsg);
+}
+function fallbackCopy(text, okMsg) {
+  const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); toast(okMsg); } catch { toast('Kopieren fehlgeschlagen'); }
+  document.body.removeChild(ta);
+}
+function addLampAt(wx, wz, yawRad = 0) {
+  pushUndo();
+  const styleSel = $('styleSelect');
+  const style = (styleSel && STYLE_META[styleSel.value]) ? styleSel.value : 'double_historic';
+  const def = normalizeLampDef({ x: wx, z: wz, style, yaw: yawRad, power: 1.0 }, lamps.length);
+  lamps.push(def); selectedId = def.id;
+  saveLamps(); syncUI(); render();
+  toast('Laterne gesetzt (' + STYLE_META[def.style].label + ')');
+  return def;
+}
+function deleteLampById(id) {
+  const idx = lamps.findIndex(l => l.id === id);
+  if (idx < 0) return;
+  pushUndo(); lamps.splice(idx, 1);
+  if (selectedId === id) selectedId = null;
+  if (hover && hover.id === id) hover = null;
+  saveLamps(); syncUI(); render();
+  toast('Laterne gelöscht');
+}
+function syncUI() {
+  $('count').textContent = lamps.length + (lamps.length === 1 ? ' Laterne' : ' Laternen');
+  $('toolPlace').classList.toggle('active', tool === 'place');
+  $('toolSelect').classList.toggle('active', tool === 'select');
+  const sel = lamps.find(l => l.id === selectedId) || null;
+  $('selectedBox').style.display = sel ? 'block' : 'none';
+  canvas.style.cursor = tool === 'place' ? 'crosshair' : 'pointer';
+  if (sel) {
+    const deg = Math.round(((sel.yaw * 180 / Math.PI) % 360 + 360) % 360);
+    $('selCoords').textContent = 'lat ' + sel.lat.toFixed(6) + ', lon ' + sel.lon.toFixed(6) +
+      '\nx ' + sel.x.toFixed(1) + ', z ' + sel.z.toFixed(1);
+    $('styleSelect').value = sel.style;
+    $('yawRange').value = String(deg);
+    $('yawVal').textContent = deg + '°';
+    $('powerRange').value = String(sel.power.toFixed(1));
+    $('powerVal').textContent = sel.power.toFixed(1) + '×';
+  }
+}
+function resizeCanvas() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+  }
+}
+function worldToScreen(x, z) {
+  const W = canvas.width, H = canvas.height, sc = view.scale * dpr;
+  return { sx: W / 2 + (x - view.cx) * sc, sy: H / 2 - ((-z) - view.cy) * sc };
+}
+function screenToMapWorld(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  const mx = (clientX - rect.left) * dpr, my = (clientY - rect.top) * dpr;
+  const sc = view.scale * dpr;
+  return { x: view.cx + (mx - canvas.width / 2) / sc, z: -(view.cy - (my - canvas.height / 2) / sc) };
+}
+function pickLamp(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  const mx = (clientX - rect.left) * dpr, my = (clientY - rect.top) * dpr;
+  const sc = view.scale * dpr;
+  let best = null, bestD = 15 * dpr;
+  for (const lamp of lamps) {
+    const sx = canvas.width / 2 + (lamp.x - view.cx) * sc;
+    const sy = canvas.height / 2 - ((-lamp.z) - view.cy) * sc;
+    const d = Math.hypot(mx - sx, my - sy);
+    if (d < bestD) { bestD = d; best = lamp; }
+  }
+  return best;
+}
+function render() {
+  resizeCanvas();
+  const W = canvas.width, H = canvas.height;
+  ctx.fillStyle = '#0d1219';
+  ctx.fillRect(0, 0, W, H);
+  const sc = view.scale * dpr;
+
+  // Raster (10 m)
+  const step = 10;
+  const wx0 = view.cx - W / (2 * sc), wx1 = view.cx + W / (2 * sc);
+  const wz0 = view.cy - H / (2 * sc), wz1 = view.cy + H / (2 * sc);
+  ctx.strokeStyle = '#ffffff0d';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let gx = Math.floor(wx0 / step) * step; gx <= wx1; gx += step) {
+    const p = worldToScreen(gx, 0);
+    ctx.moveTo(p.sx, 0); ctx.lineTo(p.sx, H);
+  }
+  for (let gz = Math.floor(wz0 / step) * step; gz <= wz1; gz += step) {
+    const p = worldToScreen(0, gz);
+    ctx.moveTo(0, p.sy); ctx.lineTo(W, p.sy);
+  }
+  ctx.stroke();
+
+  // Marktplatz (schematisch)
+  const plat = { x0: -38, x1: 38, z0: -30, z1: 34 };
+  const a = worldToScreen(plat.x0, plat.z1), b = worldToScreen(plat.x1, plat.z0);
+  ctx.fillStyle = '#232a33';
+  ctx.fillRect(a.sx, a.sy, b.sx - a.sx, b.sy - a.sy);
+  ctx.strokeStyle = '#4a525c';
+  ctx.lineWidth = 2 * dpr;
+  ctx.strokeRect(a.sx, a.sy, b.sx - a.sx, b.sy - a.sy);
+  ctx.fillStyle = '#8b96a3';
+  ctx.font = (11 * dpr) + 'px system-ui';
+  ctx.textAlign = 'center';
+  const mid = worldToScreen((plat.x0 + plat.x1) / 2, (plat.z0 + plat.z1) / 2);
+  ctx.fillText('Marktplatz', mid.sx, mid.sy - 6 * dpr);
+  ctx.font = (9 * dpr) + 'px system-ui';
+  const west = worldToScreen(plat.x0 - 4, (plat.z0 + plat.z1) / 2);
+  ctx.save();
+  ctx.translate(west.sx, west.sy); ctx.rotate(-Math.PI / 2);
+  ctx.fillText('Historisches Rathaus (West)', 0, 0);
+  ctx.restore();
+  const east = worldToScreen(plat.x1 + 4, (plat.z0 + plat.z1) / 2);
+  ctx.save();
+  ctx.translate(east.sx, east.sy); ctx.rotate(Math.PI / 2);
+  ctx.fillText('Ostseite (Cranachhaus)', 0, 0);
+  ctx.restore();
+  const south = worldToScreen((plat.x0 + plat.x1) / 2, plat.z1 + 5);
+  ctx.fillText('Südseite (Hotel Elephant)', south.sx, south.sy);
+  const north = worldToScreen((plat.x0 + plat.x1) / 2, plat.z0 - 5);
+  ctx.fillText('Nordseite', north.sx, north.sy);
+
+  // Maßstab 10 m + Nordpfeil
+  const sbA = worldToScreen(0, 0), sbB = worldToScreen(step, 0);
+  ctx.strokeStyle = '#f4f1ea';
+  ctx.lineWidth = 2 * dpr;
+  ctx.beginPath();
+  ctx.moveTo(18 * dpr, H - 22 * dpr); ctx.lineTo(18 * dpr + (sbB.sx - sbA.sx), H - 22 * dpr);
+  ctx.moveTo(18 * dpr, H - 26 * dpr); ctx.lineTo(18 * dpr, H - 18 * dpr);
+  ctx.moveTo(18 * dpr + (sbB.sx - sbA.sx), H - 26 * dpr); ctx.lineTo(18 * dpr + (sbB.sx - sbA.sx), H - 18 * dpr);
+  ctx.stroke();
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#f4f1ea';
+  ctx.font = (10 * dpr) + 'px system-ui';
+  ctx.fillText('10 m', 18 * dpr, H - 30 * dpr);
+  ctx.fillText('N ↑', 18 * dpr, 20 * dpr);
+
+  // Laternen
+  for (const lamp of lamps) {
+    const sp = worldToScreen(lamp.x, lamp.z);
+    if (sp.sx < -30 || sp.sx > W + 30 || sp.sy < -30 || sp.sy > H + 30) continue;
+    const isSel = lamp.id === selectedId;
+    const isHov = hover === lamp;
+    const meta = STYLE_META[lamp.style] || STYLE_META.double_historic;
+    const r = (isSel ? 8.5 : (isHov ? 7.5 : 5.8)) * dpr;
+    if (isSel || isHov) {
+      ctx.fillStyle = isSel ? 'rgba(255, 213, 74, 0.34)' : 'rgba(255, 255, 255, 0.22)';
+      ctx.beginPath(); ctx.arc(sp.sx, sp.sy, r + 6 * dpr, 0, Math.PI * 2); ctx.fill();
+    }
+    const dirLen = r + 7 * dpr;
+    ctx.strokeStyle = isSel ? '#ffd54a' : '#ffffffcc';
+    ctx.lineWidth = 2 * dpr;
+    ctx.beginPath();
+    ctx.moveTo(sp.sx, sp.sy);
+    ctx.lineTo(sp.sx + Math.sin(lamp.yaw || 0) * dirLen, sp.sy + Math.cos(lamp.yaw || 0) * dirLen);
+    ctx.stroke();
+    ctx.fillStyle = meta.dot;
+    ctx.strokeStyle = isSel ? '#ffffff' : '#10161d';
+    ctx.lineWidth = (isSel ? 2.4 : 1.5) * dpr;
+    ctx.beginPath(); ctx.arc(sp.sx, sp.sy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+}
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  view.scale = Math.max(0.4, Math.min(8.0, view.scale * (e.deltaY < 0 ? 1.18 : 1 / 1.18)));
+  render();
+}, { passive: false });
+canvas.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  const hit = pickLamp(e.clientX, e.clientY);
+  if (hit) deleteLampById(hit.id);
+});
+canvas.addEventListener('mousedown', e => {
+  if (e.button === 2) return;
+  const hit = pickLamp(e.clientX, e.clientY);
+  if (hit) {
+    selectedId = hit.id;
+    drag = { id: hit.id, startX: e.clientX, startY: e.clientY, moved: false, undoSaved: false };
+    syncUI(); render();
+    return;
+  }
+  pan = { x: e.clientX, y: e.clientY, cx: view.cx, cy: view.cy, moved: false };
+});
+window.addEventListener('mousemove', e => {
+  const w = screenToMapWorld(e.clientX, e.clientY);
+  mouseW = w;
+  $('mouseCoords').textContent = 'lat ' + (LAT + (-w.z) / MZ).toFixed(6) + ', lon ' + (LON + w.x / MX).toFixed(6) +
+    '\nx ' + w.x.toFixed(1) + ', z ' + w.z.toFixed(1);
+  if (drag) {
+    const lamp = lamps.find(l => l.id === drag.id);
+    if (!lamp) { drag = null; return; }
+    if (!drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 3) {
+      drag.moved = true;
+      if (!drag.undoSaved) { pushUndo(); drag.undoSaved = true; }
+    }
+    if (drag.moved) {
+      lamp.x = Math.round(w.x * 100) / 100; lamp.z = Math.round(w.z * 100) / 100;
+      lamp.lat = +(LAT + (-lamp.z) / MZ).toFixed(6); lamp.lon = +(LON + lamp.x / MX).toFixed(6);
+      syncUI(); render();
+    }
+    return;
+  }
+  if (pan) {
+    const dx = e.clientX - pan.x, dy = e.clientY - pan.y;
+    if (Math.hypot(dx, dy) > 4) pan.moved = true;
+    view.cx = pan.cx - dx / view.scale;
+    view.cy = pan.cy + dy / view.scale;
+    render(); return;
+  }
+  const hit = pickLamp(e.clientX, e.clientY);
+  if (hit !== hover) { hover = hit; render(); }
+  if (hit) {
+    const meta = STYLE_META[hit.style] || STYLE_META.double_historic;
+    tip.textContent = meta.label + ' · Ziehen: Verschieben · Rechtsklick: Löschen';
+    const rect = canvas.getBoundingClientRect();
+    tip.style.left = (e.clientX - rect.left + 14) + 'px';
+    tip.style.top = (e.clientY - rect.top + 14) + 'px';
+    tip.style.display = 'block';
+  } else tip.style.display = 'none';
+});
+window.addEventListener('mouseup', e => {
+  if (drag) {
+    const moved = drag.moved; drag = null;
+    if (moved) { saveLamps(); syncUI(); render(); toast('Laterne verschoben'); }
+    return;
+  }
+  if (!pan) return;
+  const wasClick = !pan.moved; pan = null;
+  if (wasClick) {
+    if (tool === 'place') { const w = screenToMapWorld(e.clientX, e.clientY); addLampAt(w.x, w.z, 0); }
+    else { selectedId = null; syncUI(); render(); }
+  }
+});
+window.addEventListener('keydown', e => {
+  if ((e.code === 'Delete' || e.code === 'Backspace') && selectedId) {
+    e.preventDefault(); deleteLampById(selectedId);
+  } else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') {
+    e.preventDefault(); undoLamps();
+  } else if (e.code === 'Escape') {
+    selectedId = null; syncUI(); render();
+  }
+});
+window.addEventListener('resize', render);
+
+$('toolPlace').onclick = () => { tool = 'place'; syncUI(); };
+$('toolSelect').onclick = () => { tool = 'select'; syncUI(); };
+$('styleSelect').addEventListener('change', e => {
+  const sel = lamps.find(l => l.id === selectedId);
+  if (sel && STYLE_META[e.target.value]) {
+    pushUndo(); sel.style = e.target.value; saveLamps(); render();
+    toast('Typ geändert: ' + STYLE_META[sel.style].label);
+  }
+});
+$('yawRange').addEventListener('input', e => {
+  const sel = lamps.find(l => l.id === selectedId);
+  if (!sel) return;
+  const deg = parseFloat(e.target.value) || 0;
+  sel.yaw = deg * Math.PI / 180;
+  $('yawVal').textContent = Math.round(deg) + '°';
+  saveLamps(); render();
+});
+$('powerRange').addEventListener('input', e => {
+  const sel = lamps.find(l => l.id === selectedId);
+  if (!sel) return;
+  const p = parseFloat(e.target.value) || 1.0;
+  sel.power = p;
+  $('powerVal').textContent = p.toFixed(1) + '×';
+  saveLamps();
+});
+$('undo').onclick = () => undoLamps();
+$('resetDefault').onclick = () => {
+  pushUndo(); lamps = getFallbackMarktLamps(); selectedId = null;
+  saveLamps(); syncUI(); render();
+  toast('4 Marktplatz-Standardlaternen wiederhergestellt');
+};
+$('clearAll').onclick = () => {
+  if (!lamps.length) return;
+  pushUndo(); lamps = []; selectedId = null;
+  saveLamps(); syncUI(); render();
+  toast('Alle Laternen entfernt (Rückgängig möglich)');
+};
+$('deleteSel').onclick = () => { if (selectedId) deleteLampById(selectedId); };
+$('copyJson').onclick = () => copyTextToClipboard(JSON.stringify(exportPayload(), null, 2), 'JSON kopiert!');
+$('copyJs').onclick = () => copyTextToClipboard('const CUSTOM_STREET_LAMPS = ' + JSON.stringify(exportPayload(), null, 2) + ';', 'JS-Array kopiert!');
+$('downloadJson').onclick = () => {
+  const blob = new Blob([JSON.stringify(exportPayload(), null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = 'weimar_street_lamps.json';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+  toast('weimar_street_lamps.json gespeichert');
+};
+$('importFile').addEventListener('change', e => {
+  const f = e.target.files && e.target.files[0]; if (!f) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(String(reader.result || '[]'));
+      const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.lamps) ? parsed.lamps : null);
+      if (!arr) throw new Error('Kein gültiges JSON-Array');
+      pushUndo();
+      lamps = arr.map((item, idx) => normalizeLampDef(item, idx));
+      selectedId = lamps[0] ? lamps[0].id : null;
+      saveLamps(); syncUI(); render();
+      toast(lamps.length + ' Laternen importiert!');
+    } catch (err) { toast('Importfehler: ' + (err && err.message ? err.message : err)); }
+  };
+  reader.readAsText(f); e.target.value = '';
+});
+
+ensureInitialized();
+syncUI();
+render();
+</script>
+</body>
+</html>
