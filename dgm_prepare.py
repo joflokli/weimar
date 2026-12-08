@@ -10,8 +10,8 @@ from pyproj import Transformer
 LAT0, LON0 = 50.9795, 11.3297            # identisch zum Spiel (LAT/LON, MX/MZ)
 MX = 111320.0 * np.cos(np.radians(LAT0))  # Meter pro Grad lon
 MZ = 111320.0                             # Meter pro Grad lat
-X0, Z0, CELL = -5000.0, -5000.0, 10.0
-N = 1001                                  # 2*5000/10 + 1
+X0, Z0, CELL = -5000.0, -5000.0, 5.0
+N = 2001                                  # 2*5000/5 + 1 (5 m = WEGA-Relief-Detail)
 HMIN, SCALE = 150.0, 0.1                  # NHN 150..500 m -> uint16
 
 r = rasterio.open("Weimar_DTM.tif")
