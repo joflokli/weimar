@@ -11172,6 +11172,13 @@ function undoStreetLamps() {
   showLampToast('Letzte Änderung rückgängig gemacht');
 }
 function ensureStreetLampsInitialized() {
+  if (Array.isArray(window.WEIMAR_STREET_LAMPS) && window.WEIMAR_STREET_LAMPS.length) {
+    streetLamps = window.WEIMAR_STREET_LAMPS.map((r, i) => normalizeLampDef({
+      ...r,
+      yaw: typeof r.yaw === 'number' ? r.yaw : ((typeof r.yawDeg === 'number' ? r.yawDeg : 0) * Math.PI / 180)
+    }, i));
+    return;
+  }
   if (streetLamps.length) return;
   try {
     const saved = localStorage.getItem(LAMP_STORAGE_KEY);
