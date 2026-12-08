@@ -1105,6 +1105,13 @@ function makeGroundTexture() {
   return tex;
 }
 
+const groundExcavationUniforms = {
+  uExcEnabled: { value: 0.0 },
+  uExcCenter: { value: new THREE.Vector2(0, 0) },
+  uExcU: { value: new THREE.Vector2(1, 0) },
+  uExcV: { value: new THREE.Vector2(0, 1) },
+  uExcBounds: { value: new THREE.Vector4(0, 0, 0, 0) }
+};
 let groundMesh = null;
 function rebuildGroundMesh() {
   if (groundMesh) { scene.remove(groundMesh); disposeObject(groundMesh); }
@@ -1183,10 +1190,41 @@ function rebuildGroundMesh() {
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.computeVertexNormals();
 
-  groundMesh = new THREE.Mesh(
-    geo,
-    new THREE.MeshLambertMaterial({ map: makeGroundTexture(), vertexColors: true })
-  );
+  const groundMat = new THREE.MeshLambertMaterial({ map: makeGroundTexture(), vertexColors: true });
+  groundMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uExcEnabled = groundExcavationUniforms.uExcEnabled;
+    shader.uniforms.uExcCenter = groundExcavationUniforms.uExcCenter;
+    shader.uniforms.uExcU = groundExcavationUniforms.uExcU;
+    shader.uniforms.uExcV = groundExcavationUniforms.uExcV;
+    shader.uniforms.uExcBounds = groundExcavationUniforms.uExcBounds;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWorldPosExc;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorldPosExc = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vWorldPosExc;
+uniform float uExcEnabled;
+uniform vec2 uExcCenter;
+uniform vec2 uExcU;
+uniform vec2 uExcV;
+uniform vec4 uExcBounds;`
+      )
+      .replace(
+        '#include <clipping_planes_fragment>',
+        `#include <clipping_planes_fragment>
+if (uExcEnabled > 0.5) {
+  vec2 dExc = vWorldPosExc.xz - uExcCenter;
+  float eu = dot(dExc, uExcU);
+  float ev = dot(dExc, uExcV);
+  if (eu > uExcBounds.x && eu < uExcBounds.y && ev > uExcBounds.z && ev < uExcBounds.w) {
+    discard;
+  }
+}`
+      );
+  };
+  groundMesh = new THREE.Mesh(geo, groundMat);
   groundMesh.receiveShadow = true;
   scene.add(groundMesh);
 }
@@ -1375,6 +1413,23 @@ function detectExtraLandmark(tags, outer) {
       (Math.hypot(bb.cx - (-255), bb.cy - 245) < 36 && bb.dy > bb.dx * 1.1 && bb.dy > 30 && areaAbs > 500)) {
     return { name: name || 'mon ami (Jugend- und Kulturzentrum)', style: 'monami', height: 12.6, roof: 'hipped', roofColor: '#4a5057', wall: '#dcded9', trim: '#a65442', feature: 'monami' };
   }
+  // Wohnpalais am Rathenauplatz (Rathenauplatz 2+2a / Ernst-Thälmann-Str. 4-6, Schettler Architekten)
+  if (name.toLowerCase().includes('wohnpalais') ||
+      (street === 'Rathenauplatz' && (hnr === '2' || hnr === '2a' || hnr === '1' || hnr.includes('2'))) ||
+      (street.includes('Ernst-Thälmann') && (hnr === '4' || hnr === '6' || hnr === '4-6') && bb.cy > 690 && bb.cy < 820 && areaAbs > 260) ||
+      (bb.cx > -348 && bb.cx < -242 && bb.cy > 698 && bb.cy < 810 && bb.dx > 22 && bb.dx < 44 && bb.dy > 14 && bb.dy < 30 && areaAbs > 380)) {
+    return {
+      name: 'Wohnpalais Rathenauplatz 2+2a',
+      style: 'wohnpalais',
+      height: 14.9,
+      roof: 'flat',
+      roofColor: '#b9b4a8',
+      wall: '#dfd9ce',
+      trim: '#d1cbc0',
+      feature: 'wohnpalais',
+      noAabb: true
+    };
+  }
 // Weimarer Marktplatz-Ensemble (alle 4 Platzseiten inkl. Hotel Elephant, NW-Ecke, Markt 12, Markt 24 & Rathaus-Nachbar)
   const hNum = parseInt(hnr, 10);
   const lowName = name.toLowerCase();
@@ -1514,6 +1569,7 @@ const FAST_TRAVEL = [
       { id:'goetheplatz', name:'Goetheplatz (Linienbus)', lat:50.9816202, lon:11.3251929 },
       { id:'dnt', name:'Deutsches Nationaltheater', lat:50.9795, lon:11.3245, landmarkId:22719769 },
       { id:'schloss', name:'Stadtschloss & Herderkirche', lat:50.9806, lon:11.3316, landmarkId:1535311 },
+      { id:'wohnpalais', name:'Wohnpalais (Rathenauplatz 2+2a)', lat:50.98608, lon:11.32555 },
       { id:'goethe', name:'Goethes Wohnhaus (Frauenplan)', lat:50.9776, lon:11.3287, landmarkId:3145143 }
     ]
   },
@@ -5906,24 +5962,39 @@ function findFacadeEdge(outer, targetX, targetZ, preferDir = null) {
 }
 
 let walkableSurfaces = [];
+let interiorWallColliders = [];
+let wohnpalaisRuntime = null;
+let wohnpalaisState = {
+  inBuilding: false,
+  floorLabel: '',
+  nearElevator: false,
+  inElevator: false,
+  promptText: '',
+  elevatorFloorIdx: 1,
+  elevatorTargetIdx: 1,
+  elevatorMoving: false,
+  inUnderground: false
+};
 
 function registerWalkableQuad(opts) {
   walkableSurfaces.push(opts);
 }
 
-function sampleWalkableSurfaces(wx, wz, isWheelchair) {
+function registerInteriorCollider(col) {
+  interiorWallColliders.push(col);
+}
+
+function sampleWalkableSurfaces(wx, wz, isWheelchair, refY) {
   let bestY = -Infinity;
+  let bestAllowBelow = false;
   let onStairs = false;
   let onAnyAllowed = false;
+  const climbCap = isWheelchair ? 0.30 : 0.78;
   for (const s of walkableSurfaces) {
     const dx = wx - s.cx, dz = wz - s.cz;
     const u = dx * s.ux + dz * s.uz;
     const v = dx * s.vx + dz * s.vz;
     if (Math.abs(u) <= s.halfU && Math.abs(v) <= s.halfV) {
-      if (!s.wheelchairAllowed && isWheelchair) {
-        onStairs = true;
-        continue;
-      }
       let y = s.y0;
       if (s.slopeAxis === 'u') {
         const t = Math.max(0, Math.min(1, (u + s.halfU) / (2 * s.halfU)));
@@ -5932,13 +6003,19 @@ function sampleWalkableSurfaces(wx, wz, isWheelchair) {
         const t = Math.max(0, Math.min(1, (v + s.halfV) / (2 * s.halfV)));
         y = s.y0 + t * (s.y1 - s.y0);
       }
+      if (s.multiStory && refY !== undefined && y > refY + climbCap) continue;
+      if (!s.wheelchairAllowed && isWheelchair) {
+        if (refY === undefined || Math.abs(y - refY) < 1.35) onStairs = true;
+        continue;
+      }
       if (y > bestY) {
         bestY = y;
+        bestAllowBelow = !!s.allowBelowTerrain;
         onAnyAllowed = true;
       }
     }
   }
-  return { y: bestY, onStairs, onAnyAllowed };
+  return { y: bestY, onStairs, onAnyAllowed, allowBelowTerrain: bestAllowBelow };
 }
 
 function blockedByWalkableSurfaces(wx, wz, feet, radius = 0.35) {
@@ -5948,11 +6025,96 @@ function blockedByWalkableSurfaces(wx, wz, feet, radius = 0.35) {
   const probes = [[0, 0], [radius, 0], [-radius, 0], [0, radius], [0, -radius]];
   for (const [dx, dz] of probes) {
     const px = wx + dx, pz = wz + dz;
-    const res = sampleWalkableSurfaces(px, pz, true);
+    const res = sampleWalkableSurfaces(px, pz, true, feet);
     if (res.onStairs && !res.onAnyAllowed) return true;
     if (res.onAnyAllowed && res.y > feet + 0.24) return true;
   }
   return false;
+}
+
+function blockedByInteriorWalls(wx, wz, feet, radius = 0.26) {
+  if (flying || !wohnpalaisRuntime || !interiorWallColliders.length) return false;
+  if (wx < wohnpalaisRuntime.worldMinX - 1 || wx > wohnpalaisRuntime.worldMaxX + 1 ||
+      wz < wohnpalaisRuntime.worldMinZ - 1 || wz > wohnpalaisRuntime.worldMaxZ + 1) return false;
+  const headY = feet + 1.68;
+  for (let i = 0; i < interiorWallColliders.length; i++) {
+    const c = interiorWallColliders[i];
+    if (feet >= c.yMax - 0.14 || headY <= c.yMin + 0.14) continue;
+    if (c.doorId && wohnpalaisRuntime.isDoorOpen(c.doorId)) continue;
+    if (c.elevatorDoor && typeof c.elevatorFloorIdx === 'number' && wohnpalaisRuntime.isElevatorDoorOpen(c.elevatorFloorIdx)) continue;
+    const dx = wx - c.cx, dz = wz - c.cz;
+    const u = dx * c.ux + dz * c.uz;
+    const v = dx * c.vx + dz * c.vz;
+    if (Math.abs(u) < c.halfU + radius && Math.abs(v) < c.halfV + radius) return true;
+  }
+  return false;
+}
+
+function mountWohnpalaisAt(group, centerX, centerZ, baseY, rotY) {
+  if (typeof window.createWohnpalaisRathenauplatz !== 'function') return;
+  if (wohnpalaisRuntime) {
+    if (wohnpalaisRuntime.group.parent) wohnpalaisRuntime.group.parent.remove(wohnpalaisRuntime.group);
+    wohnpalaisRuntime.dispose();
+    wohnpalaisRuntime = null;
+  }
+  interiorWallColliders = [];
+  const maxAniso = renderer && renderer.capabilities ? renderer.capabilities.getMaxAnisotropy() : 4;
+  wohnpalaisRuntime = window.createWohnpalaisRathenauplatz({
+    THREE,
+    centerX,
+    centerZ,
+    baseY,
+    rotY,
+    registerWalkableQuad,
+    registerInteriorCollider,
+    maxAnisotropy: maxAniso
+  });
+  if (group) {
+    wohnpalaisRuntime.group.position.set(centerX, 0, centerZ);
+    group.add(wohnpalaisRuntime.group);
+  } else {
+    scene.add(wohnpalaisRuntime.group);
+    worldObjects.push(wohnpalaisRuntime.group);
+  }
+  groundExcavationUniforms.uExcEnabled.value = 1.0;
+  groundExcavationUniforms.uExcCenter.value.set(centerX, centerZ);
+  groundExcavationUniforms.uExcU.value.set(wohnpalaisRuntime.ux, wohnpalaisRuntime.uz);
+  groundExcavationUniforms.uExcV.value.set(wohnpalaisRuntime.vx, wohnpalaisRuntime.vz);
+  groundExcavationUniforms.uExcBounds.value.set(
+    wohnpalaisRuntime.excavationMinU,
+    wohnpalaisRuntime.excavationMaxU,
+    wohnpalaisRuntime.excavationMinV,
+    wohnpalaisRuntime.excavationMaxV
+  );
+  const southEntryX = centerX + 1.85 * wohnpalaisRuntime.ux + 14.5 * wohnpalaisRuntime.vx;
+  const southEntryZ = centerZ + 1.85 * wohnpalaisRuntime.uz + 14.5 * wohnpalaisRuntime.vz;
+  const wpDest = FAST_TRAVEL[0] && FAST_TRAVEL[0].places.find(p => p.id === 'wohnpalais');
+  if (wpDest) {
+    wpDest.lat = LAT - southEntryZ / MZ;
+    wpDest.lon = LON + southEntryX / MX;
+  }
+}
+
+function buildWohnpalaisLandmark(group, b, _spec, fh) {
+  const bb = boundsOf(b.outer);
+  const cx = bb.cx, cz = -bb.cy;
+  let rotY = 0, bestLen = 0;
+  const pts = b.outer;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], q = pts[(i + 1) % pts.length];
+    const ex = q.x - a.x, ez = -(q.y - a.y);
+    const len = Math.hypot(ex, ez);
+    if (len > bestLen && len > 18) {
+      bestLen = len;
+      let ang = Math.atan2(-ez, ex);
+      while (ang > Math.PI * 0.5) ang -= Math.PI;
+      while (ang < -Math.PI * 0.5) ang += Math.PI;
+      if (Math.abs(ang) < 0.45) rotY = ang;
+    }
+  }
+  const streetBaseY = terrainHeight(cx + Math.sin(rotY) * 11.5, cz + Math.cos(rotY) * 11.5);
+  mountWohnpalaisAt(group, cx, cz, streetBaseY, rotY);
+  if (wohnpalaisRuntime) wohnpalaisRuntime.group.position.set(cx, streetBaseY - fh.avgY, cz);
 }
 
 function buildRathaus(group, b, spec, fh) {
@@ -6948,6 +7110,8 @@ function addLandmarkBuilding(b, spec) {
     buildDNT(group, b, spec, fh);
   } else if (spec.style === 'townhall') {
     buildRathaus(group, b, spec, fh);
+} else if (spec.style === 'wohnpalais') {
+    buildWohnpalaisLandmark(group, b, spec, fh);
 } else if (b.id === 1376683297 || spec.style === 'markt_cranach') {
     buildMarktHouse(group, b, { ...spec, style: 'markt_cranach', wall: '#a8a096', trim: '#e6a374', roofColor: '#4a4e54', side: 'east' }, fh);
   } else if (spec.style && spec.style.startsWith('markt_')) {
@@ -7041,6 +7205,9 @@ function clearWorld() {
   roadDrawList = [];
   theatreLights = [];
   walkableSurfaces = [];
+  interiorWallColliders = [];
+  if (wohnpalaisRuntime) { wohnpalaisRuntime.dispose(); wohnpalaisRuntime = null; }
+  groundExcavationUniforms.uExcEnabled.value = 0.0;
   drivableRoadWays = [];
   roadSpatialGrid = new Map();
   osmBusStops = [];
@@ -7789,6 +7956,7 @@ function blockedByBus(wx, wz, feet, radius = 0.35) {
 function blocked(x, z, feet = player.y, radius = 0.35) {
   if (blockedByBus(x, z, feet, radius)) return true;
   if (blockedByWalkableSurfaces(x, z, feet, radius)) return true;
+  if (blockedByInteriorWalls(x, z, feet, Math.min(radius, 0.26))) return true;
   return [[0,0],[radius,0],[-radius,0],[0,radius],[0,-radius]].some(([dx, dz]) => {
     const o = buildingAt(x + dx, z + dz);
     return o && feet < o.userData.top - 0.35 && feet + 1.8 > (o.userData.base ?? -Infinity);
@@ -7937,6 +8105,18 @@ async function build(data) {
     }
   }
 
+  const wpCandidates = list.filter(w => !w.skip && w.spec && w.spec.style === 'wohnpalais');
+  if (wpCandidates.length > 0) {
+    wpCandidates.sort((a, b) => Math.abs(ringArea(b.outer)) - Math.abs(ringArea(a.outer)));
+    const primaryWp = wpCandidates[0];
+    const pbb = boundsOf(primaryWp.outer);
+    for (let i = 1; i < wpCandidates.length; i++) wpCandidates[i].skip = true;
+    for (const w of list) {
+      if (w === primaryWp || w.skip) continue;
+      const wbb = boundsOf(w.outer);
+      if (Math.abs(wbb.cx - pbb.cx) < 18.5 && Math.abs(wbb.cy - pbb.cy) < 11.5) w.skip = true;
+    }
+  }
   let count = 0, seen = 0, landmarkCount = 0;
   for (const w of list) {
     if (w.skip) continue;
@@ -7979,6 +8159,10 @@ async function build(data) {
   setMenuProgress(88, 'Erzeuge Straßen, Brücken & Bäume …', `${roadWays.length.toLocaleString('de-DE')} Straßenabschnitte · ${osmTrees.length.toLocaleString('de-DE')} Bäume`);
   await new Promise(r => setTimeout(r, 0));
   flushTiles();
+  if (!wohnpalaisRuntime) {
+    const [wpX, wpZ] = llToXZ(50.98625, 11.32555);
+    mountWohnpalaisAt(null, wpX, wpZ, terrainHeight(wpX, wpZ + 11.5), 0);
+  }
   buildSternbruecke();
   buildRoads(roadWays);
   buildTrees(osmTrees);
@@ -8322,11 +8506,14 @@ const player = {
   yaw: 0, pitch: 0
 };
 
-function groundY(x, z) {
+function groundY(x, z, refY) {
   const base = terrainHeight(x, z);
   const isWheelchair = !!(currentChar && currentChar.wheelchair);
-  const surf = sampleWalkableSurfaces(x, z, isWheelchair);
-  if (surf.onAnyAllowed && surf.y > base) return surf.y;
+  const surf = sampleWalkableSurfaces(x, z, isWheelchair, refY);
+  if (surf.onAnyAllowed) {
+    if (surf.allowBelowTerrain && refY !== undefined && refY <= base + 0.55) return surf.y;
+    if (surf.y > base) return surf.y;
+  }
   return base;
 }
 
@@ -10625,12 +10812,14 @@ function syncCamera() {
 
   const eye = currentChar.eye;
   if (thirdPerson) {
-    const dist = 4.2;
+    const indoor = wohnpalaisState.inBuilding;
+    const dist = indoor ? 1.85 : 4.2;
     const h = dist * Math.cos(player.pitch);
     const camX = player.x + Math.sin(player.yaw) * h;
     const camZ = player.z + Math.cos(player.yaw) * h;
-    let camY = player.y + eye + 1.1 - Math.sin(player.pitch) * dist;
-    camY = Math.max(camY, groundY(camX, camZ) + 0.3);
+    let camY = player.y + eye + (indoor ? 0.35 : 1.1) - Math.sin(player.pitch) * dist;
+    camY = Math.max(camY, groundY(camX, camZ, player.y) + 0.3);
+    if (indoor) camY = Math.min(camY, player.y + 2.45);
     camera.position.set(camX, camY, camZ);
     camera.lookAt(player.x, player.y + eye * 0.85, player.z);
   } else {
@@ -10804,6 +10993,25 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyE' && !e.repeat && !freeCam) {
     if (inBus) exitBus();
     else if (linienbus && linienbus.isNearPlayer(player.x, player.z)) toggleBusModal(true);
+    else if (wohnpalaisRuntime && (wohnpalaisState.nearElevator || wohnpalaisState.inElevator)) {
+      const ly = player.y - wohnpalaisRuntime.baseY;
+      let pFloor = 1, bestD = Infinity;
+      for (const fl of wohnpalaisRuntime.elevator.floors) {
+        const d = Math.abs(ly - fl.yLocal);
+        if (d < bestD) { bestD = d; pFloor = fl.index; }
+      }
+      const msg = Math.abs(wohnpalaisRuntime.elevator.currentYLocal - wohnpalaisRuntime.elevator.floors[pFloor].yLocal) > 0.15
+        ? wohnpalaisRuntime.callOrToggleElevator(pFloor)
+        : wohnpalaisRuntime.callOrToggleElevator();
+      status(msg);
+    } else if (wohnpalaisRuntime && wohnpalaisState.inBuilding) {
+      const msg = wohnpalaisRuntime.toggleNearestDoor(player.x, player.y, player.z);
+      if (msg) status(msg);
+    }
+  }
+  if (!e.repeat && !freeCam && !inBus && wohnpalaisRuntime && (wohnpalaisState.inElevator || wohnpalaisState.nearElevator)) {
+    const digitMap = { Digit0: 0, Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4 };
+    if (e.code in digitMap) status(wohnpalaisRuntime.callOrToggleElevator(digitMap[e.code]));
   }
   if (e.code === 'KeyV') {
     thirdPerson = !thirdPerson;
@@ -11754,7 +11962,7 @@ function animate() {
         if (player.y >= linienbus.y + BUS_HEIGHT - 0.35) busRoofY = linienbus.y + BUS_HEIGHT;
       }
     }
-    const gy = Math.max(groundY(player.x, player.z),
+    const gy = Math.max(groundY(player.x, player.z, player.y),
       roof && player.y >= roof.userData.top - 0.35 ? roof.userData.top : -Infinity,
       busRoofY);
     if (flying) {
@@ -11774,6 +11982,22 @@ function animate() {
   }
 
   if (!inBus || freeCam) updateBus(dt);
+  if (wohnpalaisRuntime) {
+    wohnpalaisState = wohnpalaisRuntime.update(dt, player, !!(currentChar && currentChar.wheelchair), flying);
+    const promptEl = $('busPrompt');
+    if (promptEl && !inBus && !freeCam && !busModalOpen && !(linienbus && linienbus.isNearPlayer(player.x, player.z))) {
+      if (wohnpalaisState.promptText) {
+        promptEl.textContent = wohnpalaisState.promptText;
+        promptEl.style.display = 'block';
+      } else {
+        promptEl.style.display = 'none';
+      }
+    }
+    if (wohnpalaisState.inBuilding && !freeCam) {
+      const stEl = $('streetName');
+      if (stEl) stEl.textContent = `Wohnpalais Rathenauplatz 2+2a · ${wohnpalaisState.floorLabel}`;
+    }
+  }
 
   const lim = 19000;
   player.x = Math.max(-lim, Math.min(lim, player.x));
@@ -12003,7 +12227,7 @@ try {
   placeBusAtGoetheplatz();
   ensureStreetLampsInitialized();
   rebuildCustomStreetLamps();
-  player.y = groundY(player.x, player.z);
+  player.y = groundY(player.x, player.z, player.y);
   syncCamera();
   updateDayNight(0);
   animate();
