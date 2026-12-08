@@ -1342,7 +1342,7 @@ const LANDMARKS = new Map([
   [1376683297, {name:'Cranach-Haus', style:'renaissance', height:12, roof:'gable', roofColor:'#4c4140', wall:'#c98b70', trim:'#e9c2a4', feature:'steppedGable'}]
 ]);
 
-function detectExtraLandmark(tags, outer) {
+function detectExtraLandmark(tags, outer, b) {
   const name = (tags && tags.name) || '';
   const bb = boundsOf(outer);
   if (name.includes('Bauhaus-Museum') || name.includes('bauhaus museum') ||
@@ -1414,13 +1414,14 @@ function detectExtraLandmark(tags, outer) {
       (Math.hypot(bb.cx - (-255), bb.cy - 245) < 36 && bb.dy > bb.dx * 1.1 && bb.dy > 30 && areaAbs > 500)) {
     return { name: name || 'mon ami (Jugend- und Kulturzentrum)', style: 'monami', height: 12.6, roof: 'hipped', roofColor: '#4a5057', wall: '#dcded9', trim: '#a65442', feature: 'monami' };
   }
-  // Wohnpalais am Rathenauplatz (Rathenauplatz 2+2a / Ernst-Thälmann-Str. 4-6, Schettler Architekten)
-  if (name.toLowerCase().includes('wohnpalais') ||
-      (street === 'Rathenauplatz' && (hnr === '2' || hnr === '2a' || hnr === '1' || hnr.includes('2'))) ||
-      (street.includes('Ernst-Thälmann') && (hnr === '4' || hnr === '6' || hnr === '4-6') && bb.cy > 690 && bb.cy < 820 && areaAbs > 260) ||
-      (bb.cx > -348 && bb.cx < -242 && bb.cy > 698 && bb.cy < 810 && bb.dx > 22 && bb.dx < 44 && bb.dy > 14 && bb.dy < 30 && areaAbs > 380)) {
+  // Wohnpalais am Rathenauplatz (Schettler Architekten, 35×21 m U-Neubau = OSM Way 306801869 / Rathenauplatz 1 — Nachbarn 2, 2a, Ernst-Thälmann 4+6 bleiben erhalten!)
+  if (typeof window.createWohnpalaisRathenauplatz === 'function' && (
+      b.id === 306801869 ||
+      name.toLowerCase().includes('wohnpalais') ||
+      (street === 'Rathenauplatz' && hnr === '1' && bb.dx > 26 && bb.dy > 15) ||
+      (bb.cx > -318 && bb.cx < -294 && bb.cy > 738 && bb.cy < 762 && bb.dx > 28 && bb.dx < 42 && bb.dy > 16 && bb.dy < 26 && areaAbs > 420))) {
     return {
-      name: 'Wohnpalais Rathenauplatz 2+2a',
+      name: 'Wohnpalais Rathenauplatz (1–2a)',
       style: 'wohnpalais',
       height: 14.9,
       roof: 'flat',
@@ -1570,7 +1571,7 @@ const FAST_TRAVEL = [
       { id:'goetheplatz', name:'Goetheplatz (Linienbus)', lat:50.9816202, lon:11.3251929 },
       { id:'dnt', name:'Deutsches Nationaltheater', lat:50.9795, lon:11.3245, landmarkId:22719769 },
       { id:'schloss', name:'Stadtschloss & Herderkirche', lat:50.9806, lon:11.3316, landmarkId:1535311 },
-      { id:'wohnpalais', name:'Wohnpalais (Rathenauplatz 2+2a)', lat:50.98608, lon:11.32555 },
+      { id:'wohnpalais', name:'Wohnpalais (Rathenauplatz 2+2a)', lat:50.98611, lon:11.32536 },
       { id:'goethe', name:'Goethes Wohnhaus (Frauenplan)', lat:50.9776, lon:11.3287, landmarkId:3145143 }
     ]
   },
@@ -6094,6 +6095,14 @@ function mountWohnpalaisAt(group, centerX, centerZ, baseY, rotY) {
     wpDest.lat = LAT - southEntryZ / MZ;
     wpDest.lon = LON + southEntryX / MX;
   }
+  const wpMarker = typeof MAP_MARKERS !== 'undefined' && MAP_MARKERS.find(m => m.id === 'wohnpalais');
+  if (wpMarker) {
+    wpMarker.lat = LAT - southEntryZ / MZ;
+    wpMarker.lon = LON + southEntryX / MX;
+    const [mkX, mkZ] = llToXZ(wpMarker.lat, wpMarker.lon);
+    wpMarker.x = mkX;
+    wpMarker.y = -mkZ;
+  }
 }
 
 function buildWohnpalaisLandmark(group, b, _spec, fh) {
@@ -8041,7 +8050,7 @@ async function build(data) {
       outers = rings(seg('outer')); inners = rings(seg('inner'));
     }
     for (const outer of outers) {
-      const spec = LANDMARKS.get(e.id) || detectExtraLandmark(e.tags, outer);
+      const spec = LANDMARKS.get(e.id) || detectExtraLandmark(e.tags, outer, e);
       const est = spec ? null : estimateOsmBuilding(e.tags, e.id, outer);
       list.push({
         id: e.id, tags: e.tags || {}, outer,
@@ -8115,7 +8124,9 @@ async function build(data) {
     for (const w of list) {
       if (w === primaryWp || w.skip) continue;
       const wbb = boundsOf(w.outer);
-      if (Math.abs(wbb.cx - pbb.cx) < 18.5 && Math.abs(wbb.cy - pbb.cy) < 11.5) w.skip = true;
+      if (Math.abs(wbb.cx - pbb.cx) < 16.5 && Math.abs(wbb.cy - pbb.cy) < 9.5 && wbb.dx < 20) {
+        w.skip = true;
+      }
     }
   }
   let count = 0, seen = 0, landmarkCount = 0;
@@ -8160,9 +8171,12 @@ async function build(data) {
   setMenuProgress(88, 'Erzeuge Straßen, Brücken & Bäume …', `${roadWays.length.toLocaleString('de-DE')} Straßenabschnitte · ${osmTrees.length.toLocaleString('de-DE')} Bäume`);
   await new Promise(r => setTimeout(r, 0));
   flushTiles();
-  if (!wohnpalaisRuntime) {
-    const [wpX, wpZ] = llToXZ(50.98625, 11.32555);
-    mountWohnpalaisAt(null, wpX, wpZ, terrainHeight(wpX, wpZ + 11.5), 0);
+  if (!wohnpalaisRuntime && typeof window.createWohnpalaisRathenauplatz === 'function') {
+    const [wpX, wpZ] = llToXZ(50.986242, 11.325337);
+    const wpBaseY = terrainHeight(wpX, wpZ + 11.5);
+    mountWohnpalaisAt(null, wpX, wpZ, wpBaseY, 0);
+  } else if (typeof window.createWohnpalaisRathenauplatz !== 'function') {
+    console.warn('weimar_wohnpalais.js nicht geladen (muss im selben Ordner wie die HTML liegen!)');
   }
   buildSternbruecke();
   buildRoads(roadWays);
@@ -11055,6 +11069,11 @@ function fastTravelTo(place, plz) {
   if (place.id === 'goetheplatz' && linienbus) {
     const pt = linienbus.getWorldPoint(-3.5, 0, 1.0);
     tx = pt.x; tz = pt.z; lookX = linienbus.x; lookZ = linienbus.z;
+  } else if (place.id === 'wohnpalais' && wohnpalaisRuntime) {
+    tx = wohnpalaisRuntime.centerX + 1.85 * wohnpalaisRuntime.ux + 14.5 * wohnpalaisRuntime.vx;
+    tz = wohnpalaisRuntime.centerZ + 1.85 * wohnpalaisRuntime.uz + 14.5 * wohnpalaisRuntime.vz;
+    lookX = wohnpalaisRuntime.centerX;
+    lookZ = wohnpalaisRuntime.centerZ;
   }
 
   if (place.landmarkId) {
