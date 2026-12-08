@@ -1182,7 +1182,7 @@ const CELL = 25, SCELL = 40;
 
 const LANDMARKS = new Map([
   [22719769, {name:'Deutsches Nationaltheater', style:'theatre', height:19, roof:'flat', roofColor:'#353b42', wall:'#d9c7a6', trim:'#f0dfc0', feature:'theatreStageTower', columns:6}],
-  [27244393, {name:'Historisches Rathaus', style:'townhall', height:14, roof:'hipped', roofColor:'#282f39', wall:'#d4c09a', trim:'#f0dfc0', feature:'rathausBalcony'}],
+  [27244393, {name:'Historisches Rathaus', style:'townhall', height:14, roof:'hipped', roofColor:'#282f39', wall:'#d4c09a', trim:'#f0dfc0', feature:'rathausBalcony', noAabb:true}],
   [148460207, {name:'Stadtkirche St. Peter und Paul (Herderkirche)', style:'herderkirche', height:15, roof:'gable', roofColor:'#2f353e', wall:'#cfd2d1', trim:'#dcdedc', feature:'herderkirche'}],
   [1535311, {name:'Weimarer Stadtschloss', style:'stadtschloss', height:16, roof:'gable', roofColor:'#a5604c', wall:'#d9cdb8', trim:'#d9c8a9', feature:'stadtschloss', noAabb:true, customOnce:true}],
   [3145143, {name:'Goethes Wohnhaus', style:'baroqueHouse', height:12, roof:'mansard', roofColor:'#343943', wall:'#d5ad59', trim:'#f0d99a', feature:'dormers'}],
@@ -1275,65 +1275,83 @@ function detectExtraLandmark(tags, outer) {
       (Math.hypot(bb.cx - (-255), bb.cy - 245) < 36 && bb.dy > bb.dx * 1.1 && bb.dy > 30 && areaAbs > 500)) {
     return { name: name || 'mon ami (Jugend- und Kulturzentrum)', style: 'monami', height: 12.6, roof: 'hipped', roofColor: '#4a5057', wall: '#dcded9', trim: '#a65442', feature: 'monami' };
   }
-// Weimarer Marktplatz-Ensemble (alle 4 Platzseiten inkl. Hotel Elephant & NW-Ecke)
+// Weimarer Marktplatz-Ensemble (alle 4 Platzseiten inkl. Hotel Elephant, NW-Ecke, Markt 12, Markt 24 & Rathaus-Nachbar)
   const hNum = parseInt(hnr, 10);
   const lowName = name.toLowerCase();
   if (street === 'Markt' || lowName.includes('stadthaus') || lowName.includes('elephant') || lowName.includes('schwarzen bären') || lowName.includes('hofapotheke')) {
     if (lowName.includes('stadthaus') || (street === 'Markt' && hNum === 10)) {
-      return { name: name || 'Stadthaus (Tourist-Information)', style: 'markt_stadthaus', height: 11.8, roof: 'gable', roofColor: '#484d54', wall: '#eeede7', trim: '#4f6e44', feature: 'markt_stadthaus' };
+      return { name: name || 'Stadthaus (Tourist-Information)', style: 'markt_stadthaus', height: 11.8, roof: 'gable', roofColor: '#484d54', wall: '#eeede7', trim: '#4f6e44', feature: 'markt_stadthaus', side: 'east' };
     }
-    if (street === 'Markt' && (hNum === 11 || hNum === 12)) {
-      return { name: name || 'Cranachhaus / Markt 12', style: 'markt_cranach', height: 12.2, roof: 'gable', roofColor: '#4a4e54', wall: '#9c9791', trim: '#d8978b', feature: 'markt_cranach' };
+    if (street === 'Markt' && hNum === 11) {
+      return { name: name || 'Cranachhaus (Markt 11)', style: 'markt_cranach', height: 12.2, roof: 'gable', roofColor: '#4a4e54', wall: '#a8a096', trim: '#e6a374', feature: 'markt_cranach', side: 'east' };
+    }
+    if (street === 'Markt' && hNum === 12) {
+      return { name: name || 'Markt 12', style: 'markt_ost12', height: 12.2, roof: 'gable', roofColor: '#4a4e54', wall: '#b4bec2', trim: '#cfd9dd', feature: 'markt_ost12', side: 'east' };
     }
     if (street === 'Markt' && (hNum === 13 || hNum === 14)) {
-      return { name: name || 'Markt ' + hnr, style: 'markt_house', height: 11.6, roof: 'gable', roofColor: '#454a52', wall: '#e8d59a', trim: '#f2eee4', floors: 3 };
+      return { name: name || 'Markt ' + hnr, style: 'markt_house', height: 11.6, roof: 'gable', roofColor: '#454a52', wall: '#e8d59a', trim: '#f2eee4', floors: 3, side: 'east' };
     }
     if (lowName.includes('elephant') || (street === 'Markt' && (hNum === 18 || hNum === 19 || hnr.includes('18') || hnr.includes('19')))) {
-      return { name: 'Hotel Elephant', style: 'markt_elephant', height: 14.5, roof: 'mansard', roofColor: '#363b42', wall: '#e8e4d8', trim: '#f4f1e8', feature: 'markt_elephant' };
+      return { name: 'Hotel Elephant', style: 'markt_elephant', height: 14.5, roof: 'mansard', roofColor: '#363b42', wall: '#e8e4d8', trim: '#f4f1e8', feature: 'markt_elephant', side: 'south', dormers: 4 };
     }
     if (lowName.includes('schwarzen bären') || (street === 'Markt' && hNum === 20)) {
-      return { name: 'Zum Schwarzen Bären', style: 'markt_baer', height: 12.8, roof: 'gable', roofColor: '#3a3f46', wall: '#eae5d8', trim: '#8c3a32', feature: 'markt_baer' };
+      return { name: 'Zum Schwarzen Bären', style: 'markt_baer', height: 12.8, roof: 'gable', roofColor: '#3a3f46', wall: '#eae5d8', trim: '#8c3a32', feature: 'markt_baer', side: 'south', dormers: 3 };
     }
     if (street === 'Markt' && hNum === 21) {
-      return { name: 'Roxanne & C. Keller Galerie (Markt 21)', style: 'markt_house', height: 13.0, roof: 'gable', roofColor: '#9c4b36', wall: '#e6d28b', trim: '#f2ead4', floors: 4, shopColor: '#2d2926' };
+      return { name: 'Roxanne & C. Keller Galerie (Markt 21)', style: 'markt_house', height: 13.0, roof: 'gable', roofColor: '#9c4b36', wall: '#e6d28b', trim: '#f2ead4', floors: 4, shopColor: '#2d2926', side: 'south', dormers: 3 };
     }
     if (street === 'Markt' && hNum === 22) {
-      return { name: 'Harry Oeke Juwelier (Markt 22)', style: 'markt_house', height: 12.4, roof: 'gable', roofColor: '#9c4b36', wall: '#899978', trim: '#e6dec8', floors: 3, shopColor: '#c9a64c' };
+      return { name: 'Harry Oeke Juwelier (Markt 22)', style: 'markt_house', height: 12.4, roof: 'gable', roofColor: '#9c4b36', wall: '#899978', trim: '#e6dec8', floors: 3, shopColor: '#6d7863', side: 'south', dormers: 3 };
     }
     if (street === 'Markt' && hNum === 23) {
-      return { name: 'Uhrenwelt (Markt 23)', style: 'markt_house', height: 11.8, roof: 'gable', roofColor: '#9c4b36', wall: '#eceae4', trim: '#d8d4ca', floors: 3, shopColor: '#32363a' };
+      if (bb.cx < -16.5) {
+        return { name: 'Markt 24 (Südwest)', style: 'markt_south_orange', height: 11.8, roof: 'gable', roofColor: '#9c4b36', wall: '#be7344', trim: '#6f452d', floors: 3, shopColor: '#362820', side: 'south', dormers: 3 };
+      }
+      return { name: 'Uhrenwelt (Markt 23)', style: 'markt_house', height: 11.8, roof: 'gable', roofColor: '#9c4b36', wall: '#eceae4', trim: '#d8d4ca', floors: 3, shopColor: '#32363a', side: 'south', dormers: 2 };
+    }
+    if (street === 'Markt' && (hNum === 24 || hNum === 25)) {
+      return { name: 'Markt ' + hnr, style: 'markt_south_orange', height: 11.8, roof: 'gable', roofColor: '#9c4b36', wall: '#be7344', trim: '#6f452d', floors: 3, shopColor: '#362820', side: 'south', dormers: 3 };
     }
     if (street === 'Markt' && hNum === 2) {
-      return { name: 'Markt 2', style: 'markt_house', height: 11.4, roof: 'gable', roofColor: '#5c6066', wall: '#dbb468', trim: '#efe4c8', floors: 3, shopColor: '#3b3732' };
+      return { name: 'Markt 2', style: 'markt_nw_yellow', height: 11.6, roof: 'gable', roofColor: '#4e545c', wall: '#e6cc84', trim: '#f2ead4', floors: 3, shopColor: '#35322e', side: 'north', dormers: 3 };
     }
     if (street === 'Markt' && hNum === 3) {
-      return { name: 'Café am Markt (Markt 3)', style: 'markt_house', height: 11.4, roof: 'gable', roofColor: '#b3553a', wall: '#cfd4be', trim: '#ecebe2', floors: 3, shopColor: '#59554d' };
+      return { name: 'Café am Markt (Markt 3)', style: 'markt_house', height: 11.4, roof: 'gable', roofColor: '#b3553a', wall: '#cfd4be', trim: '#ecebe2', floors: 3, shopColor: '#59554d', side: 'north', dormers: 3 };
     }
     if (lowName.includes('hofapotheke') || (street === 'Markt' && hNum === 4)) {
-      return { name: 'Hofapotheke (Markt 4)', style: 'markt_hofapotheke', height: 12.0, roof: 'gable', roofColor: '#b3553a', wall: '#e3dece', trim: '#8c3d32', feature: 'markt_hofapotheke' };
+      return { name: 'Hofapotheke (Markt 4)', style: 'markt_hofapotheke', height: 12.0, roof: 'gable', roofColor: '#b3553a', wall: '#e3dece', trim: '#8c3d32', feature: 'markt_hofapotheke', side: 'north', dormers: 3 };
     }
     if (street === 'Markt' && hNum === 5) {
-      return { name: 'Markt 5', style: 'markt_house', height: 11.8, roof: 'gable', roofColor: '#b3553a', wall: '#c5ccd1', trim: '#f0f2f4', floors: 3, shopColor: '#474c52' };
+      return { name: 'Markt 5', style: 'markt_house', height: 11.8, roof: 'gable', roofColor: '#b3553a', wall: '#c5ccd1', trim: '#f0f2f4', floors: 3, shopColor: '#474c52', side: 'north', dormers: 3 };
     }
     if (street === 'Markt' && hNum === 6) {
-      return { name: 'Sorpresa (Markt 6)', style: 'markt_house', height: 12.6, roof: 'gable', roofColor: '#b85438', wall: '#d97a63', trim: '#f2ece6', floors: 3, shopColor: '#8f392c' };
+      return { name: 'Sorpresa (Markt 6)', style: 'markt_house', height: 12.6, roof: 'gable', roofColor: '#b85438', wall: '#d97a63', trim: '#f2ece6', floors: 3, shopColor: '#8f392c', side: 'north', dormers: 3 };
     }
     if (street === 'Markt' && (hNum === 7 || hNum === 8 || hNum === 9)) {
-      return { name: 'Modepassage am Markt', style: 'markt_house', height: 11.8, roof: 'gable', roofColor: '#b85438', wall: '#e0dac8', trim: '#f2eee4', floors: 3, shopColor: '#44484d' };
+      return { name: 'Modepassage am Markt', style: 'markt_house', height: 11.8, roof: 'gable', roofColor: '#b85438', wall: '#e0dac8', trim: '#f2eee4', floors: 3, shopColor: '#44484d', side: 'north', dormers: 4 };
     }
   }
-  // Nordwest-Eckhaus neben Café am Markt (Hibrido / Marktstraße 1–2)
   if (street === 'Marktstraße' && (hNum === 1 || hNum === 2)) {
-    return { name: name || 'Hibrido (Marktstraße ' + hnr + ')', style: 'markt_house', height: 11.6, roof: 'gable', roofColor: '#5c6066', wall: '#dbb468', trim: '#efe4c8', floors: 3, shopColor: '#3b3732' };
+    return { name: name || 'Marktstraße ' + hnr, style: 'markt_nw_yellow', height: 11.6, roof: 'gable', roofColor: '#4e545c', wall: '#e6cc84', trim: '#f2ead4', floors: 3, shopColor: '#35322e', side: 'north', dormers: 3 };
   }
-  // Lage-Fallback für Hotel Elephant (falls OSM-Polygon kein addr:street='Markt' trägt) & NW-Eckhaus
+  if ((street === 'Frauentorstraße' && (hNum === 1 || hNum === 2)) || (street === 'Schillerstraße' && hNum === 1)) {
+    return { name: name || 'Markt Südwest (' + street + ' ' + hnr + ')', style: 'markt_south_orange', height: 11.8, roof: 'gable', roofColor: '#9c4b36', wall: '#be7344', trim: '#6f452d', floors: 3, shopColor: '#362820', side: 'south', dormers: 3 };
+  }
   if (outer && outer.length >= 4) {
-    const bb = boundsOf(outer);
     if (bb.cx > 2 && bb.cx < 38 && bb.cy < -35 && bb.cy > -85 && bb.dx > 16 && bb.dy > 16) {
-      return { name: name || 'Hotel Elephant', style: 'markt_elephant', height: 14.5, roof: 'mansard', roofColor: '#363b42', wall: '#e8e4d8', trim: '#f4f1e8', feature: 'markt_elephant' };
+      return { name: name || 'Hotel Elephant', style: 'markt_elephant', height: 14.5, roof: 'mansard', roofColor: '#363b42', wall: '#e8e4d8', trim: '#f4f1e8', feature: 'markt_elephant', side: 'south', dormers: 4 };
     }
-    if (!street && bb.cx > -42 && bb.cx < -18 && bb.cy > 20 && bb.cy < 45) {
-      return { name: name || 'Hibrido (Markt Nordwest)', style: 'markt_house', height: 11.6, roof: 'gable', roofColor: '#5c6066', wall: '#dbb468', trim: '#efe4c8', floors: 3, shopColor: '#3b3732' };
+    if (bb.cx >= -34 && bb.cx <= -15.5 && bb.cy < -24 && bb.cy > -58 && bb.dx < 24) {
+      return { name: name || 'Markt Südwest (Markt 24)', style: 'markt_south_orange', height: 11.8, roof: 'gable', roofColor: '#9c4b36', wall: '#be7344', trim: '#6f452d', floors: 3, shopColor: '#362820', side: 'south', dormers: 3 };
+    }
+    if (bb.cx > -31 && bb.cx < -8 && bb.cy > 16 && bb.cy < 54 && bb.dx < 30 && bb.dy < 30) {
+      return { name: name || 'Markt 2 (Nordwest-Ecke)', style: 'markt_nw_yellow', height: 11.6, roof: 'gable', roofColor: '#4e545c', wall: '#e6cc84', trim: '#f2ead4', floors: 3, shopColor: '#35322e', side: 'north', dormers: 3 };
+    }
+    if (bb.cx > -78 && bb.cx <= -31 && bb.cy > 14 && bb.cy < 62) {
+      return { name: name || 'Sandsteinhaus am Rathaus', style: 'markt_sandstone', height: 12.0, roof: 'gable', roofColor: '#4d525a', wall: '#d6cbb5', trim: '#e8dfcc', floors: 3, side: 'west' };
+    }
+    if (bb.cx > -78 && bb.cx < -32 && bb.cy < -18 && bb.cy > -58) {
+      return { name: name || 'Sandsteinhaus Markt Südwest', style: 'markt_sandstone', height: 12.0, roof: 'gable', roofColor: '#564c45', wall: '#d6cbb5', trim: '#e8dfcc', floors: 3, side: 'south' };
     }
   }
 
@@ -3392,14 +3410,61 @@ function extrudePolygonWithNormalizedUV(shape, depth, uScale = 4.2) {
   const pos = geo.attributes.position;
   const uv = geo.attributes.uv;
   const nor = geo.attributes.normal;
+
+  const wallQuads = [];
   for (let i = 0; i < uv.count; i++) {
-    if (Math.abs(nor.getZ(i)) < 0.5) {
-      // Side walls: u in [0 .. perimeter/uScale], v in [0 .. 1]
-      uv.setXY(i, uv.getX(i) / uScale, pos.getZ(i) / depth);
-    } else {
+    if (Math.abs(nor.getZ(i)) >= 0.5) {
       uv.setXY(i, pos.getX(i) / 6, pos.getY(i) / 6);
     }
   }
+  for (const grp of geo.groups) {
+    if (grp.materialIndex !== 1) continue;
+    const end = grp.start + grp.count;
+    for (let i = grp.start; i + 5 < end; i += 6) {
+      const nx = nor.getX(i), ny = nor.getY(i);
+      const nLen = Math.hypot(nx, ny) || 1;
+      const unx = nx / nLen, uny = ny / nLen;
+      let sMin = Infinity, sMax = -Infinity;
+      for (let k = i; k < i + 6; k++) {
+        const s = pos.getX(k) * (-uny) + pos.getY(k) * unx;
+        if (s < sMin) sMin = s;
+        if (s > sMax) sMax = s;
+      }
+      wallQuads.push({ start: i, nx: unx, ny: uny, sMin, sMax });
+    }
+  }
+
+  let qIdx = 0;
+  while (qIdx < wallQuads.length) {
+    const first = wallQuads[qIdx];
+    let runEnd = qIdx;
+    let runMin = first.sMin, runMax = first.sMax;
+    while (runEnd + 1 < wallQuads.length) {
+      const next = wallQuads[runEnd + 1];
+      const dot = first.nx * next.nx + first.ny * next.ny;
+      const gap = Math.min(Math.abs(next.sMin - runMax), Math.abs(runMin - next.sMax));
+      if (dot > 0.985 && gap < 0.25) {
+        runEnd++;
+        if (next.sMin < runMin) runMin = next.sMin;
+        if (next.sMax > runMax) runMax = next.sMax;
+      } else {
+        break;
+      }
+    }
+    const runLen = Math.max(0.05, runMax - runMin);
+    const reps = Math.max(1, Math.round(runLen / uScale));
+    for (let r = qIdx; r <= runEnd; r++) {
+      const st = wallQuads[r].start;
+      for (let k = st; k < st + 6; k++) {
+        const s = pos.getX(k) * (-first.ny) + pos.getY(k) * first.nx;
+        const u = ((s - runMin) / runLen) * reps;
+        const v = pos.getZ(k) / depth;
+        uv.setXY(k, u, v);
+      }
+    }
+    qIdx = runEnd + 1;
+  }
+
   uv.needsUpdate = true;
   geo.rotateX(-Math.PI / 2);
   return geo;
@@ -5679,80 +5744,123 @@ function buildDNT(group, b, spec, fh) {
 }
 // Hilfsfunktion: findet die echte Marktplatz-Fassadenkante eines Gebäudes
 // Gibt Mittelpunkt, Länge & Rotation zurück, sodass lokal +Z zum Marktplatz zeigt (Text niemals gespiegelt!)
-function findFacadeEdge(outer, targetX, targetZ) {
+function findFacadeEdge(outer, targetX, targetZ, preferDir = null) {
   const bb = boundsOf(outer);
   const cx = bb.cx, cz = -bb.cy;
-  let best = null, bestScore = -Infinity;
-  for (let i = 0; i < outer.length; i++) {
-    const a = outer[i], q = outer[(i + 1) % outer.length];
+  const n = outer.length;
+  if (n < 3) return null;
+
+  const segs = [];
+  for (let i = 0; i < n; i++) {
+    const a = outer[i], q = outer[(i + 1) % n];
     const ax = a.x, az = -a.y, bx = q.x, bz = -q.y;
     const ex = bx - ax, ez = bz - az;
     const len = Math.hypot(ex, ez);
-    if (len < 4.0) continue;
+    if (len < 0.3) continue;
     const mx = (ax + bx) * 0.5, mz = (az + bz) * 0.5;
-    // Äußere Normale der Kante
     let nx = -ez / len, nz = ex / len;
     if (nx * (mx - cx) + nz * (mz - cz) < 0) { nx = -nx; nz = -nz; }
-    // Richtung zum Marktplatz-Zentrum
-    const tx = targetX - mx, tz = targetZ - mz;
-    const dist = Math.hypot(tx, tz) || 1;
-    const facing = (nx * tx + nz * tz) / dist;
-    if (facing < 0.35) continue;
-    const score = facing * len * 1.4 - dist * 0.45;
-    if (score > bestScore) {
-      bestScore = score;
-      best = { mx, mz, len, nx, nz, rotY: Math.atan2(nx, nz) };
+    segs.push({ ax, az, bx, bz, nx, nz, len });
+  }
+
+  const merged = [];
+  for (const s of segs) {
+    const prev = merged[merged.length - 1];
+    if (prev && (prev.nx * s.nx + prev.nz * s.nz) > 0.988 && Math.hypot(prev.bx - s.ax, prev.bz - s.az) < 0.25) {
+      prev.bx = s.bx; prev.bz = s.bz;
+      prev.len = Math.hypot(prev.bx - prev.ax, prev.bz - prev.az);
+    } else {
+      merged.push({ ...s });
     }
   }
-  return best;
+  if (merged.length > 1) {
+    const first = merged[0], last = merged[merged.length - 1];
+    if ((first.nx * last.nx + first.nz * last.nz) > 0.988 && Math.hypot(last.bx - first.ax, last.bz - first.az) < 0.25) {
+      first.ax = last.ax; first.az = last.az;
+      first.len = Math.hypot(first.bx - first.ax, first.bz - first.az);
+      merged.pop();
+    }
+  }
+
+  function pickBest(requirePrefer) {
+    let best = null, bestScore = -Infinity;
+    for (const s of merged) {
+      if (s.len < 3.2) continue;
+      const mx = (s.ax + s.bx) * 0.5, mz = (s.az + s.bz) * 0.5;
+      const tx = targetX - mx, tz = targetZ - mz;
+      const dist = Math.hypot(tx, tz) || 1;
+      const facing = (s.nx * tx + s.nz * tz) / dist;
+      const prefDot = preferDir ? (s.nx * preferDir.x + s.nz * preferDir.z) : 1;
+      if (requirePrefer && preferDir && prefDot < 0.55) continue;
+      if (!requirePrefer && facing < 0.25) continue;
+      const score = (preferDir ? prefDot * 2.2 : facing) * Math.min(28, s.len) * 1.3 - dist * 0.35;
+      if (score > bestScore) {
+        bestScore = score;
+        best = { mx, mz, len: s.len, nx: s.nx, nz: s.nz, rotY: Math.atan2(s.nx, s.nz), ax: s.ax, az: s.az, bx: s.bx, bz: s.bz };
+      }
+    }
+    return best;
+  }
+
+  return pickBest(true) || pickBest(false);
 }
 
-// ===========================================================================
-// HISTORISCHES RATHAUS + MARKTPLATZ-PFLASTER (VOLLFLÄCHIG) + NEPTUNBRUNNEN + 4 LATERNEN
-// ===========================================================================
+let walkableSurfaces = [];
+
+function registerWalkableQuad(opts) {
+  walkableSurfaces.push(opts);
+}
+
+function sampleWalkableSurfaces(wx, wz, isWheelchair) {
+  let bestY = -Infinity;
+  let onStairs = false;
+  let onAnyAllowed = false;
+  for (const s of walkableSurfaces) {
+    const dx = wx - s.cx, dz = wz - s.cz;
+    const u = dx * s.ux + dz * s.uz;
+    const v = dx * s.vx + dz * s.vz;
+    if (Math.abs(u) <= s.halfU && Math.abs(v) <= s.halfV) {
+      if (!s.wheelchairAllowed && isWheelchair) {
+        onStairs = true;
+        continue;
+      }
+      let y = s.y0;
+      if (s.slopeAxis === 'u') {
+        const t = Math.max(0, Math.min(1, (u + s.halfU) / (2 * s.halfU)));
+        y = s.y0 + t * (s.y1 - s.y0);
+      } else if (s.slopeAxis === 'v') {
+        const t = Math.max(0, Math.min(1, (v + s.halfV) / (2 * s.halfV)));
+        y = s.y0 + t * (s.y1 - s.y0);
+      }
+      if (y > bestY) {
+        bestY = y;
+        onAnyAllowed = true;
+      }
+    }
+  }
+  return { y: bestY, onStairs, onAnyAllowed };
+}
+
+function blockedByWalkableSurfaces(wx, wz, feet, radius = 0.35) {
+  if (flying) return false;
+  const isWheelchair = !!(currentChar && currentChar.wheelchair);
+  if (!isWheelchair) return false;
+  const probes = [[0, 0], [radius, 0], [-radius, 0], [0, radius], [0, -radius]];
+  for (const [dx, dz] of probes) {
+    const px = wx + dx, pz = wz + dz;
+    const res = sampleWalkableSurfaces(px, pz, true);
+    if (res.onStairs && !res.onAnyAllowed) return true;
+    if (res.onAnyAllowed && res.y > feet + 0.24) return true;
+  }
+  return false;
+}
+
 function buildRathaus(group, b, spec, fh) {
   const M = schlossMaterials();
-  const shape = shapeFromBuilding(b);
   const h = b.height || 14.2;
   const baseY = fh.avgY;
   const plinthDepth = Math.max(1.5, fh.avgY - fh.minY + 1.5);
 
-  const plinthGeo = new THREE.ExtrudeGeometry(shape, { depth: plinthDepth, bevelEnabled: false });
-  plinthGeo.rotateX(-Math.PI / 2);
-  const plinth = new THREE.Mesh(plinthGeo, M.stone);
-  plinth.position.y = -plinthDepth + 0.05;
-  group.add(plinth);
-
-  const rathausBayTex = pxCanvasTex(32, 96, (ctx) => {
-    ctx.fillStyle = '#dcd7c4'; ctx.fillRect(0, 0, 32, 96);
-    for (let y = 0; y < 96; y += 8) {
-      ctx.fillStyle = 'rgba(150,142,120,0.25)'; ctx.fillRect(0, y, 32, 1);
-    }
-    ctx.fillStyle = '#ebe6d6'; ctx.fillRect(0, 0, 3, 96); ctx.fillRect(29, 0, 3, 96);
-    ctx.fillStyle = '#ece7d8'; ctx.fillRect(0, 0, 32, 5);
-    for (let x = 2; x < 30; x += 6) { ctx.fillStyle = '#9c9582'; ctx.fillRect(x, 4, 3, 2); }
-    ctx.fillStyle = '#ede8d8'; ctx.fillRect(0, 33, 32, 2); ctx.fillRect(0, 64, 32, 2);
-    for (const [wy, wh] of [[10, 18], [40, 19], [70, 20]]) {
-      ctx.fillStyle = '#efeadd'; ctx.fillRect(8, wy + 5, 16, wh - 5);
-      ctx.fillStyle = '#252b30';
-      ctx.beginPath();
-      ctx.moveTo(10, wy + wh); ctx.lineTo(10, wy + 7); ctx.lineTo(16, wy);
-      ctx.lineTo(22, wy + 7); ctx.lineTo(22, wy + wh); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#8d8676';
-      ctx.fillRect(15, wy + 3, 2, wh - 3);
-      ctx.fillRect(10, wy + Math.floor(wh * 0.55), 12, 1);
-    }
-  });
-
-  const rathMat = new THREE.MeshLambertMaterial({ map: rathausBayTex });
-  const bodyGeo = extrudePolygonWithNormalizedUV(shape, h, 3.6);
-  const body = new THREE.Mesh(bodyGeo, [M.slate, rathMat]);
-  body.castShadow = body.receiveShadow = true;
-  group.add(body);
-
-  addPolygonRoof(group, b.outer, h, 2.8, M.slate);
-
-  // Ost-Fassadenwinkel des Rathauses bestimmen
   let eastAngle = 0, bestLen = -1;
   for (let i = 0; i < b.outer.length; i++) {
     const a = b.outer[i], q = b.outer[(i + 1) % b.outer.length];
@@ -5763,104 +5871,89 @@ function buildRathaus(group, b, spec, fh) {
     }
   }
   const bb = boundsOf(b.outer);
+  const ca = Math.cos(eastAngle), sa = Math.sin(eastAngle);
+  function worldToWrap(wx, wz) {
+    const vx = wx - bb.cx, vz = wz - (-bb.cy);
+    return { lx: vx * ca - vz * sa, lz: vx * sa + vz * ca };
+  }
+  function wrapToWorld(lx, lz) {
+    return { x: bb.cx + lx * ca + lz * sa, z: -bb.cy - lx * sa + lz * ca };
+  }
+
+  const localPts = b.outer.map(p => worldToWrap(p.x, -p.y));
+  let rawMaxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const lp of localPts) {
+    if (lp.lx > rawMaxX) rawMaxX = lp.lx;
+    if (lp.lz < minZ) minZ = lp.lz;
+    if (lp.lz > maxZ) maxZ = lp.lz;
+  }
+  const eastLxs = localPts.filter(p => p.lx > rawMaxX - 3.6).map(p => p.lx).sort((a, b2) => a - b2);
+  const facadeX = eastLxs.length ? eastLxs[Math.floor(eastLxs.length * 0.5)] : rawMaxX;
+  const flatOuter = localPts.map(lp => {
+    const lx = (lp.lx > rawMaxX - 3.8) ? facadeX : lp.lx;
+    const w = wrapToWorld(lx, lp.lz);
+    return new THREE.Vector2(w.x, -w.z);
+  });
+  const flatShape = new THREE.Shape(flatOuter);
+
+  const fbb = boundsOf(flatOuter);
+  const rathColObj = {
+    userData: {
+      bb: { minX: fbb.minX, maxX: fbb.maxX, minZ: -fbb.maxY, maxZ: -fbb.minY },
+      height: h,
+      outer: flatOuter,
+      holes: [],
+      top: fh.avgY + h
+    }
+  };
+  addToGrid(rathColObj, fbb.minX, fbb.maxX, -fbb.maxY, -fbb.minY);
+
+  const plinthGeo = new THREE.ExtrudeGeometry(flatShape, { depth: plinthDepth, bevelEnabled: false });
+  plinthGeo.rotateX(-Math.PI / 2);
+  const plinth = new THREE.Mesh(plinthGeo, M.stone);
+  plinth.position.y = -plinthDepth + 0.05;
+  group.add(plinth);
+
+  const rathausBayTex = pxCanvasTex(32, 96, (ctx) => {
+    ctx.fillStyle = '#dad2be'; ctx.fillRect(0, 0, 32, 96);
+    for (let y = 0; y < 96; y += 6) {
+      ctx.fillStyle = 'rgba(138,128,108,0.22)'; ctx.fillRect(0, y, 32, 1);
+    }
+    ctx.fillStyle = '#ebe4d2'; ctx.fillRect(0, 0, 2, 96); ctx.fillRect(30, 0, 2, 96);
+    ctx.fillStyle = '#ece5d4'; ctx.fillRect(0, 0, 32, 5);
+    for (let x = 2; x < 30; x += 6) { ctx.fillStyle = '#9c9480'; ctx.fillRect(x, 4, 3, 2); }
+    ctx.fillStyle = '#ede7d6'; ctx.fillRect(0, 32, 32, 2); ctx.fillRect(0, 62, 32, 2);
+    for (const [wy, wh] of [[10, 18], [39, 19], [68, 22]]) {
+      ctx.fillStyle = '#efe9da'; ctx.fillRect(7, wy + 5, 18, wh - 5);
+      ctx.fillStyle = '#252b30';
+      ctx.beginPath();
+      ctx.moveTo(9, wy + wh); ctx.lineTo(9, wy + 7); ctx.lineTo(16, wy);
+      ctx.lineTo(23, wy + 7); ctx.lineTo(23, wy + wh); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#8f8776';
+      ctx.fillRect(15, wy + 3, 2, wh - 3);
+      ctx.fillRect(9, wy + Math.floor(wh * 0.55), 14, 1);
+    }
+  });
+
+  const rathMat = new THREE.MeshLambertMaterial({ map: rathausBayTex });
+  const bodyGeo = extrudePolygonWithNormalizedUV(flatShape, h, 3.4);
+  const body = new THREE.Mesh(bodyGeo, [M.slate, rathMat]);
+  body.castShadow = body.receiveShadow = true;
+  group.add(body);
+
+  addPolygonRoof(group, flatOuter, h, 2.8, M.slate);
+
   const wrap = new THREE.Group();
   wrap.position.set(bb.cx, 0, -bb.cy);
   wrap.rotation.y = eastAngle;
   group.add(wrap);
 
-  const ca = Math.cos(eastAngle), sa = Math.sin(eastAngle);
-  function wrapToWorld(lx, lz) {
-    return { x: bb.cx + lx * ca + lz * sa, z: -bb.cy - lx * sa + lz * ca };
-  }
-
-  let maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-  for (const p of b.outer) {
-    const vx = p.x - bb.cx, vz = -p.y - (-bb.cy);
-    const lx = vx * ca - vz * sa, lz = vx * sa + vz * ca;
-    if (lx > maxX) maxX = lx;
-    if (lz < minZ) minZ = lz; if (lz > maxZ) maxZ = lz;
-  }
   const midZ = (minZ + maxZ) / 2;
-  const stoneMat = new THREE.MeshLambertMaterial({ color: 0xdcd7c4 });
-  const trimMat  = new THREE.MeshLambertMaterial({ color: 0xeee9da });
+  const stoneMat = new THREE.MeshLambertMaterial({ color: 0xdad2be });
+  const stoneDarkMat = new THREE.MeshLambertMaterial({ color: 0xbcb39d });
+  const trimMat  = new THREE.MeshLambertMaterial({ color: 0xeee8d8 });
+  const ironMat  = new THREE.MeshLambertMaterial({ color: 0x2a2f35 });
 
-  // 1. Balkon-Portikus + Treppe + 6 bündige Fahnen
-  const porchW = 10.6, porchH = 5.4, porchD = 2.8;
-  const porch = new THREE.Mesh(new THREE.BoxGeometry(porchD, porchH, porchW), stoneMat);
-  porch.position.set(maxX + porchD / 2 - 0.2, porchH / 2, midZ);
-  porch.castShadow = true;
-  wrap.add(porch);
-  for (const dz of [-3.2, 0, 3.2]) {
-    const archVoid = new THREE.Mesh(new THREE.BoxGeometry(porchD + 0.2, 4.1, 2.2), M.dark);
-    archVoid.position.set(maxX + porchD / 2 - 0.1, 2.05, midZ + dz);
-    wrap.add(archVoid);
-  }
-  const steps = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.65, porchW + 0.5), M.stone);
-  steps.position.set(maxX + porchD + 0.4, 0.32, midZ);
-  wrap.add(steps);
-  const balcRail = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.15, porchW + 0.3), trimMat);
-  balcRail.position.set(maxX + porchD - 0.2, porchH + 0.58, midZ);
-  wrap.add(balcRail);
-
-  const flagColors = [0x1c4587, 0xd4a62a, 0xc82828, 0xc99c26, 0x2c7a42, 0xeaeae6];
-  for (let i = 0; i < 6; i++) {
-    const fz = midZ - 6.6 + i * 2.64;
-    const flag = new THREE.Mesh(new THREE.BoxGeometry(0.08, 4.2, 0.72), new THREE.MeshLambertMaterial({ color: flagColors[i] }));
-    flag.position.set(maxX + 0.18, 9.2, fz);
-    wrap.add(flag);
-  }
-
-  // 2. Zweistufiger neugotischer Uhren- & Glockenspielturm
-  const t1W = 9.4, t1H = 4.2, t1D = 3.2;
-  const t1 = new THREE.Mesh(new THREE.BoxGeometry(t1D, t1H, t1W), stoneMat);
-  t1.position.set(maxX - t1D / 2 + 0.2, h + t1H / 2, midZ);
-  t1.castShadow = true;
-  wrap.add(t1);
-  for (let z = -t1W / 2 + 0.4; z <= t1W / 2 - 0.4; z += 1.2) {
-    const zinn = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.55, 0.65), trimMat);
-    zinn.position.set(maxX + 0.05, h + t1H + 0.27, midZ + z);
-    wrap.add(zinn);
-  }
-  const clockDial = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.1), M.clockDial);
-  clockDial.rotation.y = Math.PI / 2;
-  clockDial.position.set(maxX + 0.26, h + 2.1, midZ);
-  wrap.add(clockDial);
-  for (const dz of [-3.1, 3.1]) {
-    const gWin = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.0, 1.3), M.dark);
-    gWin.position.set(maxX + 0.22, h + 2.0, midZ + dz);
-    wrap.add(gWin);
-  }
-  const t2W = 3.4, t2H = 5.4;
-  const t2 = new THREE.Mesh(new THREE.BoxGeometry(t2W, t2H, t2W), stoneMat);
-  t2.position.set(maxX - t2W / 2 + 0.2, h + t1H + t2H / 2, midZ);
-  t2.castShadow = true;
-  wrap.add(t2);
-  const bellArch = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.6, 1.4), M.dark);
-  bellArch.position.set(maxX + 0.25, h + t1H + 2.5, midZ);
-  wrap.add(bellArch);
-  for (const [bx, bz] of [[1.4, -1.4], [1.4, 0], [1.4, 1.4], [-1.4, -1.4], [-1.4, 1.4]]) {
-    const z2 = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.6, 0.5), trimMat);
-    z2.position.set(maxX - t2W / 2 + 0.2 + bx, h + t1H + t2H + 0.3, midZ + bz);
-    wrap.add(z2);
-  }
-
-  // Schlanker, bündiger gotischer Nord-Torbogen (statt abstehendem Klotz)
-  const archW = 4.4, archH = 6.8, archD = 1.4;
-  const archWall = new THREE.Mesh(new THREE.BoxGeometry(archD, archH, archW), stoneMat);
-  archWall.position.set(maxX - archD / 2, archH / 2, minZ - archW / 2 + 0.15);
-  wrap.add(archWall);
-  const archHole = new THREE.Mesh(new THREE.BoxGeometry(archD + 0.16, 4.3, 2.6), M.dark);
-  archHole.position.set(maxX - archD / 2, 2.15, minZ - archW / 2 + 0.15);
-  wrap.add(archHole);
-  for (let z = -1.6; z <= 1.61; z += 0.8) {
-    const az = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.5, 0.45), trimMat);
-    az.position.set(maxX - 0.2, archH + 0.25, minZ - archW / 2 + 0.15 + z);
-    wrap.add(az);
-  }
-
-  // =========================================================================
-  // MARKTPLATZ-PFLASTER (EXAKT PARALLEL ZUM RATHAUS BIS AN ALLE 4 PLATZSEITEN!)
-  // =========================================================================
   const marktPaveTex = pxCanvasTex(256, 256, (ctx) => {
     ctx.fillStyle = '#6f6c66'; ctx.fillRect(0, 0, 256, 256);
     for (let y = 0; y < 256; y += 4) for (let x = 0; x < 256; x += 4) {
@@ -5879,7 +5972,7 @@ function buildRathaus(group, b, spec, fh) {
   }, 1, 1);
 
   const floorW = 58, floorD = 76;
-  const floorCX = maxX + floorW * 0.5 - 0.5;
+  const floorCX = facadeX + floorW * 0.5 - 0.5;
   const floorCZ = midZ + 4.5;
   const cWorld = wrapToWorld(floorCX, floorCZ);
   const floorTopY = Math.max(terrainHeight(0, 0), terrainHeight(cWorld.x, cWorld.z)) + 0.14 - baseY;
@@ -5892,10 +5985,225 @@ function buildRathaus(group, b, spec, fh) {
   marktFloor.receiveShadow = true;
   wrap.add(marktFloor);
 
-  // =========================================================================
-  // NEPTUNBRUNNEN (FREI VOR DER HOFAPOTHEKE, GARANTIERT ÜBER DEM PFLASTER!)
-  // =========================================================================
-  const nLX = maxX + 20.5;
+  const landingRise = 0.78;
+  const landingTop = floorTopY + landingRise;
+  const porchW = 10.4;
+  const porchD = 3.1;
+  const landingD = porchD + 0.45;
+  const balcFloorY = landingTop + 4.75;
+
+  const uxW = ca, uzW = -sa;
+  const vxW = sa, vzW = ca;
+  function regLocalQuad(lx0, lx1, lz0, lz1, yLocal0, yLocal1, slopeAxis, wheelchairAllowed, kind) {
+    const cw = wrapToWorld((lx0 + lx1) * 0.5, (lz0 + lz1) * 0.5);
+    registerWalkableQuad({
+      cx: cw.x, cz: cw.z,
+      ux: uxW, uz: uzW,
+      vx: vxW, vz: vzW,
+      halfU: Math.abs(lx1 - lx0) * 0.5,
+      halfV: Math.abs(lz1 - lz0) * 0.5,
+      y0: baseY + yLocal0,
+      y1: baseY + yLocal1,
+      slopeAxis,
+      wheelchairAllowed,
+      kind
+    });
+  }
+
+  const podH = landingRise + 0.6;
+  const podium = new THREE.Mesh(new THREE.BoxGeometry(landingD, podH, porchW), stoneMat);
+  podium.position.set(facadeX + landingD * 0.5, landingTop - podH * 0.5, midZ);
+  podium.castShadow = podium.receiveShadow = true;
+  wrap.add(podium);
+  regLocalQuad(facadeX, facadeX + landingD, midZ - porchW * 0.5, midZ + porchW * 0.5, landingTop, landingTop, 'flat', true, 'landing');
+
+  for (const dz of [-2.4, 0, 2.4]) {
+    const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.35, 1.85), trimMat);
+    doorFrame.position.set(facadeX + 0.08, landingTop + 1.68, midZ + dz);
+    wrap.add(doorFrame);
+    const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(0.12, 3.05, 1.48), M.dark);
+    doorLeaf.position.set(facadeX + 0.14, landingTop + 1.53, midZ + dz);
+    wrap.add(doorLeaf);
+  }
+
+  const colH = balcFloorY - landingTop - 0.35;
+  const colZList = [-4.65, -1.55, 1.55, 4.65];
+  const colX = facadeX + porchD - 0.32;
+  for (const dz of colZList) {
+    const cBase = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.45, 0.68), stoneDarkMat);
+    cBase.position.set(colX, landingTop + 0.225, midZ + dz);
+    wrap.add(cBase);
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.48, colH, 0.48), stoneMat);
+    col.position.set(colX, landingTop + 0.45 + colH * 0.5 - 0.2, midZ + dz);
+    col.castShadow = col.receiveShadow = true;
+    wrap.add(col);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.28, 0.66), trimMat);
+    cap.position.set(colX, balcFloorY - 0.38, midZ + dz);
+    wrap.add(cap);
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(0.32, colH + 0.35, 0.48), stoneMat);
+    pil.position.set(facadeX + 0.16, landingTop + (colH + 0.35) * 0.5, midZ + dz);
+    wrap.add(pil);
+  }
+  const frontBeam = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.78, porchW), stoneMat);
+  frontBeam.position.set(colX, balcFloorY - 0.18, midZ);
+  frontBeam.castShadow = true;
+  wrap.add(frontBeam);
+  for (const sSign of [-1, 1]) {
+    const sideBeam = new THREE.Mesh(new THREE.BoxGeometry(porchD, 0.78, 0.54), stoneMat);
+    sideBeam.position.set(facadeX + porchD * 0.5, balcFloorY - 0.18, midZ + sSign * (porchW * 0.5 - 0.27));
+    sideBeam.castShadow = true;
+    wrap.add(sideBeam);
+  }
+  const balcSlab = new THREE.Mesh(new THREE.BoxGeometry(porchD + 0.35, 0.34, porchW + 0.35), trimMat);
+  balcSlab.position.set(facadeX + (porchD + 0.35) * 0.5 - 0.05, balcFloorY + 0.18, midZ);
+  balcSlab.castShadow = balcSlab.receiveShadow = true;
+  wrap.add(balcSlab);
+
+  const railH = 1.12;
+  const railTop = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, porchW + 0.3), trimMat);
+  railTop.position.set(facadeX + porchD + 0.06, balcFloorY + 0.35 + railH, midZ);
+  wrap.add(railTop);
+  const railBot = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, porchW + 0.3), stoneDarkMat);
+  railBot.position.set(facadeX + porchD + 0.06, balcFloorY + 0.44, midZ);
+  wrap.add(railBot);
+  for (let rz = -porchW * 0.5 + 0.35; rz <= porchW * 0.5 - 0.3; rz += 0.85) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, railH - 0.18, 0.22), stoneMat);
+    post.position.set(facadeX + porchD + 0.06, balcFloorY + 0.45 + (railH - 0.18) * 0.5, midZ + rz);
+    wrap.add(post);
+  }
+  for (const sSign of [-1, 1]) {
+    const sTop = new THREE.Mesh(new THREE.BoxGeometry(porchD + 0.25, 0.16, 0.26), trimMat);
+    sTop.position.set(facadeX + (porchD + 0.25) * 0.5 - 0.05, balcFloorY + 0.35 + railH, midZ + sSign * (porchW * 0.5 + 0.02));
+    wrap.add(sTop);
+    const sMid = new THREE.Mesh(new THREE.BoxGeometry(porchD + 0.25, railH - 0.2, 0.18), stoneMat);
+    sMid.position.set(facadeX + (porchD + 0.25) * 0.5 - 0.05, balcFloorY + 0.45 + (railH - 0.2) * 0.5, midZ + sSign * (porchW * 0.5 + 0.02));
+    wrap.add(sMid);
+  }
+
+  const rampLen = 11.4;
+  const rampW = 2.45;
+  const rampZStart = midZ + porchW * 0.5 + rampLen;
+  const rampZEnd   = midZ + porchW * 0.5;
+  const rampX0 = facadeX + 0.05;
+  const rampX1 = facadeX + 0.05 + rampW;
+  const rampSlopeAng = Math.atan2(landingRise, rampLen);
+  const rampHyp = Math.hypot(rampLen, landingRise);
+
+  const rampStepsVis = 14;
+  for (let i = 0; i < rampStepsVis; i++) {
+    const t0 = i / rampStepsVis, t1 = (i + 1) / rampStepsVis;
+    const tMid = (t0 + t1) * 0.5;
+    const segLen = rampLen / rampStepsVis + 0.03;
+    const segH = Math.max(0.18, tMid * landingRise + 0.25);
+    const seg = new THREE.Mesh(new THREE.BoxGeometry(rampW, segH, segLen), stoneDarkMat);
+    seg.position.set(rampX0 + rampW * 0.5, floorTopY + tMid * landingRise - segH * 0.5 - 0.03, rampZStart - tMid * rampLen);
+    wrap.add(seg);
+  }
+  const rampDeck = new THREE.Mesh(new THREE.BoxGeometry(rampW, 0.12, rampHyp), stoneMat);
+  rampDeck.position.set(rampX0 + rampW * 0.5, floorTopY + landingRise * 0.5 - 0.05, (rampZStart + rampZEnd) * 0.5);
+  rampDeck.rotation.x = rampSlopeAng;
+  rampDeck.receiveShadow = rampDeck.castShadow = true;
+  wrap.add(rampDeck);
+
+  const railBar = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, rampHyp), ironMat);
+  railBar.position.set(rampX1 - 0.06, floorTopY + landingRise * 0.5 + 0.92, (rampZStart + rampZEnd) * 0.5);
+  railBar.rotation.x = rampSlopeAng;
+  wrap.add(railBar);
+  for (let p = 0; p <= 5; p++) {
+    const f = p / 5;
+    const pz = rampZStart - f * rampLen;
+    const py = floorTopY + f * landingRise;
+    const rPost = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.96, 0.07), ironMat);
+    rPost.position.set(rampX1 - 0.06, py + 0.48, pz);
+    wrap.add(rPost);
+  }
+  regLocalQuad(rampX0, rampX1, rampZEnd, rampZStart, landingTop, floorTopY, 'v', true, 'ramp');
+
+  const stairRun = 1.85;
+  const stairSteps = 5;
+  for (let s = 0; s < stairSteps; s++) {
+    const frac = (s + 1) / stairSteps;
+    const sh = frac * landingRise;
+    const sx = facadeX + landingD + stairRun * (1 - (s + 0.5) / stairSteps);
+    const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(stairRun / stairSteps + 0.04, sh + 0.25, porchW), s % 2 ? stoneMat : stoneDarkMat);
+    stepMesh.position.set(sx, floorTopY + sh - (sh + 0.25) * 0.5, midZ);
+    stepMesh.receiveShadow = stepMesh.castShadow = true;
+    wrap.add(stepMesh);
+  }
+  regLocalQuad(facadeX + landingD, facadeX + landingD + stairRun, midZ - porchW * 0.5, midZ + porchW * 0.5, landingTop, floorTopY, 'u', false, 'stairs');
+
+  const northZEnd = midZ - porchW * 0.5;
+  const northZStart = northZEnd - stairRun;
+  for (let s = 0; s < stairSteps; s++) {
+    const frac = (s + 1) / stairSteps;
+    const sh = frac * landingRise;
+    const sz = northZStart + stairRun * ((s + 0.5) / stairSteps);
+    const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(landingD, sh + 0.25, stairRun / stairSteps + 0.04), s % 2 ? stoneMat : stoneDarkMat);
+    stepMesh.position.set(facadeX + landingD * 0.5, floorTopY + sh - (sh + 0.25) * 0.5, sz);
+    stepMesh.receiveShadow = stepMesh.castShadow = true;
+    wrap.add(stepMesh);
+  }
+  regLocalQuad(facadeX + 0.05, facadeX + landingD, northZStart, northZEnd, floorTopY, landingTop, 'v', false, 'stairs');
+
+  const flagColors = [0x1c4587, 0xd4a62a, 0xc82828, 0xc99c26, 0x2c7a42, 0xeaeae6];
+  for (let i = 0; i < 6; i++) {
+    const fz = midZ - 5.5 + i * 2.2;
+    const pole = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.07, 0.07), ironMat);
+    pole.position.set(facadeX + 0.22, 11.45, fz);
+    wrap.add(pole);
+    const flag = new THREE.Mesh(new THREE.BoxGeometry(0.08, 4.1, 0.72), new THREE.MeshLambertMaterial({ color: flagColors[i] }));
+    flag.position.set(facadeX + 0.26, 9.4, fz);
+    flag.castShadow = true;
+    wrap.add(flag);
+  }
+
+  const t1W = 9.4, t1H = 4.2, t1D = 3.2;
+  const t1 = new THREE.Mesh(new THREE.BoxGeometry(t1D, t1H, t1W), stoneMat);
+  t1.position.set(facadeX - t1D / 2 + 0.04, h + t1H / 2, midZ);
+  t1.castShadow = true;
+  wrap.add(t1);
+  for (let z = -t1W / 2 + 0.4; z <= t1W / 2 - 0.4; z += 1.2) {
+    const zinn = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.55, 0.65), trimMat);
+    zinn.position.set(facadeX - 0.08, h + t1H + 0.27, midZ + z);
+    wrap.add(zinn);
+  }
+  const clockDial = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.1), M.clockDial);
+  clockDial.rotation.y = Math.PI / 2;
+  clockDial.position.set(facadeX + 0.08, h + 2.1, midZ);
+  wrap.add(clockDial);
+  for (const dz of [-3.1, 3.1]) {
+    const gWin = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.0, 1.3), M.dark);
+    gWin.position.set(facadeX + 0.04, h + 2.0, midZ + dz);
+    wrap.add(gWin);
+  }
+  const t2W = 3.4, t2H = 5.4;
+  const t2 = new THREE.Mesh(new THREE.BoxGeometry(t2W, t2H, t2W), stoneMat);
+  t2.position.set(facadeX - t2W / 2 + 0.04, h + t1H + t2H / 2, midZ);
+  t2.castShadow = true;
+  wrap.add(t2);
+  const bellArch = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.6, 1.4), M.dark);
+  bellArch.position.set(facadeX + 0.06, h + t1H + 2.5, midZ);
+  wrap.add(bellArch);
+  for (const [bx, bz] of [[1.4, -1.4], [1.4, 0], [1.4, 1.4], [-1.4, -1.4], [-1.4, 1.4]]) {
+    const z2 = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.6, 0.5), trimMat);
+    z2.position.set(facadeX - t2W / 2 + 0.04 + bx, h + t1H + t2H + 0.3, midZ + bz);
+    wrap.add(z2);
+  }
+
+  const archW = 4.4, archH = 5.6, archD = 1.1;
+  const archWall = new THREE.Mesh(new THREE.BoxGeometry(archD, archH, archW), stoneMat);
+  archWall.position.set(facadeX - archD / 2, archH / 2, minZ - archW / 2 + 0.1);
+  wrap.add(archWall);
+  const archHole = new THREE.Mesh(new THREE.BoxGeometry(archD + 0.16, 3.8, 2.5), M.dark);
+  archHole.position.set(facadeX - archD / 2, 1.9, minZ - archW / 2 + 0.1);
+  wrap.add(archHole);
+  for (let z = -1.6; z <= 1.61; z += 0.8) {
+    const az = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.5, 0.45), trimMat);
+    az.position.set(facadeX - 0.25, archH + 0.25, minZ - archW / 2 + 0.1 + z);
+    wrap.add(az);
+  }
+
+  const nLX = facadeX + 20.5;
   const nLZ = midZ - 17.5;
   const nW = wrapToWorld(nLX, nLZ);
   const fY = Math.max(floorTopY + 0.02, terrainHeight(nW.x, nW.z) + 0.10 - baseY);
@@ -5910,7 +6218,6 @@ function buildRathaus(group, b, spec, fh) {
   const blackIron = new THREE.MeshLambertMaterial({ color: 0x1b1f24 });
   const goldCrown = new THREE.MeshLambertMaterial({ color: 0xe0b838 });
 
-  // Achteckige Sandsteinstufe + 8 hohle Brunnenwand-Segmente + moosgrüne Wasserfläche
   const stepBase = new THREE.Mesh(new THREE.CylinderGeometry(4.45, 4.65, 0.24, 8), sandDark);
   stepBase.position.y = 0.12;
   stepBase.receiveShadow = true;
@@ -5933,7 +6240,6 @@ function buildRathaus(group, b, spec, fh) {
     neptun.add(rimCap);
   }
 
-  // Mittelsockel mit "QUOS EGO"-Inschrift
   const quosTex = pxCanvasTex(64, 32, (ctx) => {
     ctx.fillStyle = '#c2b396'; ctx.fillRect(0, 0, 64, 32);
     ctx.strokeStyle = '#877a63'; ctx.lineWidth = 2; ctx.strokeRect(3, 3, 58, 26);
@@ -5948,7 +6254,6 @@ function buildRathaus(group, b, spec, fh) {
   fPedCap.position.y = 2.34;
   neptun.add(fPedCap);
 
-  // Neptun-Statue mit goldener Krone, großem schwarzem Dreizack, Triton & Wasserstrahl
   const nLegs = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.46, 1.15, 8), sandMat);
   nLegs.position.y = 3.0; nLegs.castShadow = true; neptun.add(nLegs);
   const nTorso = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.0, 0.46), sandMat);
@@ -5979,13 +6284,12 @@ function buildRathaus(group, b, spec, fh) {
     addBoxCollider(nW.x - 4.2, nW.z - 4.2, nW.x + 4.2, nW.z + 4.2, baseY + fY + 1.6);
   }
 
-  // 4 klassische dunkelgrüne Doppellaternen (Nachtlicht via theatreLights)
   const greenIron = new THREE.MeshLambertMaterial({ color: 0x2d4a3f });
   const mLamps = [
-    [maxX + 6.5,  midZ - 4.0],   // vor dem Rathaus
-    [maxX + 30.0, midZ - 24.5],  // vor Hofapotheke / Markt 5
-    [maxX + 46.5, midZ - 8.5],   // vor Stadthaus / Cranachhaus
-    [maxX + 42.0, midZ + 26.0]   // Südost vor Hotel Elephant
+    [facadeX + 8.5,  midZ - 4.0],
+    [facadeX + 30.0, midZ - 24.5],
+    [facadeX + 46.5, midZ - 8.5],
+    [facadeX + 42.0, midZ + 26.0]
   ];
   for (const [lx, lz] of mLamps) {
     const lw = wrapToWorld(lx, lz);
@@ -6014,9 +6318,6 @@ function buildRathaus(group, b, spec, fh) {
   updateDayNight(0);
 }
 
-// ===========================================================================
-// MARKTPLATZ-HÄUSER (SAUBERE FASSADEN, ECHTE 3D-STUFENGIEBEL & UNGESPIEGELTE SCHILDER)
-// ===========================================================================
 function buildMarktHouse(group, b, spec, fh) {
   const M = schlossMaterials();
   const shape = shapeFromBuilding(b);
@@ -6032,29 +6333,51 @@ function buildMarktHouse(group, b, spec, fh) {
   const st = spec.style;
   const roofMat = (spec.roofColor && (spec.roofColor.includes('9c4') || spec.roofColor.includes('b35') || spec.roofColor.includes('b85'))) ? M.roof : M.slate;
 
-  // Textfreie Fassadentexturen (Text kommt als richtig ausgerichtetes 3D-Schild auf die Platzseite!)
-  const wallTex = pxCanvasTex(64, 96, (ctx) => {
+  const texW = (st === 'markt_stadthaus' || st === 'markt_cranach' || st === 'markt_ost12' || st === 'markt_baer') ? 128 : 64;
+  const wallTex = pxCanvasTex(texW, 96, (ctx) => {
     const bg = spec.wall || '#e3dece';
     const tr = spec.trim || '#f0ece1';
-    ctx.fillStyle = bg; ctx.fillRect(0, 0, 64, 96);
-    for (let i = 0; i < 140; i++) {
-      ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.12)' : 'rgba(60,50,40,0.08)';
-      ctx.fillRect((i * 19) % 64, (i * 37) % 96, 3, 2);
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, texW, 96);
+    for (let i = 0; i < 180; i++) {
+      ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.11)' : 'rgba(60,50,40,0.07)';
+      ctx.fillRect((i * 19) % texW, (i * 37) % 96, 3, 2);
     }
 
     if (st === 'markt_stadthaus') {
-      ctx.fillStyle = '#4f6e44'; ctx.fillRect(0, 0, 64, 5); ctx.fillRect(0, 56, 64, 3);
-      for (const wx of [10, 38]) {
-        drawPixelWindow(ctx, wx, 14, 15, 20, { panesY: 3, frame: '#4f6e44', glass: '#243238', sash: '#dfe3dc' });
-        drawPixelWindow(ctx, wx, 64, 15, 22, { panesY: 3, frame: '#4f6e44', glass: '#243238', sash: '#dfe3dc' });
+      ctx.fillStyle = '#4f6e44';
+      ctx.fillRect(0, 0, 128, 6);
+      ctx.fillRect(0, 52, 128, 4);
+      ctx.fillStyle = '#6c8a5e'; ctx.fillRect(0, 55, 128, 1);
+      for (let y = 6; y < 96; y += 6) {
+        ctx.fillStyle = '#4f6e44';
+        ctx.fillRect(0, y, (y % 12 === 0 ? 5 : 3), 4);
       }
-    } else if (st === 'markt_cranach') {
-      ctx.fillStyle = '#d8978b'; ctx.fillRect(0, 0, 64, 4); ctx.fillRect(0, 52, 64, 3);
-      for (const wx of [10, 38]) {
-        drawPixelWindow(ctx, wx, 12, 14, 15, { panesY: 2, frame: '#d8978b', glass: '#25313a' });
-        drawPixelWindow(ctx, wx, 33, 14, 15, { panesY: 2, frame: '#d8978b', glass: '#25313a' });
-        drawPixelWindow(ctx, wx - 2, 60, 18, 32, { panesY: 3, arch: true, frame: '#d8978b', glass: '#3d2825' });
+      for (const wx of [12, 42, 72, 102]) {
+        drawPixelWindow(ctx, wx, 13, 18, 28, { panesY: 3, frame: '#4f6e44', glass: '#243238', sash: '#e6eae2' });
       }
+      drawPixelWindow(ctx, 10, 62, 22, 26, { panesY: 2, frame: '#4f6e44', glass: '#212d33', sash: '#dfe4dc' });
+      drawPixelWindow(ctx, 50, 60, 28, 34, { panesY: 3, arch: true, frame: '#4f6e44', glass: '#1d272c', sash: '#dfe4dc' });
+      drawPixelWindow(ctx, 96, 62, 22, 26, { panesY: 2, frame: '#4f6e44', glass: '#212d33', sash: '#dfe4dc' });
+    } else if (st === 'markt_cranach' || st === 'markt_ost12') {
+      const isBlueGrey = (st === 'markt_ost12');
+      const acc = isBlueGrey ? '#cfd9dd' : '#e6a374';
+      const accDark = isBlueGrey ? '#8f9ea5' : '#c77f52';
+      const archTint = isBlueGrey ? '#9aa9b0' : '#d89262';
+      ctx.fillStyle = acc; ctx.fillRect(0, 0, 128, 5);
+      ctx.fillStyle = accDark; ctx.fillRect(0, 5, 128, 2);
+      ctx.fillStyle = acc; ctx.fillRect(0, 52, 128, 8);
+      ctx.fillStyle = isBlueGrey ? '#7d8e96' : '#73826d';
+      for (let fx = 6; fx < 124; fx += 16) {
+        ctx.fillRect(fx, 54, 10, 4);
+        ctx.fillStyle = accDark; ctx.fillRect(fx + 3, 55, 4, 2);
+        ctx.fillStyle = isBlueGrey ? '#7d8e96' : '#73826d';
+      }
+      for (const wx of [10, 40, 70, 100]) {
+        drawPixelWindow(ctx, wx, 11, 18, 16, { panesY: 2, frame: acc, glass: '#24313b', sash: '#e6e8ea' });
+        drawPixelWindow(ctx, wx, 32, 18, 16, { panesY: 2, frame: acc, glass: '#24313b', sash: '#e6e8ea' });
+      }
+      drawPixelWindow(ctx, 12, 62, 42, 34, { panesY: 3, arch: true, frame: archTint, glass: '#332420', sash: acc });
+      drawPixelWindow(ctx, 74, 62, 42, 34, { panesY: 3, arch: true, frame: archTint, glass: '#332420', sash: acc });
     } else if (st === 'markt_elephant') {
       ctx.fillStyle = '#f2efe6'; ctx.fillRect(0, 0, 64, 5); ctx.fillRect(0, 62, 64, 3);
       for (const wx of [10, 38]) {
@@ -6064,12 +6387,17 @@ function buildMarktHouse(group, b, spec, fh) {
       }
     } else if (st === 'markt_baer') {
       ctx.fillStyle = '#8c3a32';
-      ctx.fillRect(0, 0, 64, 4); ctx.fillRect(0, 29, 64, 3); ctx.fillRect(0, 56, 64, 3);
-      for (const wx of [10, 38]) {
-        drawPixelWindow(ctx, wx, 9, 14, 16, { panesY: 2, frame: '#8c3a32', glass: '#242e36' });
-        drawPixelWindow(ctx, wx, 35, 14, 17, { panesY: 2, frame: '#8c3a32', glass: '#242e36' });
-        drawPixelWindow(ctx, wx, 64, 16, 26, { panesY: 3, arch: true, frame: '#8c3a32', glass: '#2a221d' });
+      ctx.fillRect(0, 0, 128, 4);
+      ctx.fillRect(0, 27, 128, 3);
+      ctx.fillRect(0, 54, 128, 4);
+      for (const wx of [10, 40, 70, 100]) {
+        drawPixelWindow(ctx, wx, 8, 18, 16, { panesY: 2, frame: '#8c3a32', glass: '#242e36', sash: '#ebe6da' });
+        drawPixelWindow(ctx, wx, 33, 18, 17, { panesY: 2, frame: '#8c3a32', glass: '#242e36', sash: '#ebe6da' });
       }
+      ctx.fillStyle = '#e5dfd0'; ctx.fillRect(0, 58, 128, 38);
+      drawPixelWindow(ctx, 8, 66, 30, 24, { panesY: 2, frame: '#8c3a32', glass: '#2c2926', sash: '#d9d2c2' });
+      drawPixelWindow(ctx, 48, 62, 32, 34, { panesY: 3, arch: true, frame: '#8c3a32', glass: '#241c18', sash: '#d9c598' });
+      drawPixelWindow(ctx, 90, 66, 30, 24, { panesY: 2, frame: '#8c3a32', glass: '#2c2926', sash: '#d9d2c2' });
     } else if (st === 'markt_hofapotheke') {
       ctx.fillStyle = '#ede8da'; ctx.fillRect(0, 0, 64, 4);
       ctx.fillStyle = '#c4baa3'; ctx.fillRect(0, 58, 64, 3);
@@ -6078,6 +6406,40 @@ function buildMarktHouse(group, b, spec, fh) {
         drawPixelWindow(ctx, wx, 36, 13, 18, { panesY: 3, frame: '#944a3d', glass: '#25313a' });
         drawPixelWindow(ctx, wx - 1, 68, 16, 26, { panesY: 2, arch: true, frame: '#c9bfa8', glass: '#302b28' });
       }
+    } else if (st === 'markt_sandstone') {
+      ctx.fillStyle = '#d6cbb5'; ctx.fillRect(0, 0, 64, 96);
+      for (let y = 0; y < 96; y += 8) {
+        ctx.fillStyle = 'rgba(130,118,96,0.18)'; ctx.fillRect(0, y, 64, 1);
+        for (let x = (y % 16 === 0 ? 0 : 8); x < 64; x += 16) {
+          ctx.fillRect(x, y, 1, 8);
+        }
+      }
+      ctx.fillStyle = '#e8dfcc'; ctx.fillRect(0, 0, 64, 4); ctx.fillRect(0, 60, 64, 2);
+      for (const wx of [9, 39]) {
+        drawPixelWindow(ctx, wx, 11, 15, 17, { panesY: 2, frame: '#e8dfcc', glass: '#25313b', sash: '#dad2c0' });
+        drawPixelWindow(ctx, wx, 36, 15, 18, { panesY: 2, frame: '#e8dfcc', glass: '#25313b', sash: '#dad2c0' });
+        drawPixelWindow(ctx, wx, 67, 16, 25, { panesY: 2, arch: true, frame: '#e8dfcc', glass: '#232c33', sash: '#dad2c0' });
+      }
+    } else if (st === 'markt_nw_yellow') {
+      ctx.fillStyle = '#e6cc84'; ctx.fillRect(0, 0, 64, 96);
+      ctx.fillStyle = '#f2ead4'; ctx.fillRect(0, 0, 64, 4); ctx.fillRect(0, 63, 64, 3);
+      for (const wx of [9, 39]) {
+        drawPixelWindow(ctx, wx, 11, 15, 18, { panesY: 2, frame: '#f2ead4', glass: '#24313d', sash: '#ece4ce' });
+        drawPixelWindow(ctx, wx, 37, 15, 19, { panesY: 2, frame: '#f2ead4', glass: '#24313d', sash: '#ece4ce' });
+      }
+      ctx.fillStyle = '#3a352f'; ctx.fillRect(0, 66, 64, 30);
+      ctx.fillStyle = '#253038'; ctx.fillRect(6, 71, 22, 21); ctx.fillRect(36, 71, 22, 21);
+      ctx.fillStyle = '#e6cc84'; ctx.fillRect(30, 66, 4, 30);
+    } else if (st === 'markt_south_orange') {
+      ctx.fillStyle = '#be7344'; ctx.fillRect(0, 0, 64, 96);
+      ctx.fillStyle = '#d49468'; ctx.fillRect(0, 0, 64, 4);
+      ctx.fillStyle = '#7d4d32'; ctx.fillRect(0, 63, 64, 3);
+      for (const wx of [9, 39]) {
+        drawPixelWindow(ctx, wx, 11, 14, 18, { panesY: 2, frame: '#6f452d', glass: '#242e38', sash: '#e6d8c4' });
+        drawPixelWindow(ctx, wx, 37, 14, 19, { panesY: 2, frame: '#6f452d', glass: '#242e38', sash: '#e6d8c4' });
+      }
+      ctx.fillStyle = '#362820'; ctx.fillRect(0, 66, 64, 30);
+      ctx.fillStyle = '#242d35'; ctx.fillRect(6, 71, 22, 21); ctx.fillRect(36, 71, 22, 21);
     } else {
       const fl = spec.floors || 3;
       const bandH = Math.floor(62 / (fl - 1));
@@ -6096,15 +6458,21 @@ function buildMarktHouse(group, b, spec, fh) {
   });
 
   const wallMat = new THREE.MeshLambertMaterial({ map: wallTex });
-  const bodyGeo = extrudePolygonWithNormalizedUV(shape, h, 5.2);
+  const bayU = (texW === 128) ? 9.6 : 4.6;
+  const bodyGeo = extrudePolygonWithNormalizedUV(shape, h, bayU);
   const body = new THREE.Mesh(bodyGeo, [roofMat, wallMat]);
   body.castShadow = body.receiveShadow = true;
   group.add(body);
 
   addPolygonRoof(group, b.outer, h, 4.0, roofMat);
 
-  // Marktplatz-Fassade exakt finden & 3D-Details (Giebel, Erker, Balkone, Schilder) bündig ausrichten!
-  const fe = findFacadeEdge(b.outer, 2.0, 4.0);
+  let preferDir = null;
+  if (spec.side === 'east') preferDir = { x: -1, z: 0 };
+  else if (spec.side === 'south') preferDir = { x: 0, z: -1 };
+  else if (spec.side === 'north') preferDir = { x: 0, z: 1 };
+  else if (spec.side === 'west') preferDir = { x: 1, z: 0 };
+
+  const fe = findFacadeEdge(b.outer, 2.0, 4.0, preferDir);
   if (!fe) return;
 
   const facade = new THREE.Group();
@@ -6112,51 +6480,204 @@ function buildMarktHouse(group, b, spec, fh) {
   facade.rotation.y = fe.rotY;
   group.add(facade);
 
-  // Hilfsfunktion für 3D-Renaissance-Stufengiebel (bündig an der Platzfassade)
-  function addSteppedGable(xOff, width, height, fillHex, trimHex) {
+  function addRoofDormers(count, opts = {}) {
+    const n = Math.max(1, count || 2);
+    const dWallMat = new THREE.MeshLambertMaterial({ color: opts.wallHex || 0xdcd6c6 });
+    const dFrameMat = new THREE.MeshLambertMaterial({ color: opts.frameHex || 0xf0ece0 });
+    const dCapMat = opts.capMat || roofMat;
+    const span = Math.max(2.6, Math.min(fe.len - 2.4, fe.len * 0.78));
+    for (let i = 0; i < n; i++) {
+      const dx = n === 1 ? 0 : (-span * 0.5 + (i / (n - 1)) * span);
+      const dw = opts.w || 1.45, dh = opts.h || 1.55, dd = 1.6;
+      const dormer = new THREE.Group();
+      dormer.position.set(dx, h + 1.05, -1.05);
+      const box = new THREE.Mesh(new THREE.BoxGeometry(dw, dh, dd), dWallMat);
+      box.castShadow = true;
+      dormer.add(box);
+      const winFr = new THREE.Mesh(new THREE.BoxGeometry(dw * 0.72, dh * 0.68, 0.10), dFrameMat);
+      winFr.position.set(0, -0.02, dd * 0.5 + 0.02);
+      dormer.add(winFr);
+      const winGl = new THREE.Mesh(new THREE.BoxGeometry(dw * 0.56, dh * 0.54, 0.12), M.dark);
+      winGl.position.set(0, -0.02, dd * 0.5 + 0.04);
+      dormer.add(winGl);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(dw * 0.78, opts.tri ? 1.05 : 0.75, 4), dCapMat);
+      cap.rotation.y = Math.PI / 4;
+      cap.position.set(0, dh * 0.5 + (opts.tri ? 0.52 : 0.36), 0);
+      dormer.add(cap);
+      facade.add(dormer);
+    }
+  }
+
+  function addVoluteGable(xOff, width, height, fillHex, trimHex, darkTrimHex) {
     const fMat = new THREE.MeshLambertMaterial({ color: fillHex });
     const tMat = new THREE.MeshLambertMaterial({ color: trimHex });
+    const dMat = new THREE.MeshLambertMaterial({ color: darkTrimHex });
     const tiers = [
-      { w: width,        th: height * 0.42, y: h + height * 0.21 },
-      { w: width * 0.70, th: height * 0.34, y: h + height * 0.59 },
-      { w: width * 0.40, th: height * 0.24, y: h + height * 0.88 }
+      { w: width,        th: height * 0.38, y: h + height * 0.19 },
+      { w: width * 0.68, th: height * 0.32, y: h + height * 0.54 },
+      { w: width * 0.38, th: height * 0.22, y: h + height * 0.81 }
     ];
-    for (const t of tiers) {
-      const box = new THREE.Mesh(new THREE.BoxGeometry(t.w, t.th, 0.48), fMat);
-      box.position.set(xOff, t.y, -0.15);
+    for (let ti = 0; ti < tiers.length; ti++) {
+      const t = tiers[ti];
+      const box = new THREE.Mesh(new THREE.BoxGeometry(t.w, t.th, 0.52), fMat);
+      box.position.set(xOff, t.y, -0.14);
       box.castShadow = true;
       facade.add(box);
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(t.w + 0.3, 0.26, 0.58), tMat);
-      bar.position.set(xOff, t.y + t.th * 0.5, -0.12);
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(t.w + 0.34, 0.24, 0.62), tMat);
+      bar.position.set(xOff, t.y + t.th * 0.5, -0.10);
       facade.add(bar);
+      for (const sx of [-0.46, -0.16, 0.16, 0.46]) {
+        if (ti === 2 && Math.abs(sx) > 0.3) continue;
+        const pil = new THREE.Mesh(new THREE.BoxGeometry(0.18, t.th, 0.14), tMat);
+        pil.position.set(xOff + t.w * sx, t.y, 0.13);
+        facade.add(pil);
+      }
+      if (ti > 0) {
+        for (const sSign of [-1, 1]) {
+          const vol = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.44, 10), tMat);
+          vol.rotation.x = Math.PI / 2;
+          vol.position.set(xOff + sSign * (t.w * 0.5 + 0.22), t.y - t.th * 0.18, -0.10);
+          facade.add(vol);
+        }
+      }
     }
-    const gWin = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.5, 0.14), M.dark);
-    gWin.position.set(xOff, h + height * 0.32, 0.12);
-    facade.add(gWin);
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(width * 0.20, width * 0.20, 0.48, 12, 1, false, 0, Math.PI), fMat);
+    crown.rotation.z = Math.PI / 2;
+    crown.rotation.y = Math.PI / 2;
+    crown.position.set(xOff, h + height * 0.92, -0.12);
+    facade.add(crown);
+    const crownRim = new THREE.Mesh(new THREE.TorusGeometry(width * 0.20, 0.10, 6, 12, Math.PI), tMat);
+    crownRim.position.set(xOff, h + height * 0.92, 0.12);
+    facade.add(crownRim);
+    const finial = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.65, 6), dMat);
+    finial.position.set(xOff, h + height * 0.92 + width * 0.20 + 0.3, -0.05);
+    facade.add(finial);
+    for (const gx of [-width * 0.24, width * 0.24]) {
+      const wf = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.35, 0.12), tMat);
+      wf.position.set(xOff + gx, h + height * 0.20, 0.14);
+      facade.add(wf);
+      const wg = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.05, 0.14), M.dark);
+      wg.position.set(xOff + gx, h + height * 0.20, 0.16);
+      facade.add(wg);
+    }
+    const wfTop = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.25, 0.12), tMat);
+    wfTop.position.set(xOff, h + height * 0.55, 0.14);
+    facade.add(wfTop);
+    const wgTop = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.96, 0.14), M.dark);
+    wgTop.position.set(xOff, h + height * 0.55, 0.16);
+    facade.add(wgTop);
+  }
+
+  function addStadthausRenaissanceGable() {
+    const wMat = new THREE.MeshLambertMaterial({ color: 0xeeede7 });
+    const gMat = new THREE.MeshLambertMaterial({ color: 0x4f6e44 });
+    const gLight = new THREE.MeshLambertMaterial({ color: 0x67855a });
+    const gw = Math.min(14.5, fe.len * 0.72);
+    const xCenter = -fe.len * 0.13;
+    const baseH = 2.65;
+
+    const atticBase = new THREE.Mesh(new THREE.BoxGeometry(gw, baseH, 0.54), wMat);
+    atticBase.position.set(xCenter, h + baseH * 0.5, -0.14);
+    atticBase.castShadow = true;
+    facade.add(atticBase);
+    const cornice = new THREE.Mesh(new THREE.BoxGeometry(gw + 0.4, 0.26, 0.66), gMat);
+    cornice.position.set(xCenter, h + 0.13, -0.08);
+    facade.add(cornice);
+    const upperBand = new THREE.Mesh(new THREE.BoxGeometry(gw + 0.3, 0.22, 0.64), gMat);
+    upperBand.position.set(xCenter, h + baseH, -0.08);
+    facade.add(upperBand);
+
+    const bays = 6;
+    const bayW = gw / bays;
+    for (let i = 0; i <= bays; i++) {
+      const px = xCenter - gw * 0.5 + i * bayW;
+      const pil = new THREE.Mesh(new THREE.BoxGeometry(0.20, baseH, 0.16), gMat);
+      pil.position.set(px, h + baseH * 0.5, 0.15);
+      facade.add(pil);
+    }
+    for (let i = 0; i < bays; i++) {
+      const bx = xCenter - gw * 0.5 + (i + 0.5) * bayW;
+      const archRing = new THREE.Mesh(new THREE.TorusGeometry(bayW * 0.42, 0.085, 6, 12, Math.PI), gMat);
+      archRing.position.set(bx, h + baseH - bayW * 0.42 - 0.18, 0.16);
+      facade.add(archRing);
+      if (i >= 1 && i <= 4) {
+        const wf = new THREE.Mesh(new THREE.BoxGeometry(bayW * 0.62, 1.35, 0.12), gMat);
+        wf.position.set(bx, h + 1.05, 0.14);
+        facade.add(wf);
+        const wg = new THREE.Mesh(new THREE.BoxGeometry(bayW * 0.48, 1.08, 0.14), M.dark);
+        wg.position.set(bx, h + 1.05, 0.16);
+        facade.add(wg);
+      }
+    }
+
+    const cTiers = [
+      { w: gw * 0.64, th: 1.55, y: h + baseH + 0.78 },
+      { w: gw * 0.44, th: 1.45, y: h + baseH + 2.28 },
+      { w: gw * 0.25, th: 1.15, y: h + baseH + 3.55 }
+    ];
+    for (let ti = 0; ti < cTiers.length; ti++) {
+      const t = cTiers[ti];
+      const tBox = new THREE.Mesh(new THREE.BoxGeometry(t.w, t.th, 0.50), wMat);
+      tBox.position.set(xCenter, t.y, -0.14);
+      tBox.castShadow = true;
+      facade.add(tBox);
+      const tCap = new THREE.Mesh(new THREE.BoxGeometry(t.w + 0.28, 0.20, 0.60), gMat);
+      tCap.position.set(xCenter, t.y + t.th * 0.5, -0.10);
+      facade.add(tCap);
+      const ribs = ti === 0 ? 5 : (ti === 1 ? 4 : 3);
+      for (let r = 0; r < ribs; r++) {
+        const rx = xCenter - t.w * 0.46 + (r / (ribs - 1)) * (t.w * 0.92);
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(0.15, t.th, 0.14), gMat);
+        rib.position.set(rx, t.y, 0.13);
+        facade.add(rib);
+      }
+      for (const sSign of [-1, 1]) {
+        const scallop = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.09, 6, 12, Math.PI), gMat);
+        scallop.position.set(xCenter + sSign * (t.w * 0.5 + 0.48), t.y - t.th * 0.42, 0.10);
+        facade.add(scallop);
+        const scFill = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.54, 0.40, 12, 1, false, 0, Math.PI), wMat);
+        scFill.rotation.z = Math.PI / 2;
+        scFill.rotation.y = Math.PI / 2;
+        scFill.position.set(xCenter + sSign * (t.w * 0.5 + 0.48), t.y - t.th * 0.42, -0.12);
+        facade.add(scFill);
+      }
+    }
+    const peakY = h + baseH + 4.15;
+    const peakArch = new THREE.Mesh(new THREE.TorusGeometry(gw * 0.12, 0.10, 6, 12, Math.PI), gMat);
+    peakArch.position.set(xCenter, peakY, 0.10);
+    facade.add(peakArch);
+    const statue = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.20, 1.05, 8), gLight);
+    statue.position.set(xCenter, peakY + gw * 0.12 + 0.52, -0.05);
+    facade.add(statue);
+
+    for (const sSign of [-1, 1]) {
+      const fx = xCenter + sSign * (gw * 0.5 - 0.72);
+      const sideArch = new THREE.Mesh(new THREE.TorusGeometry(0.74, 0.10, 6, 14, Math.PI), gMat);
+      sideArch.position.set(fx, h + baseH + 0.05, 0.12);
+      facade.add(sideArch);
+      const sideFill = new THREE.Mesh(new THREE.CylinderGeometry(0.70, 0.70, 0.42, 12, 1, false, 0, Math.PI), wMat);
+      sideFill.rotation.z = Math.PI / 2;
+      sideFill.rotation.y = Math.PI / 2;
+      sideFill.position.set(fx, h + baseH + 0.05, -0.12);
+      facade.add(sideFill);
+    }
   }
 
   if (st === 'markt_stadthaus') {
-    // Weiß-moosgrüner Stufengiebel + 1 einzelnes, richtig herum lesbares rotes "Tourist-Information"-Schild
-    addSteppedGable(0, Math.min(11.5, fe.len * 0.72), 5.2, 0xeeede7, 0x4f6e44);
-    const signTex = pxCanvasTex(160, 28, (ctx) => {
-      ctx.fillStyle = '#eeede7'; ctx.fillRect(0, 0, 160, 28);
-      ctx.fillStyle = '#cf2e28'; ctx.font = 'bold 14px system-ui'; ctx.textAlign = 'center';
-      ctx.fillText('Tourist-Information', 80, 19);
+    addStadthausRenaissanceGable();
+    const signTex = pxCanvasTex(180, 30, (ctx) => {
+      ctx.fillStyle = '#eeede7'; ctx.fillRect(0, 0, 180, 30);
+      ctx.fillStyle = '#cf2e28'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center';
+      ctx.fillText('Tourist-Information', 90, 21);
     });
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 0.95), new THREE.MeshLambertMaterial({ map: signTex }));
-    sign.position.set(0, 5.1, 0.12);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 0.95), new THREE.MeshLambertMaterial({ map: signTex }));
+    sign.position.set(-fe.len * 0.06, 5.15, 0.12);
     facade.add(sign);
   } else if (st === 'markt_cranach') {
-    // Bei breiter Fassade zwei altrosa Volutengiebel nebeneinander (Cranachhaus + Markt 12!)
-    if (fe.len > 15) {
-      const gw = Math.min(8.6, fe.len * 0.42);
-      addSteppedGable(-fe.len * 0.24, gw, 4.8, 0x9c9791, 0xd8978b);
-      addSteppedGable( fe.len * 0.24, gw, 4.8, 0x9c9791, 0xd8978b);
-    } else {
-      addSteppedGable(0, Math.min(9.5, fe.len * 0.78), 4.8, 0x9c9791, 0xd8978b);
-    }
+    addVoluteGable(0, Math.min(8.6, fe.len * 0.72), 4.9, 0xa8a096, 0xe6a374, 0xc77f52);
+  } else if (st === 'markt_ost12') {
+    addVoluteGable(0, Math.min(8.4, fe.len * 0.68), 4.8, 0xb4bec2, 0xcfd9dd, 0x8f9ea5);
   } else if (st === 'markt_hofapotheke') {
-    // Rotbrauner 3D-Renaissance-Erker + einzelner "HOFAPOTHEKE"-Schriftzug + rotes Apotheken-"A"
     const erkerMat = new THREE.MeshLambertMaterial({ color: 0x8a4236 });
     const erker = new THREE.Mesh(new THREE.BoxGeometry(2.4, 3.2, 1.35), erkerMat);
     erker.position.set(0, 5.8, 0.65);
@@ -6191,8 +6712,8 @@ function buildMarktHouse(group, b, spec, fh) {
     const aSign = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.95), new THREE.MeshLambertMaterial({ map: aTex }));
     aSign.position.set(-4.6, 2.8, 0.14);
     facade.add(aSign);
+    addRoofDormers(spec.dormers || 3, { wallHex: 0xe3dece, frameHex: 0x8c3d32 });
   } else if (st === 'markt_elephant') {
-    // Hotel Elephant: klassizistischer Frontbalkon + "HOTEL ELEPHANT"-Frieze + hängende blaue Fahnen
     const eBalc = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.35, 1.45), M.trimLight);
     eBalc.position.set(0, 5.4, 0.72);
     facade.add(eBalc);
@@ -6212,15 +6733,24 @@ function buildMarktHouse(group, b, spec, fh) {
       fl.position.set(fx, 8.6, 0.25);
       facade.add(fl);
     }
+    addRoofDormers(spec.dormers || 4, { wallHex: 0xe8e4d8, frameHex: 0xd6d0c0, capMat: M.slate });
   } else if (st === 'markt_baer') {
-    const bTex = pxCanvasTex(160, 28, (ctx) => {
-      ctx.fillStyle = '#8c3a32'; ctx.fillRect(0, 0, 160, 28);
-      ctx.fillStyle = '#f2d98d'; ctx.font = 'bold 12px serif'; ctx.textAlign = 'center';
-      ctx.fillText('ZUM SCHWARZEN BÄREN', 80, 18);
+    const bTex = pxCanvasTex(180, 28, (ctx) => {
+      ctx.fillStyle = '#eae5d8'; ctx.fillRect(0, 0, 180, 28);
+      ctx.fillStyle = '#8c3a32'; ctx.fillRect(0, 0, 180, 3); ctx.fillRect(0, 25, 180, 3);
+      ctx.fillStyle = '#5a231d'; ctx.font = 'bold 13px serif'; ctx.textAlign = 'center';
+      ctx.fillText('ZUM SCHWARZEN BÄREN', 90, 19);
     });
-    const bSign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 0.8), new THREE.MeshLambertMaterial({ map: bTex }));
-    bSign.position.set(0, 4.5, 0.12);
+    const bSign = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 0.78), new THREE.MeshLambertMaterial({ map: bTex }));
+    bSign.position.set(0, 4.65, 0.12);
     facade.add(bSign);
+    addRoofDormers(spec.dormers || 3, { wallHex: 0x454a52, frameHex: 0xd9d2c4, capMat: M.slate, w: 1.5, h: 1.6 });
+  } else if (st === 'markt_nw_yellow') {
+    addRoofDormers(spec.dormers || 3, { wallHex: 0x555c66, frameHex: 0xf2ead4, capMat: M.slate, tri: true });
+  } else if (spec.dormers && spec.dormers > 0) {
+    const wHex = parseInt((spec.wall || '#dcd6c6').replace('#', ''), 16) || 0xdcd6c6;
+    const fHex = parseInt((spec.trim || '#f0ece0').replace('#', ''), 16) || 0xf0ece0;
+    addRoofDormers(spec.dormers, { wallHex: wHex, frameHex: fHex });
   }
 }
 
@@ -6266,8 +6796,8 @@ function addLandmarkBuilding(b, spec) {
     buildDNT(group, b, spec, fh);
   } else if (spec.style === 'townhall') {
     buildRathaus(group, b, spec, fh);
-  } else if (b.id === 1376683297 || spec.style === 'markt_cranach') {
-    buildMarktHouse(group, b, { ...spec, style: 'markt_cranach', wall: '#9c9791', trim: '#d8978b', roofColor: '#4a4e54' }, fh);
+} else if (b.id === 1376683297 || spec.style === 'markt_cranach') {
+    buildMarktHouse(group, b, { ...spec, style: 'markt_cranach', wall: '#a8a096', trim: '#e6a374', roofColor: '#4a4e54', side: 'east' }, fh);
   } else if (spec.style && spec.style.startsWith('markt_')) {
     buildMarktHouse(group, b, spec, fh);
   } else {
@@ -6358,6 +6888,7 @@ function clearWorld() {
   roadMeshes = [];
   roadDrawList = [];
   theatreLights = [];
+  walkableSurfaces = [];
   drivableRoadWays = [];
   roadSpatialGrid = new Map();
   osmBusStops = [];
@@ -7105,6 +7636,7 @@ function blockedByBus(wx, wz, feet, radius = 0.35) {
 
 function blocked(x, z, feet = player.y, radius = 0.35) {
   if (blockedByBus(x, z, feet, radius)) return true;
+  if (blockedByWalkableSurfaces(x, z, feet, radius)) return true;
   return [[0,0],[radius,0],[-radius,0],[0,radius],[0,-radius]].some(([dx, dz]) => {
     const o = buildingAt(x + dx, z + dz);
     return o && feet < o.userData.top - 0.35 && feet + 1.8 > (o.userData.base ?? -Infinity);
@@ -7637,7 +8169,11 @@ const player = {
 };
 
 function groundY(x, z) {
-  return terrainHeight(x, z);
+  const base = terrainHeight(x, z);
+  const isWheelchair = !!(currentChar && currentChar.wheelchair);
+  const surf = sampleWalkableSurfaces(x, z, isWheelchair);
+  if (surf.onAnyAllowed && surf.y > base) return surf.y;
+  return base;
 }
 
 // ===========================================================================
