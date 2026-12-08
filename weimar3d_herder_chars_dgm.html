@@ -90,6 +90,29 @@ body.in-menu #ui,body.in-menu #compass,body.in-menu #mini,body.in-menu #streetba
 .menu-file-btn:hover{background:rgba(255,255,255,.15);border-color:#e5ba4f}
 .menu-file-btn input[type="file"]{display:none}
 #mainMenu.dragover .menu-card{border-color:#e5ba4f;box-shadow:0 0 0 2px rgba(229,186,79,.35),0 28px 80px rgba(0,0,0,.62)}
+#mapHead button.active{background:#e5ba4f;color:#11161d;border-color:#f7dc8c;font-weight:700}
+#lampEditorPanel{position:absolute;left:12px;top:12px;bottom:12px;width:286px;max-width:calc(100% - 24px);background:#10161df2;color:#f4f1ea;border:1px solid #ffffff2b;border-radius:10px;padding:12px;box-sizing:border-box;display:none;flex-direction:column;gap:10px;overflow-y:auto;z-index:4;box-shadow:0 14px 36px #000b}
+#lampEditorPanel.open{display:flex}
+.le-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding-bottom:8px;border-bottom:1px solid #ffffff1c}
+.le-title{font-weight:700;font-size:14px;color:#ffd54a}
+.le-count{font-family:monospace;font-size:11px;color:#bfe0ff}
+.le-section{background:#ffffff08;border:1px solid #ffffff16;border-radius:8px;padding:9px}
+.le-label{display:block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#d6dce4;margin-bottom:6px}
+.le-row{display:flex;gap:6px}
+.le-btn{flex:1;background:#222e3c;color:#f3f5f7;border:1px solid #ffffff29;border-radius:6px;padding:6px 8px;font-size:12px;font-weight:600;cursor:pointer;text-align:center}
+.le-btn:hover{background:#304154;border-color:#ffd54a}
+.le-btn.active,.le-btn.accent{background:#e5ba4f;color:#11161d;border-color:#f5d882}
+.le-btn.danger{background:#442326;border-color:#9e474e;color:#ffd5d8}
+.le-btn.danger:hover{background:#5e2c31;border-color:#ff7a84}
+.le-file-label{display:inline-flex;align-items:center;justify-content:center}
+.le-file-label input[type="file"]{display:none}
+.le-select{width:100%;background:#1a232e;color:#f4f1ea;border:1px solid #ffffff2b;border-radius:6px;padding:6px 8px;font-size:12px;outline:none}
+.le-help{margin-top:6px;font-size:11px;line-height:1.35;color:#b7c2ce}
+.le-coords{font-family:monospace;font-size:11px;color:#bfe0ff;margin-bottom:6px;line-height:1.4}
+.le-slider-row{display:flex;justify-content:space-between;font-size:12px;margin-top:5px;color:#e6ebf0}
+.le-mono{font-family:monospace;color:#ffd54a}
+#lampEditorPanel input[type="range"]{width:100%;accent-color:#e5ba4f;margin-top:2px}
+.le-toast{margin-top:7px;min-height:16px;font-size:11px;color:#7ee39b}
 </style>
 </head>
 <body>
@@ -125,6 +148,7 @@ body.in-menu #ui,body.in-menu #compass,body.in-menu #mini,body.in-menu #streetba
   <div>Klick ins Bild: Maus steuern · Esc: lösen<br>WASD bewegen · Shift schnell · V 1./3. Person<br>F fliegen/laufen · Leertaste springen/steigen · C sinken<br>Tab Karte (Schnellreise) · E Bus · R Türen · G Rampe · T Bus-Reset · ^ Konsole</div>
   <button id="retry">OSM neu laden</button>
   <button id="mapOpen">Karte (Tab)</button>
+  <button id="lampEdOpen">Laternen (L)</button>
   <button id="charOpen">Charakter</button>
   <button id="viewBtn">Perspektive (V)</button><br>
   Oder gespeicherte Overpass-JSON-Datei:<br><input type="file" id="file" accept=".json">
@@ -135,10 +159,76 @@ body.in-menu #ui,body.in-menu #compass,body.in-menu #mini,body.in-menu #streetba
 </div>
 <div id="mapOverlay">
   <div id="mapHead">
-    <div><span class="title">Weimar Karte – Schnellreise-Marker</span> <span class="hint">· Mausrad: Zoom · Ziehen: Verschieben · Klick auf Pin: Schnellreise</span></div>
-    <div><button id="mapCenter">Spieler zentrieren</button><button id="mapClose">Schließen (Tab / Esc)</button></div>
+    <div>
+      <span class="title" id="mapTitle">Weimar Karte – Schnellreise-Marker</span>
+      <span class="hint" id="mapHint">· Mausrad: Zoom · Ziehen: Verschieben · Klick auf Pin: Schnellreise</span>
+    </div>
+    <div>
+      <button id="mapLampToggle">Laternen-Editor (L)</button>
+      <button id="mapCenter">Spieler zentrieren</button>
+      <button id="mapClose">Schließen (Tab / Esc)</button>
+    </div>
   </div>
-  <div id="mapWrap"><canvas id="worldMap"></canvas></div>
+  <div id="mapWrap">
+    <canvas id="worldMap"></canvas>
+    <aside id="lampEditorPanel" aria-label="Straßenlaternen-Editor">
+      <div class="le-head">
+        <span class="le-title">Straßenlaternen-Editor</span>
+        <span class="le-count" id="lampEdCount">0 Laternen</span>
+      </div>
+      <div class="le-section">
+        <div class="le-label">Werkzeug</div>
+        <div class="le-row">
+          <button id="lampToolPlace" type="button" class="le-btn active">Platzieren</button>
+          <button id="lampToolSelect" type="button" class="le-btn">Auswählen / Ziehen</button>
+        </div>
+        <div class="le-help">Klick auf Karte setzt Laterne · Ziehen verschiebt · Rechtsklick löscht</div>
+      </div>
+      <div class="le-section">
+        <label class="le-label" for="lampStyleSelect">Laternen-Typ</label>
+        <select id="lampStyleSelect" class="le-select">
+          <option value="double_historic">Marktplatz-Doppellaterne (Grün)</option>
+          <option value="classic_lantern">Theaterplatz-Laterne (Historisch)</option>
+          <option value="altstadt_globe">Altstadt-Kandelaber (Einzelkugel)</option>
+          <option value="modern_street">Moderne Straßenlaterne (LED-Arm)</option>
+        </select>
+      </div>
+      <div class="le-section">
+        <div class="le-row">
+          <button id="lampDropPlayer" type="button" class="le-btn accent">+ Bei Spieler</button>
+          <button id="lampUndo" type="button" class="le-btn">Rückgängig</button>
+        </div>
+        <div class="le-row" style="margin-top:6px">
+          <button id="lampResetDefault" type="button" class="le-btn">Markt-Standard</button>
+          <button id="lampClearAll" type="button" class="le-btn danger">Alle löschen</button>
+        </div>
+      </div>
+      <div class="le-section" id="lampSelectedBox" style="display:none">
+        <div class="le-label">Ausgewählte Laterne</div>
+        <div class="le-coords" id="lampSelCoords">–</div>
+        <label class="le-slider-row"><span>Drehung</span><span id="lampYawVal" class="le-mono">0°</span></label>
+        <input id="lampYawRange" type="range" min="0" max="355" step="5" value="0">
+        <label class="le-slider-row"><span>Lichtstärke</span><span id="lampPowerVal" class="le-mono">1.0×</span></label>
+        <input id="lampPowerRange" type="range" min="0.4" max="2.2" step="0.1" value="1.0">
+        <div class="le-row" style="margin-top:8px">
+          <button id="lampTeleport" type="button" class="le-btn">Hin-teleportieren</button>
+          <button id="lampDeleteSel" type="button" class="le-btn danger">Löschen</button>
+        </div>
+      </div>
+      <div class="le-section">
+        <div class="le-label">Export / Import</div>
+        <div class="le-row">
+          <button id="lampCopyJson" type="button" class="le-btn">JSON kopieren</button>
+          <button id="lampCopyJs" type="button" class="le-btn">JS-Code kopieren</button>
+        </div>
+        <div class="le-row" style="margin-top:6px">
+          <button id="lampDownloadJson" type="button" class="le-btn">JSON speichern</button>
+          <label class="le-btn le-file-label">JSON laden<input id="lampImportFile" type="file" accept=".json"></label>
+        </div>
+        <div id="lampEdToast" class="le-toast"></div>
+      </div>
+    </aside>
+  </div>
 </div>
 <div id="mapTip"></div>
 <canvas id="compass" width="600" height="36"></canvas>
@@ -351,6 +441,12 @@ let timeScale = 20;    // Skyrim-Timescale: 20x Echtzeit (72 Min = 24h)
 let sunDir = [200, 280, 150];
 let moonDir = [-200, -280, 150];
 let theatreLights = [];
+let customLampLights = [];
+let customLampGroup = new THREE.Group();
+scene.add(customLampGroup);
+let streetLamps = [];
+let marktDefaultLamps = null;
+let marktPaveTopAbsY = null;
 
 let busNightFactor = 0;
 let busBraking = false;
@@ -487,6 +583,10 @@ function updateDayNight(dt = 0) {
   for (const l of theatreLights) {
     l.light.intensity = 28 * lampFactor;
     l.bulbMat.color.setHex(lampFactor > 0.08 ? 0xffe29a : 0xd8e0e6);
+  }
+  for (const l of customLampLights) {
+    l.light.intensity = 28 * (l.power || 1) * lampFactor;
+    l.bulbMat.color.setHex(lampFactor > 0.08 ? (l.warmHex || 0xffe29a) : 0xd8e0e6);
   }
   if (linienbus) linienbus.setNightFactor(busNightFactor, busBraking);
 
@@ -1286,7 +1386,7 @@ function detectExtraLandmark(tags, outer) {
       return { name: name || 'Cranachhaus (Markt 11)', style: 'markt_cranach', height: 12.2, roof: 'gable', roofColor: '#4a4e54', wall: '#a8a096', trim: '#e6a374', feature: 'markt_cranach', side: 'east' };
     }
     if (street === 'Markt' && hNum === 12) {
-      return { name: name || 'Markt 12', style: 'markt_ost12', height: 12.2, roof: 'gable', roofColor: '#4a4e54', wall: '#b4bec2', trim: '#cfd9dd', feature: 'markt_ost12', side: 'east' };
+      return { name: name || 'Markt 12', style: 'markt_ost12', height: 12.2, roof: 'gable', roofColor: '#4a4e54', wall: '#a8a096', trim: '#c2d0d6', feature: 'markt_ost12', side: 'east' };
     }
     if (street === 'Markt' && (hNum === 13 || hNum === 14)) {
       return { name: name || 'Markt ' + hnr, style: 'markt_house', height: 11.6, roof: 'gable', roofColor: '#454a52', wall: '#e8d59a', trim: '#f2eee4', floors: 3, side: 'east' };
@@ -5881,20 +5981,73 @@ function buildRathaus(group, b, spec, fh) {
   }
 
   const localPts = b.outer.map(p => worldToWrap(p.x, -p.y));
-  let rawMaxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  let rawMinX = Infinity, rawMaxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   for (const lp of localPts) {
+    if (lp.lx < rawMinX) rawMinX = lp.lx;
     if (lp.lx > rawMaxX) rawMaxX = lp.lx;
     if (lp.lz < minZ) minZ = lp.lz;
     if (lp.lz > maxZ) maxZ = lp.lz;
   }
-  const eastLxs = localPts.filter(p => p.lx > rawMaxX - 3.6).map(p => p.lx).sort((a, b2) => a - b2);
-  const facadeX = eastLxs.length ? eastLxs[Math.floor(eastLxs.length * 0.5)] : rawMaxX;
-  const flatOuter = localPts.map(lp => {
-    const lx = (lp.lx > rawMaxX - 3.8) ? facadeX : lp.lx;
-    const w = wrapToWorld(lx, lp.lz);
+  const depthX = Math.max(1, rawMaxX - rawMinX);
+  let area2 = 0;
+  for (let i = 0; i < localPts.length; i++) {
+    const a = localPts[i], q = localPts[(i + 1) % localPts.length];
+    area2 += a.lx * q.lz - q.lx * a.lz;
+  }
+  const outSign = area2 >= 0 ? 1 : -1;
+
+  let facadeX = -Infinity;
+  const isEastVert = new Array(localPts.length).fill(false);
+  for (let i = 0; i < localPts.length; i++) {
+    const a = localPts[i], q = localPts[(i + 1) % localPts.length];
+    const edx = q.lx - a.lx, edz = q.lz - a.lz;
+    const len = Math.hypot(edx, edz);
+    if (len < 0.05) continue;
+    const nx = outSign * (edz / len);
+    const mx = (a.lx + q.lx) * 0.5;
+    if (nx > 0.65 && len >= 4.0 && mx > facadeX) facadeX = mx;
+    if (nx > 0.35 && mx > rawMinX + depthX * 0.25) {
+      isEastVert[i] = true;
+      isEastVert[(i + 1) % localPts.length] = true;
+    }
+  }
+  if (!Number.isFinite(facadeX)) {
+    const eastLxs = localPts.filter(p => p.lx > rawMaxX - 3.6).map(p => p.lx).sort((a, b2) => a - b2);
+    facadeX = eastLxs.length ? eastLxs[Math.floor(eastLxs.length * 0.5)] : rawMaxX;
+  }
+  for (let i = 0; i < localPts.length; i++) {
+    if (localPts[i].lx > facadeX - 2.2) isEastVert[i] = true;
+  }
+
+  const snapped = localPts.map((lp, i) => ({ lx: isEastVert[i] ? facadeX : lp.lx, lz: lp.lz }));
+  const dedup = [];
+  for (const pt of snapped) {
+    const prev = dedup[dedup.length - 1];
+    if (!prev || Math.hypot(pt.lx - prev.lx, pt.lz - prev.lz) > 0.15) dedup.push(pt);
+  }
+  if (dedup.length > 2 && Math.hypot(dedup[0].lx - dedup[dedup.length - 1].lx, dedup[0].lz - dedup[dedup.length - 1].lz) <= 0.15) dedup.pop();
+  const cleanedLocal = [];
+  for (let i = 0; i < dedup.length; i++) {
+    const prev = dedup[(i - 1 + dedup.length) % dedup.length];
+    const curr = dedup[i];
+    const next = dedup[(i + 1) % dedup.length];
+    if (Math.abs(prev.lx - facadeX) < 0.05 && Math.abs(curr.lx - facadeX) < 0.05 && Math.abs(next.lx - facadeX) < 0.05) continue;
+    cleanedLocal.push(curr);
+  }
+  const finalLocal = cleanedLocal.length >= 3 ? cleanedLocal : dedup;
+  const flatOuter = finalLocal.map(lp => {
+    const w = wrapToWorld(lp.lx, lp.lz);
     return new THREE.Vector2(w.x, -w.z);
   });
   const flatShape = new THREE.Shape(flatOuter);
+  let eastMinZ = Infinity, eastMaxZ = -Infinity;
+  for (const lp of finalLocal) {
+    if (Math.abs(lp.lx - facadeX) < 0.2) {
+      if (lp.lz < eastMinZ) eastMinZ = lp.lz;
+      if (lp.lz > eastMaxZ) eastMaxZ = lp.lz;
+    }
+  }
+  if (!Number.isFinite(eastMinZ) || !Number.isFinite(eastMaxZ)) { eastMinZ = minZ; eastMaxZ = maxZ; }
 
   const fbb = boundsOf(flatOuter);
   const rathColObj = {
@@ -5948,7 +6101,7 @@ function buildRathaus(group, b, spec, fh) {
   wrap.rotation.y = eastAngle;
   group.add(wrap);
 
-  const midZ = (minZ + maxZ) / 2;
+  const midZ = (eastMinZ + eastMaxZ) / 2;
   const stoneMat = new THREE.MeshLambertMaterial({ color: 0xdad2be });
   const stoneDarkMat = new THREE.MeshLambertMaterial({ color: 0xbcb39d });
   const trimMat  = new THREE.MeshLambertMaterial({ color: 0xeee8d8 });
@@ -5985,36 +6138,58 @@ function buildRathaus(group, b, spec, fh) {
   marktFloor.receiveShadow = true;
   wrap.add(marktFloor);
 
-  const landingRise = 0.78;
-  const landingTop = floorTopY + landingRise;
-  const porchW = 10.4;
-  const porchD = 3.1;
-  const landingD = porchD + 0.45;
+  function localSurfaceY(lx, lz) {
+    const w = wrapToWorld(lx, lz);
+    return Math.max(floorTopY, terrainHeight(w.x, w.z) + 0.14 - baseY);
+  }
+  const porchW = 10.4, porchD = 3.1, landingD = porchD + 0.45;
+  const rampLen = 11.4, rampW = 2.45;
+  const rampZStart = midZ + porchW * 0.5 + rampLen;
+  const rampZEnd   = midZ + porchW * 0.5;
+  const rampX0 = facadeX + 0.05, rampX1 = facadeX + 0.05 + rampW;
+  const stairRun = 2.05, stairSteps = 5;
+  const northZEnd = midZ - porchW * 0.5, northZStart = northZEnd - stairRun;
+
+  const southFootY = Math.max(localSurfaceY(rampX0, rampZStart), localSurfaceY(rampX1, rampZStart));
+  const eastFootY = Math.max(
+    localSurfaceY(facadeX + landingD + stairRun, midZ - porchW * 0.35),
+    localSurfaceY(facadeX + landingD + stairRun, midZ),
+    localSurfaceY(facadeX + landingD + stairRun, midZ + porchW * 0.35)
+  );
+  const northFootY = Math.max(localSurfaceY(facadeX + 0.3, northZStart), localSurfaceY(facadeX + landingD, northZStart));
+  let maxGroundUnderRamp = southFootY;
+  for (let k = 1; k <= 4; k++) {
+    maxGroundUnderRamp = Math.max(maxGroundUnderRamp, localSurfaceY(rampX0 + rampW * 0.5, rampZStart - (k / 4) * rampLen));
+  }
+  const entranceGroundY = localSurfaceY(facadeX + landingD * 0.5, midZ);
+  let landingTop = Math.max(entranceGroundY, eastFootY, northFootY, southFootY, maxGroundUnderRamp) + 0.85;
+  for (let k = 1; k <= 3; k++) {
+    const f = k / 4;
+    const gUnder = localSurfaceY(rampX0 + rampW * 0.5, rampZStart - f * rampLen) + 0.08;
+    if (southFootY + f * (landingTop - southFootY) < gUnder) {
+      landingTop = southFootY + (gUnder - southFootY) / f;
+    }
+  }
   const balcFloorY = landingTop + 4.75;
 
-  const uxW = ca, uzW = -sa;
-  const vxW = sa, vzW = ca;
+  const uxW = ca, uzW = -sa, vxW = sa, vzW = ca;
   function regLocalQuad(lx0, lx1, lz0, lz1, yLocal0, yLocal1, slopeAxis, wheelchairAllowed, kind) {
     const cw = wrapToWorld((lx0 + lx1) * 0.5, (lz0 + lz1) * 0.5);
     registerWalkableQuad({
-      cx: cw.x, cz: cw.z,
-      ux: uxW, uz: uzW,
-      vx: vxW, vz: vzW,
-      halfU: Math.abs(lx1 - lx0) * 0.5,
-      halfV: Math.abs(lz1 - lz0) * 0.5,
-      y0: baseY + yLocal0,
-      y1: baseY + yLocal1,
-      slopeAxis,
-      wheelchairAllowed,
-      kind
+      cx: cw.x, cz: cw.z, ux: uxW, uz: uzW, vx: vxW, vz: vzW,
+      halfU: Math.abs(lx1 - lx0) * 0.5, halfV: Math.abs(lz1 - lz0) * 0.5,
+      y0: baseY + yLocal0, y1: baseY + yLocal1, slopeAxis, wheelchairAllowed, kind
     });
   }
 
-  const podH = landingRise + 0.6;
+  const podH = 2.6;
   const podium = new THREE.Mesh(new THREE.BoxGeometry(landingD, podH, porchW), stoneMat);
   podium.position.set(facadeX + landingD * 0.5, landingTop - podH * 0.5, midZ);
   podium.castShadow = podium.receiveShadow = true;
   wrap.add(podium);
+  const podiumRim = new THREE.Mesh(new THREE.BoxGeometry(landingD + 0.12, 0.14, porchW + 0.12), trimMat);
+  podiumRim.position.set(facadeX + landingD * 0.5, landingTop - 0.07, midZ);
+  wrap.add(podiumRim);
   regLocalQuad(facadeX, facadeX + landingD, midZ - porchW * 0.5, midZ + porchW * 0.5, landingTop, landingTop, 'flat', true, 'landing');
 
   for (const dz of [-2.4, 0, 2.4]) {
@@ -6027,134 +6202,103 @@ function buildRathaus(group, b, spec, fh) {
   }
 
   const colH = balcFloorY - landingTop - 0.35;
-  const colZList = [-4.65, -1.55, 1.55, 4.65];
   const colX = facadeX + porchD - 0.32;
-  for (const dz of colZList) {
+  for (const dz of [-4.65, -1.55, 1.55, 4.65]) {
     const cBase = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.45, 0.68), stoneDarkMat);
-    cBase.position.set(colX, landingTop + 0.225, midZ + dz);
-    wrap.add(cBase);
+    cBase.position.set(colX, landingTop + 0.225, midZ + dz); wrap.add(cBase);
     const col = new THREE.Mesh(new THREE.BoxGeometry(0.48, colH, 0.48), stoneMat);
     col.position.set(colX, landingTop + 0.45 + colH * 0.5 - 0.2, midZ + dz);
-    col.castShadow = col.receiveShadow = true;
-    wrap.add(col);
+    col.castShadow = col.receiveShadow = true; wrap.add(col);
     const cap = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.28, 0.66), trimMat);
-    cap.position.set(colX, balcFloorY - 0.38, midZ + dz);
-    wrap.add(cap);
+    cap.position.set(colX, balcFloorY - 0.38, midZ + dz); wrap.add(cap);
     const pil = new THREE.Mesh(new THREE.BoxGeometry(0.32, colH + 0.35, 0.48), stoneMat);
-    pil.position.set(facadeX + 0.16, landingTop + (colH + 0.35) * 0.5, midZ + dz);
-    wrap.add(pil);
+    pil.position.set(facadeX + 0.16, landingTop + (colH + 0.35) * 0.5, midZ + dz); wrap.add(pil);
   }
   const frontBeam = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.78, porchW), stoneMat);
-  frontBeam.position.set(colX, balcFloorY - 0.18, midZ);
-  frontBeam.castShadow = true;
-  wrap.add(frontBeam);
+  frontBeam.position.set(colX, balcFloorY - 0.18, midZ); frontBeam.castShadow = true; wrap.add(frontBeam);
   for (const sSign of [-1, 1]) {
     const sideBeam = new THREE.Mesh(new THREE.BoxGeometry(porchD, 0.78, 0.54), stoneMat);
     sideBeam.position.set(facadeX + porchD * 0.5, balcFloorY - 0.18, midZ + sSign * (porchW * 0.5 - 0.27));
-    sideBeam.castShadow = true;
-    wrap.add(sideBeam);
+    sideBeam.castShadow = true; wrap.add(sideBeam);
   }
   const balcSlab = new THREE.Mesh(new THREE.BoxGeometry(porchD + 0.35, 0.34, porchW + 0.35), trimMat);
   balcSlab.position.set(facadeX + (porchD + 0.35) * 0.5 - 0.05, balcFloorY + 0.18, midZ);
-  balcSlab.castShadow = balcSlab.receiveShadow = true;
-  wrap.add(balcSlab);
+  balcSlab.castShadow = balcSlab.receiveShadow = true; wrap.add(balcSlab);
 
   const railH = 1.12;
   const railTop = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, porchW + 0.3), trimMat);
-  railTop.position.set(facadeX + porchD + 0.06, balcFloorY + 0.35 + railH, midZ);
-  wrap.add(railTop);
+  railTop.position.set(facadeX + porchD + 0.06, balcFloorY + 0.35 + railH, midZ); wrap.add(railTop);
   const railBot = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, porchW + 0.3), stoneDarkMat);
-  railBot.position.set(facadeX + porchD + 0.06, balcFloorY + 0.44, midZ);
-  wrap.add(railBot);
+  railBot.position.set(facadeX + porchD + 0.06, balcFloorY + 0.44, midZ); wrap.add(railBot);
   for (let rz = -porchW * 0.5 + 0.35; rz <= porchW * 0.5 - 0.3; rz += 0.85) {
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, railH - 0.18, 0.22), stoneMat);
-    post.position.set(facadeX + porchD + 0.06, balcFloorY + 0.45 + (railH - 0.18) * 0.5, midZ + rz);
-    wrap.add(post);
+    post.position.set(facadeX + porchD + 0.06, balcFloorY + 0.45 + (railH - 0.18) * 0.5, midZ + rz); wrap.add(post);
   }
   for (const sSign of [-1, 1]) {
     const sTop = new THREE.Mesh(new THREE.BoxGeometry(porchD + 0.25, 0.16, 0.26), trimMat);
-    sTop.position.set(facadeX + (porchD + 0.25) * 0.5 - 0.05, balcFloorY + 0.35 + railH, midZ + sSign * (porchW * 0.5 + 0.02));
-    wrap.add(sTop);
+    sTop.position.set(facadeX + (porchD + 0.25) * 0.5 - 0.05, balcFloorY + 0.35 + railH, midZ + sSign * (porchW * 0.5 + 0.02)); wrap.add(sTop);
     const sMid = new THREE.Mesh(new THREE.BoxGeometry(porchD + 0.25, railH - 0.2, 0.18), stoneMat);
-    sMid.position.set(facadeX + (porchD + 0.25) * 0.5 - 0.05, balcFloorY + 0.45 + (railH - 0.2) * 0.5, midZ + sSign * (porchW * 0.5 + 0.02));
-    wrap.add(sMid);
+    sMid.position.set(facadeX + (porchD + 0.25) * 0.5 - 0.05, balcFloorY + 0.45 + (railH - 0.2) * 0.5, midZ + sSign * (porchW * 0.5 + 0.02)); wrap.add(sMid);
   }
 
-  const rampLen = 11.4;
-  const rampW = 2.45;
-  const rampZStart = midZ + porchW * 0.5 + rampLen;
-  const rampZEnd   = midZ + porchW * 0.5;
-  const rampX0 = facadeX + 0.05;
-  const rampX1 = facadeX + 0.05 + rampW;
-  const rampSlopeAng = Math.atan2(landingRise, rampLen);
-  const rampHyp = Math.hypot(rampLen, landingRise);
-
-  const rampStepsVis = 14;
+  const rampRise = Math.max(0.45, landingTop - southFootY);
+  const rampSlopeAng = Math.atan2(rampRise, rampLen);
+  const rampHyp = Math.hypot(rampLen, rampRise);
+  const rampStepsVis = 16;
   for (let i = 0; i < rampStepsVis; i++) {
-    const t0 = i / rampStepsVis, t1 = (i + 1) / rampStepsVis;
-    const tMid = (t0 + t1) * 0.5;
-    const segLen = rampLen / rampStepsVis + 0.03;
-    const segH = Math.max(0.18, tMid * landingRise + 0.25);
+    const tMid = (i + 0.5) / rampStepsVis;
+    const segLen = rampLen / rampStepsVis + 0.04;
+    const segH = 1.65;
     const seg = new THREE.Mesh(new THREE.BoxGeometry(rampW, segH, segLen), stoneDarkMat);
-    seg.position.set(rampX0 + rampW * 0.5, floorTopY + tMid * landingRise - segH * 0.5 - 0.03, rampZStart - tMid * rampLen);
+    seg.position.set(rampX0 + rampW * 0.5, southFootY + tMid * rampRise - segH * 0.5 - 0.05, rampZStart - tMid * rampLen);
     wrap.add(seg);
   }
-  const rampDeck = new THREE.Mesh(new THREE.BoxGeometry(rampW, 0.12, rampHyp), stoneMat);
-  rampDeck.position.set(rampX0 + rampW * 0.5, floorTopY + landingRise * 0.5 - 0.05, (rampZStart + rampZEnd) * 0.5);
-  rampDeck.rotation.x = rampSlopeAng;
-  rampDeck.receiveShadow = rampDeck.castShadow = true;
-  wrap.add(rampDeck);
-
+  const rampDeck = new THREE.Mesh(new THREE.BoxGeometry(rampW, 0.14, rampHyp), stoneMat);
+  rampDeck.position.set(rampX0 + rampW * 0.5, southFootY + rampRise * 0.5 - 0.05, (rampZStart + rampZEnd) * 0.5);
+  rampDeck.rotation.x = rampSlopeAng; rampDeck.receiveShadow = rampDeck.castShadow = true; wrap.add(rampDeck);
+  const rampCurb = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.20, rampHyp), trimMat);
+  rampCurb.position.set(rampX1 - 0.07, southFootY + rampRise * 0.5 + 0.08, (rampZStart + rampZEnd) * 0.5);
+  rampCurb.rotation.x = rampSlopeAng; wrap.add(rampCurb);
   const railBar = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, rampHyp), ironMat);
-  railBar.position.set(rampX1 - 0.06, floorTopY + landingRise * 0.5 + 0.92, (rampZStart + rampZEnd) * 0.5);
-  railBar.rotation.x = rampSlopeAng;
-  wrap.add(railBar);
+  railBar.position.set(rampX1 - 0.07, southFootY + rampRise * 0.5 + 0.94, (rampZStart + rampZEnd) * 0.5);
+  railBar.rotation.x = rampSlopeAng; wrap.add(railBar);
   for (let p = 0; p <= 5; p++) {
     const f = p / 5;
-    const pz = rampZStart - f * rampLen;
-    const py = floorTopY + f * landingRise;
     const rPost = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.96, 0.07), ironMat);
-    rPost.position.set(rampX1 - 0.06, py + 0.48, pz);
+    rPost.position.set(rampX1 - 0.07, southFootY + f * rampRise + 0.48, rampZStart - f * rampLen);
     wrap.add(rPost);
   }
-  regLocalQuad(rampX0, rampX1, rampZEnd, rampZStart, landingTop, floorTopY, 'v', true, 'ramp');
+  regLocalQuad(rampX0, rampX1, rampZEnd, rampZStart, landingTop, southFootY - 0.04, 'v', true, 'ramp');
 
-  const stairRun = 1.85;
-  const stairSteps = 5;
+  const eastRise = Math.max(0.55, landingTop - eastFootY);
   for (let s = 0; s < stairSteps; s++) {
-    const frac = (s + 1) / stairSteps;
-    const sh = frac * landingRise;
+    const stepTop = eastFootY + ((s + 1) / stairSteps) * eastRise;
     const sx = facadeX + landingD + stairRun * (1 - (s + 0.5) / stairSteps);
-    const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(stairRun / stairSteps + 0.04, sh + 0.25, porchW), s % 2 ? stoneMat : stoneDarkMat);
-    stepMesh.position.set(sx, floorTopY + sh - (sh + 0.25) * 0.5, midZ);
-    stepMesh.receiveShadow = stepMesh.castShadow = true;
-    wrap.add(stepMesh);
+    const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(stairRun / stairSteps + 0.04, 1.45, porchW), s % 2 ? stoneMat : trimMat);
+    stepMesh.position.set(sx, stepTop - 0.725, midZ);
+    stepMesh.receiveShadow = stepMesh.castShadow = true; wrap.add(stepMesh);
   }
-  regLocalQuad(facadeX + landingD, facadeX + landingD + stairRun, midZ - porchW * 0.5, midZ + porchW * 0.5, landingTop, floorTopY, 'u', false, 'stairs');
+  regLocalQuad(facadeX + landingD, facadeX + landingD + stairRun, midZ - porchW * 0.5, midZ + porchW * 0.5, landingTop, eastFootY, 'u', false, 'stairs');
 
-  const northZEnd = midZ - porchW * 0.5;
-  const northZStart = northZEnd - stairRun;
+  const northRise = Math.max(0.55, landingTop - northFootY);
   for (let s = 0; s < stairSteps; s++) {
-    const frac = (s + 1) / stairSteps;
-    const sh = frac * landingRise;
+    const stepTop = northFootY + ((s + 1) / stairSteps) * northRise;
     const sz = northZStart + stairRun * ((s + 0.5) / stairSteps);
-    const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(landingD, sh + 0.25, stairRun / stairSteps + 0.04), s % 2 ? stoneMat : stoneDarkMat);
-    stepMesh.position.set(facadeX + landingD * 0.5, floorTopY + sh - (sh + 0.25) * 0.5, sz);
-    stepMesh.receiveShadow = stepMesh.castShadow = true;
-    wrap.add(stepMesh);
+    const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(landingD, 1.45, stairRun / stairSteps + 0.04), s % 2 ? stoneMat : trimMat);
+    stepMesh.position.set(facadeX + landingD * 0.5, stepTop - 0.725, sz);
+    stepMesh.receiveShadow = stepMesh.castShadow = true; wrap.add(stepMesh);
   }
-  regLocalQuad(facadeX + 0.05, facadeX + landingD, northZStart, northZEnd, floorTopY, landingTop, 'v', false, 'stairs');
+  regLocalQuad(facadeX + 0.05, facadeX + landingD, northZStart, northZEnd, northFootY, landingTop, 'v', false, 'stairs');
 
   const flagColors = [0x1c4587, 0xd4a62a, 0xc82828, 0xc99c26, 0x2c7a42, 0xeaeae6];
+  const poleY = Math.min(h - 0.8, Math.max(11.45, balcFloorY + 5.55));
+  const flagH = Math.max(2.8, Math.min(4.1, poleY - (balcFloorY + 1.85)));
   for (let i = 0; i < 6; i++) {
     const fz = midZ - 5.5 + i * 2.2;
     const pole = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.07, 0.07), ironMat);
-    pole.position.set(facadeX + 0.22, 11.45, fz);
-    wrap.add(pole);
-    const flag = new THREE.Mesh(new THREE.BoxGeometry(0.08, 4.1, 0.72), new THREE.MeshLambertMaterial({ color: flagColors[i] }));
-    flag.position.set(facadeX + 0.26, 9.4, fz);
-    flag.castShadow = true;
-    wrap.add(flag);
+    pole.position.set(facadeX + 0.22, poleY, fz); wrap.add(pole);
+    const flag = new THREE.Mesh(new THREE.BoxGeometry(0.08, flagH, 0.72), new THREE.MeshLambertMaterial({ color: flagColors[i] }));
+    flag.position.set(facadeX + 0.26, poleY - flagH * 0.5, fz); flag.castShadow = true; wrap.add(flag);
   }
 
   const t1W = 9.4, t1H = 4.2, t1D = 3.2;
@@ -6284,37 +6428,28 @@ function buildRathaus(group, b, spec, fh) {
     addBoxCollider(nW.x - 4.2, nW.z - 4.2, nW.x + 4.2, nW.z + 4.2, baseY + fY + 1.6);
   }
 
-  const greenIron = new THREE.MeshLambertMaterial({ color: 0x2d4a3f });
+  marktPaveTopAbsY = baseY + floorTopY;
   const mLamps = [
     [facadeX + 8.5,  midZ - 4.0],
     [facadeX + 30.0, midZ - 24.5],
     [facadeX + 46.5, midZ - 8.5],
     [facadeX + 42.0, midZ + 26.0]
   ];
-  for (const [lx, lz] of mLamps) {
+  marktDefaultLamps = mLamps.map(([lx, lz], idx) => {
     const lw = wrapToWorld(lx, lz);
-    const lY = Math.max(floorTopY, terrainHeight(lw.x, lw.z) + 0.08 - baseY);
-    const lamp = new THREE.Group();
-    lamp.position.set(lx, lY, lz);
-    const lBase = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 0.9, 8), greenIron);
-    lBase.position.y = 0.45; lamp.add(lBase);
-    const lPost = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 3.6, 8), greenIron);
-    lPost.position.y = 2.6; lPost.castShadow = true; lamp.add(lPost);
-    const lArm = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.10, 0.10), greenIron);
-    lArm.position.y = 4.35; lamp.add(lArm);
-    const bulbMat = new THREE.MeshBasicMaterial({ color: 0xd8e0e6 });
-    for (const gx of [-0.48, 0.48]) {
-      const globe = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 6), bulbMat);
-      globe.position.set(gx, 4.62, 0); lamp.add(globe);
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.30, 0.18, 8), greenIron);
-      cap.position.set(gx, 4.92, 0); lamp.add(cap);
-    }
-    const ptLight = new THREE.PointLight(0xffcb7a, 0, 34, 1.6);
-    ptLight.position.set(0, 4.65, 0);
-    lamp.add(ptLight);
-    theatreLights.push({ light: ptLight, bulbMat });
-    wrap.add(lamp);
-  }
+    return {
+      id: 'markt_default_' + idx,
+      x: Math.round(lw.x * 100) / 100,
+      z: Math.round(lw.z * 100) / 100,
+      lat: +(LAT + (-lw.z) / MZ).toFixed(6),
+      lon: +(LON + lw.x / MX).toFixed(6),
+      style: 'double_historic',
+      yaw: Math.round(((eastAngle * 180 / Math.PI) % 360 + 360) % 360) * Math.PI / 180,
+      power: 1.0
+    };
+  });
+  ensureStreetLampsInitialized();
+  rebuildCustomStreetLamps();
   updateDayNight(0);
 }
 
@@ -6360,9 +6495,9 @@ function buildMarktHouse(group, b, spec, fh) {
       drawPixelWindow(ctx, 96, 62, 22, 26, { panesY: 2, frame: '#4f6e44', glass: '#212d33', sash: '#dfe4dc' });
     } else if (st === 'markt_cranach' || st === 'markt_ost12') {
       const isBlueGrey = (st === 'markt_ost12');
-      const acc = isBlueGrey ? '#cfd9dd' : '#e6a374';
-      const accDark = isBlueGrey ? '#8f9ea5' : '#c77f52';
-      const archTint = isBlueGrey ? '#9aa9b0' : '#d89262';
+      const acc = isBlueGrey ? '#c2d0d6' : '#e6a374';
+      const accDark = isBlueGrey ? '#8a9ba3' : '#c77f52';
+      const archTint = isBlueGrey ? '#9fb0b8' : '#d89262';
       ctx.fillStyle = acc; ctx.fillRect(0, 0, 128, 5);
       ctx.fillStyle = accDark; ctx.fillRect(0, 5, 128, 2);
       ctx.fillStyle = acc; ctx.fillRect(0, 52, 128, 8);
@@ -6517,53 +6652,58 @@ function buildMarktHouse(group, b, spec, fh) {
       { w: width * 0.68, th: height * 0.32, y: h + height * 0.54 },
       { w: width * 0.38, th: height * 0.22, y: h + height * 0.81 }
     ];
+    const volR = Math.min(0.32, width * 0.058);
     for (let ti = 0; ti < tiers.length; ti++) {
       const t = tiers[ti];
       const box = new THREE.Mesh(new THREE.BoxGeometry(t.w, t.th, 0.52), fMat);
       box.position.set(xOff, t.y, -0.14);
       box.castShadow = true;
       facade.add(box);
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(t.w + 0.34, 0.24, 0.62), tMat);
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(t.w + 0.30, 0.24, 0.62), tMat);
       bar.position.set(xOff, t.y + t.th * 0.5, -0.10);
       facade.add(bar);
       for (const sx of [-0.46, -0.16, 0.16, 0.46]) {
         if (ti === 2 && Math.abs(sx) > 0.3) continue;
-        const pil = new THREE.Mesh(new THREE.BoxGeometry(0.18, t.th, 0.14), tMat);
+        const pil = new THREE.Mesh(new THREE.BoxGeometry(0.16, t.th, 0.14), tMat);
         pil.position.set(xOff + t.w * sx, t.y, 0.13);
         facade.add(pil);
       }
       if (ti > 0) {
         for (const sSign of [-1, 1]) {
-          const vol = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.44, 10), tMat);
+          const vol = new THREE.Mesh(new THREE.CylinderGeometry(volR, volR, 0.44, 10), tMat);
           vol.rotation.x = Math.PI / 2;
-          vol.position.set(xOff + sSign * (t.w * 0.5 + 0.22), t.y - t.th * 0.18, -0.10);
+          vol.position.set(xOff + sSign * (t.w * 0.5 + volR * 0.6), t.y - t.th * 0.18, -0.10);
           facade.add(vol);
         }
       }
     }
-    const crown = new THREE.Mesh(new THREE.CylinderGeometry(width * 0.20, width * 0.20, 0.48, 12, 1, false, 0, Math.PI), fMat);
+    const crownR = width * 0.195;
+    const crownY = h + height * 0.90;
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(crownR, crownR, 0.48, 12, 1, false, 0, Math.PI), fMat);
     crown.rotation.z = Math.PI / 2;
     crown.rotation.y = Math.PI / 2;
-    crown.position.set(xOff, h + height * 0.92, -0.12);
+    crown.position.set(xOff, crownY, -0.13);
     facade.add(crown);
-    const crownRim = new THREE.Mesh(new THREE.TorusGeometry(width * 0.20, 0.10, 6, 12, Math.PI), tMat);
-    crownRim.position.set(xOff, h + height * 0.92, 0.12);
+    const crownRim = new THREE.Mesh(new THREE.TorusGeometry(crownR, 0.09, 6, 12, Math.PI), tMat);
+    crownRim.position.set(xOff, crownY, 0.12);
     facade.add(crownRim);
-    const finial = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.65, 6), dMat);
-    finial.position.set(xOff, h + height * 0.92 + width * 0.20 + 0.3, -0.05);
+    const finial = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.60, 6), dMat);
+    finial.position.set(xOff, crownY + crownR + 0.28, -0.05);
     facade.add(finial);
-    for (const gx of [-width * 0.24, width * 0.24]) {
-      const wf = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.35, 0.12), tMat);
+    const w0 = Math.min(1.05, width * 0.22), g0 = Math.min(0.76, width * 0.16);
+    for (const gx of [-width * 0.23, width * 0.23]) {
+      const wf = new THREE.Mesh(new THREE.BoxGeometry(w0, 1.30, 0.12), tMat);
       wf.position.set(xOff + gx, h + height * 0.20, 0.14);
       facade.add(wf);
-      const wg = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.05, 0.14), M.dark);
+      const wg = new THREE.Mesh(new THREE.BoxGeometry(g0, 1.00, 0.14), M.dark);
       wg.position.set(xOff + gx, h + height * 0.20, 0.16);
       facade.add(wg);
     }
-    const wfTop = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.25, 0.12), tMat);
+    const w1 = Math.min(0.98, width * 0.22), g1 = Math.min(0.70, width * 0.16);
+    const wfTop = new THREE.Mesh(new THREE.BoxGeometry(w1, 1.20, 0.12), tMat);
     wfTop.position.set(xOff, h + height * 0.55, 0.14);
     facade.add(wfTop);
-    const wgTop = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.96, 0.14), M.dark);
+    const wgTop = new THREE.Mesh(new THREE.BoxGeometry(g1, 0.92, 0.14), M.dark);
     wgTop.position.set(xOff, h + height * 0.55, 0.16);
     facade.add(wgTop);
   }
@@ -6642,12 +6782,24 @@ function buildMarktHouse(group, b, spec, fh) {
         facade.add(scFill);
       }
     }
-    const peakY = h + baseH + 4.15;
-    const peakArch = new THREE.Mesh(new THREE.TorusGeometry(gw * 0.12, 0.10, 6, 12, Math.PI), gMat);
+    const peakY = h + baseH + 4.10;
+    const peakR = gw * 0.125;
+    const peakFill = new THREE.Mesh(new THREE.CylinderGeometry(peakR - 0.02, peakR - 0.02, 0.48, 14, 1, false, 0, Math.PI), wMat);
+    peakFill.rotation.z = Math.PI / 2;
+    peakFill.rotation.y = Math.PI / 2;
+    peakFill.position.set(xCenter, peakY, -0.14);
+    facade.add(peakFill);
+    const peakRib = new THREE.Mesh(new THREE.BoxGeometry(0.14, peakR * 0.92, 0.14), gMat);
+    peakRib.position.set(xCenter, peakY + peakR * 0.46, 0.12);
+    facade.add(peakRib);
+    const peakArch = new THREE.Mesh(new THREE.TorusGeometry(peakR, 0.10, 6, 14, Math.PI), gMat);
     peakArch.position.set(xCenter, peakY, 0.10);
     facade.add(peakArch);
+    const statueBase = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.24, 0.42), gMat);
+    statueBase.position.set(xCenter, peakY + peakR + 0.08, -0.06);
+    facade.add(statueBase);
     const statue = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.20, 1.05, 8), gLight);
-    statue.position.set(xCenter, peakY + gw * 0.12 + 0.52, -0.05);
+    statue.position.set(xCenter, peakY + peakR + 0.65, -0.06);
     facade.add(statue);
 
     for (const sSign of [-1, 1]) {
@@ -6673,10 +6825,10 @@ function buildMarktHouse(group, b, spec, fh) {
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 0.95), new THREE.MeshLambertMaterial({ map: signTex }));
     sign.position.set(-fe.len * 0.06, 5.15, 0.12);
     facade.add(sign);
-  } else if (st === 'markt_cranach') {
-    addVoluteGable(0, Math.min(8.6, fe.len * 0.72), 4.9, 0xa8a096, 0xe6a374, 0xc77f52);
+} else if (st === 'markt_cranach') {
+    addVoluteGable(-fe.len * 0.25, fe.len * 0.50, 4.7, 0xa8a096, 0xe6a374, 0xc77f52);
   } else if (st === 'markt_ost12') {
-    addVoluteGable(0, Math.min(8.4, fe.len * 0.68), 4.8, 0xb4bec2, 0xcfd9dd, 0x8f9ea5);
+    addVoluteGable(-fe.len * 0.25, fe.len * 0.50, 4.6, 0xa8a096, 0xc2d0d6, 0x8a9ba3);
   } else if (st === 'markt_hofapotheke') {
     const erkerMat = new THREE.MeshLambertMaterial({ color: 0x8a4236 });
     const erker = new THREE.Mesh(new THREE.BoxGeometry(2.4, 3.2, 1.35), erkerMat);
@@ -7834,6 +7986,8 @@ async function build(data) {
   await new Promise(r => setTimeout(r, 0));
   buildBusStopsAndNPCs();
   if (!busMovedByPlayer) placeBusAtGoetheplatz();
+  ensureStreetLampsInitialized();
+  rebuildCustomStreetLamps();
   if (busMode === 'passenger') syncAutopilotToNearestPoint(false);
   mapBaseDirty = true;
   if (gameState !== 'playing') {
@@ -10588,8 +10742,27 @@ window.addEventListener('keydown', e => {
     if (!e.repeat) { toggleBusModal(false); toggleWorldMap(); }
     return;
   }
+  if (e.code === 'KeyL' && !e.repeat) {
+    e.preventDefault();
+    toggleBusModal(false);
+    if (!mapOpen) { toggleWorldMap(true); setLampEditorMode(true); }
+    else if (!lampEditorOpen) { setLampEditorMode(true); }
+    else { setLampEditorMode(false); toggleWorldMap(false); }
+    return;
+  }
   if (mapOpen) {
-    if (e.code === 'Escape') toggleWorldMap(false);
+    if (e.code === 'Escape') {
+      if (lampEditorOpen) setLampEditorMode(false);
+      toggleWorldMap(false);
+    } else if (lampEditorOpen) {
+      if ((e.code === 'Delete' || e.code === 'Backspace') && lampSelectedId) {
+        e.preventDefault();
+        deleteStreetLampById(lampSelectedId);
+      } else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') {
+        e.preventDefault();
+        undoStreetLamps();
+      }
+    }
     return;
   }
   if (busModalOpen) {
@@ -10888,6 +11061,31 @@ function renderWorldMap() {
   ctx.fill(); ctx.stroke();
   ctx.restore();
 
+  for (const lamp of streetLamps) {
+    const sp = worldToScreen(lamp.x, -lamp.z);
+    if (sp.sx < -30 || sp.sx > W + 30 || sp.sy < -30 || sp.sy > H + 30) continue;
+    const isSel = lampEditorOpen && lamp.id === lampSelectedId;
+    const isHov = lampEditorOpen && lampHover === lamp;
+    const meta = LAMP_STYLE_META[lamp.style] || LAMP_STYLE_META.double_historic;
+    const r = (lampEditorOpen ? (isSel ? 8.5 : (isHov ? 7.5 : 5.8)) : 3.6) * dpr;
+    if (isSel || isHov) {
+      ctx.fillStyle = isSel ? 'rgba(255, 213, 74, 0.34)' : 'rgba(255, 255, 255, 0.22)';
+      ctx.beginPath(); ctx.arc(sp.sx, sp.sy, r + 6 * dpr, 0, Math.PI * 2); ctx.fill();
+    }
+    if (lampEditorOpen) {
+      const dirLen = r + 7 * dpr;
+      ctx.strokeStyle = isSel ? '#ffd54a' : '#ffffffcc';
+      ctx.lineWidth = 2 * dpr;
+      ctx.beginPath();
+      ctx.moveTo(sp.sx, sp.sy);
+      ctx.lineTo(sp.sx + Math.sin(lamp.yaw || 0) * dirLen, sp.sy + Math.cos(lamp.yaw || 0) * dirLen);
+      ctx.stroke();
+    }
+    ctx.fillStyle = meta.dot;
+    ctx.strokeStyle = isSel ? '#ffffff' : '#10161d';
+    ctx.lineWidth = (isSel ? 2.4 : 1.5) * dpr;
+    ctx.beginPath(); ctx.arc(sp.sx, sp.sy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
   // Schnellreise-Marker (Pins)
   for (const m of MAP_MARKERS) {
     const sp = worldToScreen(m.x, m.y);
@@ -10912,6 +11110,231 @@ function renderWorldMap() {
   }
 }
 
+const LAMP_STORAGE_KEY = 'weimar3d_street_lamps_v1';
+const LAMP_STYLE_META = {
+  double_historic: { label: 'Marktplatz-Doppellaterne', dot: '#ffd54a', warmHex: 0xffe29a },
+  classic_lantern: { label: 'Theaterplatz-Laterne',     dot: '#ff9d47', warmHex: 0xffd788 },
+  altstadt_globe:  { label: 'Altstadt-Kandelaber',      dot: '#7ae89b', warmHex: 0xffe8a8 },
+  modern_street:   { label: 'Moderne Straßenlaterne',   dot: '#6fd3ff', warmHex: 0xf4f7ff }
+};
+let lampEditorOpen = false;
+let lampTool = 'place';
+let lampSelectedId = null;
+let lampHover = null;
+let lampDrag = null;
+let lampUndoStack = [];
+let lampToastTimer = 0;
+
+function showLampToast(msg) {
+  const el = $('lampEdToast');
+  if (!el) return;
+  el.textContent = msg;
+  clearTimeout(lampToastTimer);
+  lampToastTimer = setTimeout(() => { if (el) el.textContent = ''; }, 3200);
+}
+function getFallbackMarktLamps() {
+  if (marktDefaultLamps && marktDefaultLamps.length) return marktDefaultLamps.map(l => ({ ...l }));
+  return [
+    { id: 'markt_default_0', x: -16.5, z: 2.0,   lat: +(LAT + (-2.0) / MZ).toFixed(6),  lon: +(LON + (-16.5) / MX).toFixed(6), style: 'double_historic', yaw: 0, power: 1.0 },
+    { id: 'markt_default_1', x: 5.0,   z: -18.5, lat: +(LAT + (18.5) / MZ).toFixed(6),  lon: +(LON + (5.0) / MX).toFixed(6),   style: 'double_historic', yaw: 0, power: 1.0 },
+    { id: 'markt_default_2', x: 21.5,  z: -2.5,  lat: +(LAT + (2.5) / MZ).toFixed(6),   lon: +(LON + (21.5) / MX).toFixed(6),  style: 'double_historic', yaw: 0, power: 1.0 },
+    { id: 'markt_default_3', x: 17.0,  z: 31.0,  lat: +(LAT + (-31.0) / MZ).toFixed(6), lon: +(LON + (17.0) / MX).toFixed(6),  style: 'double_historic', yaw: 0, power: 1.0 }
+  ];
+}
+function normalizeLampDef(raw, fallbackIdx = 0) {
+  const hasXZ = typeof raw.x === 'number' && Number.isFinite(raw.x) && typeof raw.z === 'number' && Number.isFinite(raw.z);
+  const hasLL = typeof raw.lat === 'number' && Number.isFinite(raw.lat) && typeof raw.lon === 'number' && Number.isFinite(raw.lon);
+  const x = hasXZ ? raw.x : (hasLL ? (raw.lon - LON) * MX : 0);
+  const z = hasXZ ? raw.z : (hasLL ? -(raw.lat - LAT) * MZ : 0);
+  const lat = hasLL ? raw.lat : +(LAT + (-z) / MZ).toFixed(6);
+  const lon = hasLL ? raw.lon : +(LON + x / MX).toFixed(6);
+  const style = LAMP_STYLE_META[raw.style] ? raw.style : 'double_historic';
+  const yaw = typeof raw.yaw === 'number' && Number.isFinite(raw.yaw) ? raw.yaw : 0;
+  const power = typeof raw.power === 'number' && Number.isFinite(raw.power) ? Math.max(0.4, Math.min(2.2, raw.power)) : 1.0;
+  return {
+    id: raw.id ? String(raw.id) : ('lamp_' + Date.now() + '_' + fallbackIdx + '_' + Math.floor(Math.random() * 9999)),
+    x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100,
+    lat: +lat.toFixed(6), lon: +lon.toFixed(6), style, yaw, power
+  };
+}
+function saveStreetLamps() {
+  try { localStorage.setItem(LAMP_STORAGE_KEY, JSON.stringify(streetLamps)); } catch {}
+}
+function pushLampUndo() {
+  lampUndoStack.push(streetLamps.map(l => ({ ...l })));
+  if (lampUndoStack.length > 35) lampUndoStack.shift();
+}
+function undoStreetLamps() {
+  if (!lampUndoStack.length) { showLampToast('Nichts zum Rückgängig machen'); return; }
+  streetLamps = lampUndoStack.pop();
+  if (!streetLamps.some(l => l.id === lampSelectedId)) lampSelectedId = null;
+  saveStreetLamps(); rebuildCustomStreetLamps(); syncLampEditorUI(); renderWorldMap();
+  showLampToast('Letzte Änderung rückgängig gemacht');
+}
+function ensureStreetLampsInitialized() {
+  if (streetLamps.length) return;
+  try {
+    const saved = localStorage.getItem(LAMP_STORAGE_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed)) { streetLamps = parsed.map((r, i) => normalizeLampDef(r, i)); return; }
+    }
+  } catch {}
+  streetLamps = getFallbackMarktLamps();
+}
+function lampGroundY(wx, wz) {
+  let y = terrainHeight(wx, wz) + 0.04;
+  if (marktPaveTopAbsY !== null && Math.abs(wx) < 42 && Math.abs(wz) < 46) y = Math.max(y, marktPaveTopAbsY);
+  const surf = sampleWalkableSurfaces(wx, wz, false);
+  if (surf.onAnyAllowed && surf.y > y) y = surf.y;
+  return y;
+}
+function createStreetLampMesh(def) {
+  const grp = new THREE.Group();
+  grp.position.set(def.x, lampGroundY(def.x, def.z), def.z);
+  grp.rotation.y = def.yaw || 0;
+  const meta = LAMP_STYLE_META[def.style] || LAMP_STYLE_META.double_historic;
+  const bulbMat = new THREE.MeshBasicMaterial({ color: 0xd8e0e6 });
+  let lightY = 4.65, lightOffZ = 0;
+
+  if (def.style === 'classic_lantern') {
+    const iron = new THREE.MeshLambertMaterial({ color: 0x1e2226 });
+    const lBase = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 0.85, 8), iron); lBase.position.y = 0.425; grp.add(lBase);
+    const lPost = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.095, 3.25, 8), iron); lPost.position.y = 2.45; lPost.castShadow = true; grp.add(lPost);
+    const lCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.09, 0.24, 6), iron); lCollar.position.y = 4.16; grp.add(lCollar);
+    const lGlass = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.16, 0.56, 6), bulbMat); lGlass.position.y = 4.54; grp.add(lGlass);
+    const lCap = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.28, 6), iron); lCap.position.y = 4.95; grp.add(lCap);
+    const lFin = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.24, 5), iron); lFin.position.y = 5.19; grp.add(lFin);
+    lightY = 4.55;
+  } else if (def.style === 'altstadt_globe') {
+    const greenIron = new THREE.MeshLambertMaterial({ color: 0x2a453b });
+    const lBase = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.26, 0.8, 8), greenIron); lBase.position.y = 0.4; grp.add(lBase);
+    const lPost = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.10, 3.3, 8), greenIron); lPost.position.y = 2.45; lPost.castShadow = true; grp.add(lPost);
+    const lRing = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.12, 0.18, 8), greenIron); lRing.position.y = 4.15; grp.add(lRing);
+    const globe = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), bulbMat); globe.position.y = 4.46; grp.add(globe);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.18, 8), greenIron); cap.position.y = 4.78; grp.add(cap);
+    lightY = 4.48;
+  } else if (def.style === 'modern_street') {
+    const steel = new THREE.MeshLambertMaterial({ color: 0x5c646c });
+    const darkSteel = new THREE.MeshLambertMaterial({ color: 0x30363c });
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.13, 6.2, 8), steel); mast.position.y = 3.1; mast.castShadow = true; grp.add(mast);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.10, 1.55), steel); arm.position.set(0, 6.18, 0.72); arm.rotation.x = -0.14; grp.add(arm);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.68), darkSteel); head.position.set(0, 6.27, 1.48); grp.add(head);
+    const led = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, 0.50), bulbMat); led.position.set(0, 6.19, 1.48); grp.add(led);
+    lightY = 6.05; lightOffZ = 1.45;
+  } else {
+    const greenIron = new THREE.MeshLambertMaterial({ color: 0x2d4a3f });
+    const lBase = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 0.9, 8), greenIron); lBase.position.y = 0.45; grp.add(lBase);
+    const lPost = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 3.6, 8), greenIron); lPost.position.y = 2.6; lPost.castShadow = true; grp.add(lPost);
+    const lArm = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.10, 0.10), greenIron); lArm.position.y = 4.35; grp.add(lArm);
+    for (const gx of [-0.48, 0.48]) {
+      const globe = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 6), bulbMat); globe.position.set(gx, 4.62, 0); grp.add(globe);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.30, 0.18, 8), greenIron); cap.position.set(gx, 4.92, 0); grp.add(cap);
+    }
+    lightY = 4.65;
+  }
+  const ptLight = new THREE.PointLight(meta.warmHex, 0, 34, 1.6);
+  ptLight.position.set(0, lightY, lightOffZ);
+  grp.add(ptLight);
+  customLampLights.push({ light: ptLight, bulbMat, power: def.power || 1.0, warmHex: meta.warmHex });
+  return grp;
+}
+function rebuildCustomStreetLamps() {
+  while (customLampGroup.children.length) {
+    const ch = customLampGroup.children[0];
+    customLampGroup.remove(ch);
+    disposeObject(ch);
+  }
+  customLampLights = [];
+  for (const def of streetLamps) customLampGroup.add(createStreetLampMesh(def));
+  updateDayNight(0);
+}
+function syncLampEditorUI() {
+  const cnt = $('lampEdCount');
+  if (cnt) cnt.textContent = streetLamps.length + (streetLamps.length === 1 ? ' Laterne' : ' Laternen');
+  if ($('lampToolPlace')) $('lampToolPlace').classList.toggle('active', lampTool === 'place');
+  if ($('lampToolSelect')) $('lampToolSelect').classList.toggle('active', lampTool === 'select');
+  const sel = streetLamps.find(l => l.id === lampSelectedId) || null;
+  if ($('lampSelectedBox')) $('lampSelectedBox').style.display = sel ? 'block' : 'none';
+  if (sel) {
+    const deg = Math.round(((sel.yaw * 180 / Math.PI) % 360 + 360) % 360);
+    if ($('lampSelCoords')) $('lampSelCoords').textContent = `lat ${sel.lat.toFixed(6)}, lon ${sel.lon.toFixed(6)} · x ${sel.x.toFixed(1)}, z ${sel.z.toFixed(1)}`;
+    if ($('lampStyleSelect')) $('lampStyleSelect').value = sel.style;
+    if ($('lampYawRange')) $('lampYawRange').value = String(deg);
+    if ($('lampYawVal')) $('lampYawVal').textContent = deg + '°';
+    if ($('lampPowerRange')) $('lampPowerRange').value = String(sel.power.toFixed(1));
+    if ($('lampPowerVal')) $('lampPowerVal').textContent = sel.power.toFixed(1) + '×';
+  }
+}
+function setLampEditorMode(active) {
+  lampEditorOpen = !!active;
+  if ($('lampEditorPanel')) $('lampEditorPanel').classList.toggle('open', lampEditorOpen);
+  if ($('mapLampToggle')) $('mapLampToggle').classList.toggle('active', lampEditorOpen);
+  if ($('mapTitle')) $('mapTitle').textContent = lampEditorOpen ? 'Weimar Straßenlaternen-Editor' : 'Weimar Karte – Schnellreise-Marker';
+  if ($('mapHint')) $('mapHint').textContent = lampEditorOpen
+    ? '· Klick: Laterne setzen/wählen · Ziehen: Verschieben · Rechtsklick: Löschen · Mausrad: Zoom'
+    : '· Mausrad: Zoom · Ziehen: Verschieben · Klick auf Pin: Schnellreise';
+  if ($('worldMap')) $('worldMap').style.cursor = lampEditorOpen ? (lampTool === 'place' ? 'crosshair' : 'pointer') : 'grab';
+  $('mapTip').style.display = 'none';
+  syncLampEditorUI();
+  if (mapOpen) renderWorldMap();
+}
+function screenToMapWorld(clientX, clientY) {
+  const canvasEl = $('worldMap'), rect = canvasEl.getBoundingClientRect();
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  const mx = (clientX - rect.left) * dpr, my = (clientY - rect.top) * dpr;
+  const sc = mapView.scale * dpr;
+  return { x: mapView.cx + (mx - canvasEl.width / 2) / sc, z: -(mapView.cy - (my - canvasEl.height / 2) / sc) };
+}
+function pickStreetLamp(clientX, clientY) {
+  const canvasEl = $('worldMap'), rect = canvasEl.getBoundingClientRect();
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  const mx = (clientX - rect.left) * dpr, my = (clientY - rect.top) * dpr;
+  const sc = mapView.scale * dpr;
+  let best = null, bestD = 15 * dpr;
+  for (const lamp of streetLamps) {
+    const sx = canvasEl.width / 2 + (lamp.x - mapView.cx) * sc;
+    const sy = canvasEl.height / 2 - ((-lamp.z) - mapView.cy) * sc;
+    const d = Math.hypot(mx - sx, my - sy);
+    if (d < bestD) { bestD = d; best = lamp; }
+  }
+  return best;
+}
+function addStreetLampAt(wx, wz, yawRad = 0) {
+  pushLampUndo();
+  const styleSel = $('lampStyleSelect');
+  const style = (styleSel && LAMP_STYLE_META[styleSel.value]) ? styleSel.value : 'double_historic';
+  const def = normalizeLampDef({ x: wx, z: wz, style, yaw: yawRad, power: 1.0 }, streetLamps.length);
+  streetLamps.push(def); lampSelectedId = def.id;
+  saveStreetLamps(); rebuildCustomStreetLamps(); syncLampEditorUI(); renderWorldMap();
+  showLampToast('Laterne gesetzt (' + LAMP_STYLE_META[def.style].label + ')');
+  return def;
+}
+function deleteStreetLampById(id) {
+  const idx = streetLamps.findIndex(l => l.id === id);
+  if (idx < 0) return;
+  pushLampUndo(); streetLamps.splice(idx, 1);
+  if (lampSelectedId === id) lampSelectedId = null;
+  if (lampHover && lampHover.id === id) lampHover = null;
+  saveStreetLamps(); rebuildCustomStreetLamps(); syncLampEditorUI(); renderWorldMap();
+  showLampToast('Laterne gelöscht');
+}
+function exportStreetLampsPayload() {
+  return streetLamps.map(l => ({
+    lat: l.lat, lon: l.lon, x: l.x, z: l.z, style: l.style,
+    yawDeg: Math.round(((l.yaw * 180 / Math.PI) % 360 + 360) % 360), power: +l.power.toFixed(2)
+  }));
+}
+function copyTextToClipboard(text, okMsg) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => showLampToast(okMsg)).catch(() => {
+      const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); showLampToast(okMsg); } catch { showLampToast('Kopieren fehlgeschlagen'); }
+      document.body.removeChild(ta);
+    });
+  }
+}
+
 function toggleWorldMap(force) {
   const next = force !== undefined ? force : !mapOpen;
   mapOpen = next;
@@ -10923,80 +11346,198 @@ function toggleWorldMap(force) {
     if (document.pointerLockElement) document.exitPointerLock();
     mapView.cx = freeCam ? camPos.x : player.x;
     mapView.cy = -(freeCam ? camPos.z : player.z);
+    if (lampEditorOpen && mapView.scale < 1.2) mapView.scale = 2.0;
+    syncLampEditorUI();
     renderWorldMap();
   }
 }
-
 function pickMapMarker(clientX, clientY) {
-  const canvasEl = $('worldMap');
-  const rect = canvasEl.getBoundingClientRect();
+  const canvasEl = $('worldMap'), rect = canvasEl.getBoundingClientRect();
   const dpr = Math.min(devicePixelRatio || 1, 2);
   const mx = (clientX - rect.left) * dpr, my = (clientY - rect.top) * dpr;
   const W = canvasEl.width, H = canvasEl.height, sc = mapView.scale * dpr;
   let best = null, bestD = 18 * dpr;
   for (const m of MAP_MARKERS) {
-    const sx = W / 2 + (m.x - mapView.cx) * sc;
-    const sy = H / 2 - (m.y - mapView.cy) * sc;
+    const sx = W / 2 + (m.x - mapView.cx) * sc, sy = H / 2 - (m.y - mapView.cy) * sc;
     const d = Math.hypot(mx - sx, my - sy);
     if (d < bestD) { bestD = d; best = m; }
   }
   return best;
 }
 
-$('mapOpen').onclick = e => { e.target.blur(); toggleWorldMap(true); };
-$('mapClose').onclick = e => { e.target.blur(); toggleWorldMap(false); };
+$('mapOpen').onclick = e => { e.target.blur(); setLampEditorMode(false); toggleWorldMap(true); };
+if ($('lampEdOpen')) $('lampEdOpen').onclick = e => { e.target.blur(); toggleWorldMap(true); setLampEditorMode(true); };
+if ($('mapLampToggle')) $('mapLampToggle').onclick = e => { e.target.blur(); setLampEditorMode(!lampEditorOpen); };
+$('mapClose').onclick = e => { e.target.blur(); setLampEditorMode(false); toggleWorldMap(false); };
 $('mapCenter').onclick = e => {
   e.target.blur();
   mapView.cx = freeCam ? camPos.x : player.x;
   mapView.cy = -(freeCam ? camPos.z : player.z);
-  mapView.scale = 0.55;
+  mapView.scale = lampEditorOpen ? 2.2 : 0.55;
   renderWorldMap();
 };
+if ($('lampToolPlace')) $('lampToolPlace').onclick = () => { lampTool = 'place'; syncLampEditorUI(); if (lampEditorOpen) $('worldMap').style.cursor = 'crosshair'; };
+if ($('lampToolSelect')) $('lampToolSelect').onclick = () => { lampTool = 'select'; syncLampEditorUI(); if (lampEditorOpen) $('worldMap').style.cursor = 'pointer'; };
+if ($('lampStyleSelect')) $('lampStyleSelect').addEventListener('change', e => {
+  const sel = streetLamps.find(l => l.id === lampSelectedId);
+  if (sel && LAMP_STYLE_META[e.target.value]) {
+    pushLampUndo(); sel.style = e.target.value; saveStreetLamps(); rebuildCustomStreetLamps(); renderWorldMap();
+    showLampToast('Typ geändert: ' + LAMP_STYLE_META[sel.style].label);
+  }
+});
+if ($('lampYawRange')) $('lampYawRange').addEventListener('input', e => {
+  const sel = streetLamps.find(l => l.id === lampSelectedId);
+  if (!sel) return;
+  const deg = parseFloat(e.target.value) || 0;
+  sel.yaw = deg * Math.PI / 180;
+  if ($('lampYawVal')) $('lampYawVal').textContent = Math.round(deg) + '°';
+  saveStreetLamps(); rebuildCustomStreetLamps(); renderWorldMap();
+});
+if ($('lampPowerRange')) $('lampPowerRange').addEventListener('input', e => {
+  const sel = streetLamps.find(l => l.id === lampSelectedId);
+  if (!sel) return;
+  const p = parseFloat(e.target.value) || 1.0;
+  sel.power = p;
+  if ($('lampPowerVal')) $('lampPowerVal').textContent = p.toFixed(1) + '×';
+  saveStreetLamps(); rebuildCustomStreetLamps();
+});
+if ($('lampDropPlayer')) $('lampDropPlayer').onclick = () => {
+  const px = freeCam ? camPos.x : player.x, pz = freeCam ? camPos.z : player.z, pyaw = freeCam ? camPos.yaw : player.yaw;
+  addStreetLampAt(px - Math.sin(pyaw) * 2.4, pz - Math.cos(pyaw) * 2.4, pyaw);
+};
+if ($('lampUndo')) $('lampUndo').onclick = () => undoStreetLamps();
+if ($('lampResetDefault')) $('lampResetDefault').onclick = () => {
+  pushLampUndo(); streetLamps = getFallbackMarktLamps(); lampSelectedId = null;
+  saveStreetLamps(); rebuildCustomStreetLamps(); syncLampEditorUI(); renderWorldMap();
+  showLampToast('4 Marktplatz-Standardlaternen wiederhergestellt');
+};
+if ($('lampClearAll')) $('lampClearAll').onclick = () => {
+  if (!streetLamps.length) return;
+  pushLampUndo(); streetLamps = []; lampSelectedId = null;
+  saveStreetLamps(); rebuildCustomStreetLamps(); syncLampEditorUI(); renderWorldMap();
+  showLampToast('Alle Laternen entfernt (Rückgängig möglich)');
+};
+if ($('lampDeleteSel')) $('lampDeleteSel').onclick = () => { if (lampSelectedId) deleteStreetLampById(lampSelectedId); };
+if ($('lampTeleport')) $('lampTeleport').onclick = () => {
+  const sel = streetLamps.find(l => l.id === lampSelectedId);
+  if (!sel) return;
+  if (inBus) exitBus();
+  if (freeCam) freeCam = false;
+  setLampEditorMode(false); toggleWorldMap(false);
+  player.x = sel.x + 2.8; player.z = sel.z + 2.8; player.y = groundY(player.x, player.z);
+  player.yaw = Math.atan2(-(sel.x - player.x), -(sel.z - player.z)); player.pitch = 0; velocityY = 0;
+};
+if ($('lampCopyJson')) $('lampCopyJson').onclick = () => copyTextToClipboard(JSON.stringify(exportStreetLampsPayload(), null, 2), 'JSON kopiert!');
+if ($('lampCopyJs')) $('lampCopyJs').onclick = () => copyTextToClipboard('const CUSTOM_STREET_LAMPS = ' + JSON.stringify(exportStreetLampsPayload(), null, 2) + ';', 'JS-Array kopiert!');
+if ($('lampDownloadJson')) $('lampDownloadJson').onclick = () => {
+  const blob = new Blob([JSON.stringify(exportStreetLampsPayload(), null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = 'weimar_street_lamps.json';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+  showLampToast('weimar_street_lamps.json gespeichert');
+};
+if ($('lampImportFile')) $('lampImportFile').addEventListener('change', e => {
+  const f = e.target.files && e.target.files[0]; if (!f) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(String(reader.result || '[]'));
+      const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.lamps) ? parsed.lamps : null);
+      if (!arr) throw new Error('Kein gültiges JSON-Array');
+      pushLampUndo();
+      streetLamps = arr.map((item, idx) => normalizeLampDef({ ...item, yaw: typeof item.yaw === 'number' ? item.yaw : ((item.yawDeg || 0) * Math.PI / 180) }, idx));
+      lampSelectedId = streetLamps[0] ? streetLamps[0].id : null;
+      saveStreetLamps(); rebuildCustomStreetLamps(); syncLampEditorUI(); renderWorldMap();
+      showLampToast(streetLamps.length + ' Laternen importiert!');
+    } catch (err) { showLampToast('Importfehler: ' + (err && err.message ? err.message : err)); }
+  };
+  reader.readAsText(f); e.target.value = '';
+});
 
 $('worldMap').addEventListener('wheel', e => {
   e.preventDefault();
-  const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
-  mapView.scale = Math.max(0.08, Math.min(3.5, mapView.scale * factor));
+  mapView.scale = Math.max(0.08, Math.min(8.0, mapView.scale * (e.deltaY < 0 ? 1.18 : 1 / 1.18)));
   renderWorldMap();
 }, { passive: false });
-
+$('worldMap').addEventListener('contextmenu', e => {
+  if (!mapOpen || !lampEditorOpen) return;
+  e.preventDefault();
+  const hitLamp = pickStreetLamp(e.clientX, e.clientY);
+  if (hitLamp) deleteStreetLampById(hitLamp.id);
+});
 $('worldMap').addEventListener('mousedown', e => {
+  if (e.button === 2) return;
+  if (lampEditorOpen) {
+    const hitLamp = pickStreetLamp(e.clientX, e.clientY);
+    if (hitLamp) {
+      lampSelectedId = hitLamp.id;
+      lampDrag = { id: hitLamp.id, startX: e.clientX, startY: e.clientY, moved: false, undoSaved: false };
+      syncLampEditorUI(); renderWorldMap();
+      return;
+    }
+  }
   mapDrag = { x: e.clientX, y: e.clientY, cx: mapView.cx, cy: mapView.cy, moved: false };
 });
-window.addEventListener('mousemove', e => {
+addEventListener('mousemove', e => {
   if (!mapOpen) return;
+  if (lampDrag) {
+    const lamp = streetLamps.find(l => l.id === lampDrag.id);
+    if (!lamp) { lampDrag = null; return; }
+    if (!lampDrag.moved && Math.hypot(e.clientX - lampDrag.startX, e.clientY - lampDrag.startY) > 3) {
+      lampDrag.moved = true;
+      if (!lampDrag.undoSaved) { pushLampUndo(); lampDrag.undoSaved = true; }
+    }
+    if (lampDrag.moved) {
+      const w = screenToMapWorld(e.clientX, e.clientY);
+      lamp.x = Math.round(w.x * 100) / 100; lamp.z = Math.round(w.z * 100) / 100;
+      lamp.lat = +(LAT + (-lamp.z) / MZ).toFixed(6); lamp.lon = +(LON + lamp.x / MX).toFixed(6);
+      syncLampEditorUI(); renderWorldMap();
+    }
+    return;
+  }
   if (mapDrag) {
     const dx = e.clientX - mapDrag.x, dy = e.clientY - mapDrag.y;
     if (Math.hypot(dx, dy) > 4) mapDrag.moved = true;
     mapView.cx = mapDrag.cx - dx / mapView.scale;
     mapView.cy = mapDrag.cy + dy / mapView.scale;
-    renderWorldMap();
+    renderWorldMap(); return;
+  }
+  const tip = $('mapTip');
+  if (lampEditorOpen) {
+    const hitLamp = pickStreetLamp(e.clientX, e.clientY);
+    if (hitLamp !== lampHover) { lampHover = hitLamp; renderWorldMap(); }
+    if (hitLamp) {
+      const meta = LAMP_STYLE_META[hitLamp.style] || LAMP_STYLE_META.double_historic;
+      tip.textContent = `${meta.label} · Ziehen: Verschieben · Rechtsklick: Löschen`;
+      tip.style.left = (e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 14) + 'px'; tip.style.display = 'block';
+    } else tip.style.display = 'none';
     return;
   }
   const hit = pickMapMarker(e.clientX, e.clientY);
   if (hit !== mapHover) { mapHover = hit; renderWorldMap(); }
-  const tip = $('mapTip');
   if (hit) {
     const dist = Math.round(Math.hypot(hit.x - player.x, hit.y + player.z));
     tip.textContent = `${hit.name} (${hit.plz}) · ${dist} m · Klick für Schnellreise`;
-    tip.style.left = (e.clientX + 14) + 'px';
-    tip.style.top = (e.clientY + 14) + 'px';
-    tip.style.display = 'block';
-  } else {
-    tip.style.display = 'none';
-  }
+    tip.style.left = (e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 14) + 'px'; tip.style.display = 'block';
+  } else tip.style.display = 'none';
 });
-window.addEventListener('mouseup', e => {
-  if (!mapOpen || !mapDrag) return;
-  const wasClick = !mapDrag.moved;
-  mapDrag = null;
+addEventListener('mouseup', e => {
+  if (!mapOpen) return;
+  if (lampDrag) {
+    const moved = lampDrag.moved; lampDrag = null;
+    if (moved) { saveStreetLamps(); rebuildCustomStreetLamps(); showLampToast('Laterne verschoben'); }
+    return;
+  }
+  if (!mapDrag) return;
+  const wasClick = !mapDrag.moved; mapDrag = null;
   if (wasClick) {
-    const hit = pickMapMarker(e.clientX, e.clientY);
-    if (hit) {
-      if (freeCam) freeCam = false;
-      toggleWorldMap(false);
-      fastTravelTo(hit, hit.plz);
+    if (lampEditorOpen) {
+      if (lampTool === 'place') { const w = screenToMapWorld(e.clientX, e.clientY); addStreetLampAt(w.x, w.z, 0); }
+      else { lampSelectedId = null; syncLampEditorUI(); renderWorldMap(); }
+      return;
     }
+    const hit = pickMapMarker(e.clientX, e.clientY);
+    if (hit) { if (freeCam) freeCam = false; toggleWorldMap(false); fastTravelTo(hit, hit.plz); }
   }
 });
 
@@ -11453,6 +11994,8 @@ try {
   initCharUI();
   buildBusStopsAndNPCs();
   placeBusAtGoetheplatz();
+  ensureStreetLampsInitialized();
+  rebuildCustomStreetLamps();
   player.y = groundY(player.x, player.z);
   syncCamera();
   updateDayNight(0);
