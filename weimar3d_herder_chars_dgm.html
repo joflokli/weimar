@@ -86,34 +86,34 @@ body.in-menu #ui,body.in-menu #compass,body.in-menu #mini,body.in-menu #streetba
 #startGameBtn{width:100%;min-height:48px;padding:12px 28px;border-radius:9px;border:1px solid transparent;font:700 15px system-ui,sans-serif;letter-spacing:.03em;white-space:nowrap;cursor:pointer;background:#e5ba4f;color:#11161d;transition:background .18s ease,transform .15s ease}
 #startGameBtn:hover:not(:disabled){background:#f2cb68;transform:translateY(-1px)}
 #startGameBtn:disabled{background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.14);color:rgba(244,241,234,.42);cursor:not-allowed;transform:none}
-.menu-file-link{font-size:12px;color:rgba(238,241,245,.62);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
-.menu-file-link:hover{color:#f4f1ea}
-.menu-file-link input[type="file"]{display:none}
+.menu-file-btn{width:100%;box-sizing:border-box;min-height:44px;padding:10px 24px;border-radius:9px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#f4f1ea;font-size:14px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .16s ease,border-color .16s ease}
+.menu-file-btn:hover{background:rgba(255,255,255,.15);border-color:#e5ba4f}
+.menu-file-btn input[type="file"]{display:none}
 #mainMenu.dragover .menu-card{border-color:#e5ba4f;box-shadow:0 0 0 2px rgba(229,186,79,.35),0 28px 80px rgba(0,0,0,.62)}
 </style>
 </head>
 <body>
 <div id="mainMenu" role="dialog" aria-modal="true" aria-labelledby="mainMenuTitle">
-  <div class="menu-card">
+  <div class="menu-card" id="menuCard">
     <div class="menu-eyebrow">Weimar · Marktplatz · Ilm-Tal · Linie 2</div>
     <h1 id="mainMenuTitle" class="menu-title">WEIMAR 3D</h1>
     <div class="menu-divider" aria-hidden="true"></div>
     <div class="menu-loader">
       <div class="menu-loader-head">
-        <span id="menuLoadText">Verbinde mit OpenStreetMap Overpass …</span>
+        <span id="menuLoadText">Overpass-JSON-Datei laden</span>
         <span id="menuLoadPct" class="menu-pct">0 %</span>
       </div>
       <div class="menu-bar-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="menuProgressBar">
         <div class="menu-bar-fill" id="menuProgressFill"></div>
       </div>
-      <div class="menu-loader-sub" id="menuLoadSub">Warte auf vollständige OSM-Antwort (Gebäude, Straßen, Ilm &amp; Haltestellen)</div>
+      <div class="menu-loader-sub" id="menuLoadSub">Datei unten auswählen oder einfach per Drag &amp; Drop hier ablegen</div>
     </div>
     <div class="menu-actions">
-      <button id="startGameBtn" type="button" disabled>Start Game</button>
-      <label class="menu-file-link" for="menuFile">
-        <span>Oder gespeicherte Overpass-JSON laden</span>
+      <label class="menu-file-btn" for="menuFile">
+        <span>Overpass-JSON auswählen</span>
         <input type="file" id="menuFile" accept=".json">
       </label>
+      <button id="startGameBtn" type="button" disabled>Start Game</button>
     </div>
   </div>
 </div>
@@ -7203,7 +7203,7 @@ async function build(data) {
   setMenuProgress(54, 'Berechne Ilm-Verlauf & Gelände …', `${list.length.toLocaleString('de-DE')} Gebäude & ${roadWays.length.toLocaleString('de-DE')} Straßen gefunden`);
   await new Promise(r => setTimeout(r, 0));
   let ilmFromOsm = buildIlmFromOSM(riverWays);
-  if (!ilmFromOsm) ilmFromOsm = await ensureIlmFromOSM();
+  if (!ilmFromOsm && !fileChosen) ilmFromOsm = await ensureIlmFromOSM();
 
   // Stadtschloss: doppelte Outer-Ringe der OSM-Relation unterdrücken;
   // benannte Teilgebäude (z. B. Residenz-Café) bleiben erhalten
