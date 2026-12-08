@@ -855,6 +855,7 @@ function terrainHeightProc(x, z) {
 }
 
 const DGM = window.WEIMAR_DGM || null;
+const DGM_MIX = Math.max(0, Math.min(1, parseFloat(localStorage.getItem('dgm_mix') || '1')));
 let DGMH = null;
 if (DGM) {
   const bin = atob(DGM.data);
@@ -878,7 +879,7 @@ function terrainHeight(x, z) {
   if (!DGMH) return hP;
   const nhn = dgmNHN(x, z);
   if (nhn === null) return hP;
-  const w = smoothstep((ilmClosest(x, z).dist - 130) / 220);
+  const w = smoothstep((ilmClosest(x, z).dist - 130) / 220) * DGM_MIX;
   if (w <= 0) return hP;
   const delta = (nhn - 208.6) - hP;
   return Math.max(-22, Math.min(320, hP + w * delta));
@@ -10575,6 +10576,19 @@ function run(line) {
         out = `Teleportiert nach ${hit.p.name} (${hit.plz})`;
       }
       else out = `Unbekanntes Ziel "${q}". Nutzen Sie "tp list".`;
+    }
+  }
+  else if (c === 'dgm') {
+    if (!DGMH) { out = 'DGM nicht geladen (weimar_dgm_data.js fehlt)'; }
+    else {
+      const m2 = c.match(/^dgm( ([\d.]+))?$/);
+      if (!m2 || m2[2] === undefined) { out = 'DGM-Mix = ' + DGM_MIX + '  (dgm 0 = Original, dgm 1 = volles DGM, danach Seite neu laden)'; }
+      else {
+        const nv = Math.max(0, Math.min(1, parseFloat(m2[2])));
+        localStorage.setItem('dgm_mix', String(nv));
+        rebuildGroundMesh();
+        out = 'DGM-Mix = ' + nv + ' - Gelaende aktualisiert; Gebaeude passen nach Seiten-Neuladen';
+      }
     }
   }
   else if (c === 'help') out = 'tm · tcl · tfc · set time day|morning|night|<0-24> · set timescale <n> · tp <Ort|PLZ|list> · char · help';
