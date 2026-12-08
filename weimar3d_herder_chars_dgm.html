@@ -89,6 +89,7 @@ body.in-menu #ui,body.in-menu #compass,body.in-menu #mini,body.in-menu #streetba
 .menu-file-link{font-size:12px;color:rgba(238,241,245,.62);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .menu-file-link:hover{color:#f4f1ea}
 .menu-file-link input[type="file"]{display:none}
+#mainMenu.dragover .menu-card{border-color:#e5ba4f;box-shadow:0 0 0 2px rgba(229,186,79,.35),0 28px 80px rgba(0,0,0,.62)}
 </style>
 </head>
 <body>
@@ -10695,132 +10696,76 @@ function animate() {
 }
 
 // ---------------------------------------------------------------------------
-// Load data (force-retry OSM Overpass until complete response)
+// Load data (local Overpass JSON file / drag-and-drop; no auto server fetch)
 // ---------------------------------------------------------------------------
 let fileChosen = false;
 
-async function readOverpassResponse(res, host) {
-  const totalHeader = Number(res.headers.get('content-length') || 0);
-  if (!res.body || typeof res.body.getReader !== 'function') {
-    setMenuProgress(32, 'Empfange OpenStreetMap-Daten …', `Server: ${host}`);
-    return await res.json();
-  }
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let received = 0;
-  let text = '';
-  let lastUi = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    received += value.byteLength;
-    text += decoder.decode(value, { stream: true });
-    const now = performance.now();
-    if (now - lastUi > 120) {
-      lastUi = now;
-      const mb = (received / (1024 * 1024)).toFixed(1);
-      const frac = totalHeader > 0
-        ? Math.min(1, received / totalHeader)
-        : 1 - Math.exp(-received / (14 * 1024 * 1024));
-      setMenuProgress(12 + frac * 32, 'Empfange OpenStreetMap-Daten …', `${mb} MB geladen · ${host}`);
-    }
-  }
-  text += decoder.decode();
-  setMenuProgress(45, 'Lese JSON-Antwort …', `${(received / (1024 * 1024)).toFixed(1)} MB empfangen`);
-  await new Promise(r => setTimeout(r, 0));
-  return JSON.parse(text);
-}
-
-async function loadOverpass() {
-  if (overpassAbort) overpassAbort.abort();
-  const myRun = ++loadRunId;
-  setStartReady(false);
-  status('Lade OSM-Daten (Overpass) …');
-
-  let round = 0;
-  while (!fileChosen && myRun === loadRunId) {
-    round++;
-    for (let si = 0; si < SERVERS.length; si++) {
-      if (fileChosen || myRun !== loadRunId) return;
-      const server = SERVERS[si];
-      let host = server;
-      try { host = new URL(server).host; } catch (e) {}
-
-      const ctrl = new AbortController();
-      overpassAbort = ctrl;
-      const timeoutId = setTimeout(() => ctrl.abort(), 75000);
-      const basePct = Math.min(10, 4 + si * 2);
-      setMenuProgress(
-        basePct,
-        'Verbinde mit OpenStreetMap Overpass …',
-        `Runde ${round} · Mirror ${si + 1}/${SERVERS.length}: ${host}`
-      );
-      status(`Lade OSM-Daten (Overpass · Runde ${round}, ${host}) …`);
-
-      try {
-        const res = await fetch(server, {
-          method: 'POST',
-          body: 'data=' + encodeURIComponent(QUERY),
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          signal: ctrl.signal
-        });
-        clearTimeout(timeoutId);
-        if (fileChosen || myRun !== loadRunId) return;
-        if (!res.ok) {
-          setMenuProgress(basePct, 'Overpass antwortet nicht – wechsle Server …', `HTTP ${res.status} von ${host}`);
-          continue;
-        }
-        const data = await readOverpassResponse(res, host);
-        if (fileChosen || myRun !== loadRunId) return;
-        if (!data || !Array.isArray(data.elements) || data.elements.length === 0) {
-          setMenuProgress(basePct, 'Leere Overpass-Antwort – wechsle Server …', `${host} lieferte 0 Elemente`);
-          continue;
-        }
-        await build(data);
-        return;
-      } catch (e) {
-        clearTimeout(timeoutId);
-        if (fileChosen || myRun !== loadRunId) return;
-        console.warn(server, e);
-        setMenuProgress(basePct, 'Overpass nicht erreichbar – wechsle Server …', `${host} fehlgeschlagen`);
-      }
-    }
-
-    const waitSec = Math.min(10, 3 + round * 2);
-    for (let sec = waitSec; sec > 0; sec--) {
-      if (fileChosen || myRun !== loadRunId) return;
-      setMenuProgress(
-        6,
-        'Warte auf Overpass-Antwort …',
-        `Alle Server ausgelastet (Runde ${round}) – automatischer Neustart in ${sec} s`
-      );
-      status(`Overpass ausgelastet – neuer Versuch in ${sec} s …`);
-      await new Promise(r => setTimeout(r, 1000));
-    }
-  }
-}
-
-async function handleJsonFile(e) {
-  const f = e.target.files && e.target.files[0];
+async function loadLocalOsmFile(f) {
   if (!f) return;
   fileChosen = true;
-  if (overpassAbort) overpassAbort.abort();
+  if (overpassAbort) { overpassAbort.abort(); overpassAbort = null; }
   loadRunId++;
-  e.target.value = '';
   setStartReady(false);
   status('Lese Datei …');
-  setMenuProgress(35, 'Lese gespeicherte Overpass-JSON …', f.name);
+  setMenuProgress(15, 'Lese Overpass-JSON …', `${f.name} (${(f.size / (1024 * 1024)).toFixed(1)} MB)`);
+  await new Promise(r => setTimeout(r, 0));
   try {
-    const data = JSON.parse(await f.text());
+    const raw = await f.text();
+    setMenuProgress(38, 'Parse JSON-Daten …', f.name);
+    await new Promise(r => setTimeout(r, 0));
+    const data = JSON.parse(raw);
     if (!data || !Array.isArray(data.elements) || data.elements.length === 0) {
       throw new Error('Keine OSM-Elemente in der Datei gefunden');
     }
     await build(data);
   } catch (err) {
-    fileChosen = false;
     status('Datei konnte nicht gelesen werden: ' + err.message);
-    setMenuProgress(6, 'JSON ungültig – lade weiter über Overpass …', err.message);
-    loadOverpass();
+    setMenuProgress(0, 'Datei konnte nicht geladen werden', err.message || 'Ungültige JSON-Datei');
+  }
+}
+
+async function handleJsonFile(e) {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = '';
+  await loadLocalOsmFile(f);
+}
+
+async function loadOverpass() {
+  if (fileChosen) return;
+  if (overpassAbort) overpassAbort.abort();
+  const myRun = ++loadRunId;
+  setStartReady(false);
+  status('Lade OSM-Daten (Overpass) …');
+  for (let si = 0; si < SERVERS.length; si++) {
+    if (fileChosen || myRun !== loadRunId) return;
+    const server = SERVERS[si];
+    let host = server;
+    try { host = new URL(server).host; } catch (e) {}
+    const ctrl = new AbortController();
+    overpassAbort = ctrl;
+    setMenuProgress(12, 'Verbinde mit Overpass …', host);
+    try {
+      const res = await fetch(server, {
+        method: 'POST',
+        body: 'data=' + encodeURIComponent(QUERY),
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        signal: ctrl.signal
+      });
+      if (fileChosen || myRun !== loadRunId) return;
+      if (!res.ok) continue;
+      const data = await res.json();
+      if (fileChosen || myRun !== loadRunId) return;
+      if (!data || !Array.isArray(data.elements) || data.elements.length === 0) continue;
+      await build(data);
+      return;
+    } catch (e) {
+      if (fileChosen || myRun !== loadRunId) return;
+      console.warn(server, e);
+    }
+  }
+  if (!fileChosen) {
+    status('Overpass nicht erreichbar – bitte lokale JSON-Datei laden');
+    setMenuProgress(0, 'Overpass nicht erreichbar', 'Bitte lokale Overpass-JSON auswählen oder hier ablegen');
   }
 }
 
@@ -10828,6 +10773,25 @@ $('retry').onclick = () => { fileChosen = false; loadOverpass(); };
 $('file').addEventListener('change', handleJsonFile);
 if ($('menuFile')) $('menuFile').addEventListener('change', handleJsonFile);
 if ($('startGameBtn')) $('startGameBtn').onclick = () => { enterCharacterSelectionOnMarkt(); };
+
+window.addEventListener('dragover', e => {
+  e.preventDefault();
+  const menu = $('mainMenu');
+  if (menu && gameState === 'menu') menu.classList.add('dragover');
+});
+window.addEventListener('dragleave', e => {
+  if (e.relatedTarget === null) {
+    const menu = $('mainMenu');
+    if (menu) menu.classList.remove('dragover');
+  }
+});
+window.addEventListener('drop', e => {
+  e.preventDefault();
+  const menu = $('mainMenu');
+  if (menu) menu.classList.remove('dragover');
+  const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if (f) loadLocalOsmFile(f);
+});
 
 // Console commands
 function run(line) {
@@ -10951,8 +10915,14 @@ try {
   syncCamera();
   updateDayNight(0);
   animate();
-  status('Lade OSM-Daten (Overpass) …');
-  loadOverpass();
+  if (window.WEIMAR_OSM && Array.isArray(window.WEIMAR_OSM.elements) && window.WEIMAR_OSM.elements.length) {
+    fileChosen = true;
+    status('Lade lokale Weimar-OSM-Daten …');
+    build(window.WEIMAR_OSM);
+  } else {
+    status('Bereit – Overpass-JSON auswählen oder ablegen');
+    setMenuProgress(0, 'Overpass-JSON-Datei laden', 'Datei unten auswählen oder per Drag & Drop hier ablegen');
+  }
 } catch (err) {
   console.error(err);
   status('Fehler beim Start: ' + (err && err.message ? err.message : err));
