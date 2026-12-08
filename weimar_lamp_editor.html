@@ -1,516 +1,940 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="de">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Weimar – Straßenlaternen-Editor (Standalone)</title>
+<title>Weimar 3D – Straßenlaternen-Editor (Gesamte Karte)</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <style>
-  :root { color-scheme: dark; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: #0b1016; color: #f4f1ea; font: 14px/1.45 system-ui, sans-serif; height: 100vh; display: flex; flex-direction: column; }
-  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 10px 16px; background: #10161d; border-bottom: 1px solid #ffffff1c; }
-  header h1 { font-size: 15px; margin: 0; color: #ffd54a; }
-  header .count { font-family: monospace; font-size: 12px; color: #bfe0ff; }
-  main { flex: 1; display: flex; min-height: 0; }
-  #panel { width: 300px; max-width: 42vw; overflow-y: auto; background: #10161df2; border-right: 1px solid #ffffff1c; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
-  .section { background: #ffffff08; border: 1px solid #ffffff16; border-radius: 8px; padding: 9px; }
-  .label { display: block; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #d6dce4; margin-bottom: 6px; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    font: 13px/1.4 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: #0d1218; color: #f2f4f7;
+  }
+  #app { display: flex; height: 100vh; width: 100vw; }
+  #sidebar {
+    width: 332px; min-width: 300px; max-width: 380px;
+    background: #111720; border-right: 1px solid #263140;
+    display: flex; flex-direction: column; overflow: hidden; z-index: 1000;
+  }
+  .sb-header {
+    padding: 13px 14px 10px; background: #161e29; border-bottom: 1px solid #263140;
+  }
+  .sb-title {
+    margin: 0; font-size: 16px; font-weight: 700; color: #ffd54a;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .sb-badge {
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 11px; color: #bfe0ff; background: #1d2938;
+    border: 1px solid #304258; padding: 2px 7px; border-radius: 5px;
+  }
+  .sb-sub { margin-top: 4px; font-size: 11.5px; color: #9fb0c4; }
+  .sb-body {
+    flex: 1; overflow-y: auto; padding: 11px 12px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .card {
+    background: #17202b; border: 1px solid #263343; border-radius: 8px; padding: 10px;
+  }
+  .card-title {
+    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em;
+    color: #b7c6d8; margin: 0 0 7px; display: flex; justify-content: space-between; align-items: center;
+  }
   .row { display: flex; gap: 6px; }
   .row + .row { margin-top: 6px; }
-  .btn { flex: 1; background: #222e3c; color: #f3f5f7; border: 1px solid #ffffff29; border-radius: 6px; padding: 6px 8px; font-size: 12px; font-weight: 600; cursor: pointer; text-align: center; }
-  .btn:hover { background: #304154; border-color: #ffd54a; }
-  .btn.active, .btn.accent { background: #e5ba4f; color: #11161d; border-color: #f5d882; }
-  .btn.danger { background: #442326; border-color: #9e474e; color: #ffd5d8; }
-  .btn.danger:hover { background: #5e2c31; border-color: #ff7a84; }
-  .file-label { display: inline-flex; align-items: center; justify-content: center; }
-  .file-label input[type="file"] { display: none; }
-  select { width: 100%; background: #1a232e; color: #f4f1ea; border: 1px solid #ffffff2b; border-radius: 6px; padding: 6px 8px; font-size: 12px; outline: none; }
-  .help { margin-top: 6px; font-size: 11px; line-height: 1.35; color: #b7c2ce; }
-  .coords { font-family: monospace; font-size: 11px; color: #bfe0ff; margin-bottom: 6px; line-height: 1.4; white-space: pre-line; }
-  .slider-row { display: flex; justify-content: space-between; font-size: 12px; margin-top: 5px; color: #e6ebf0; }
-  .mono { font-family: monospace; color: #ffd54a; }
-  input[type="range"] { width: 100%; accent-color: #e5ba4f; margin-top: 2px; }
-  #toast { min-height: 16px; font-size: 11px; color: #7ee39b; }
-  #wrap { flex: 1; position: relative; min-width: 0; background: #0d1219; }
-  #map { display: block; width: 100%; height: 100%; cursor: crosshair; }
-  #tip { position: absolute; display: none; pointer-events: none; background: #1a232eee; border: 1px solid #ffffff2b; border-radius: 6px; padding: 4px 8px; font-size: 11px; color: #f4f1ea; z-index: 3; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .btn {
+    flex: 1; background: #223040; color: #eef2f6; border: 1px solid #364960;
+    border-radius: 6px; padding: 6px 8px; font-size: 12px; font-weight: 600;
+    cursor: pointer; text-align: center; transition: background .12s, border-color .12s;
+    white-space: nowrap;
+  }
+  .btn:hover { background: #2d3f54; border-color: #ffd54a; }
+  .btn.active, .btn.primary {
+    background: #e5ba4f; color: #11161d; border-color: #f6dc8d;
+  }
+  .btn.primary:hover { background: #f0c965; }
+  .btn.green { background: #1f4d36; border-color: #36875f; color: #dfffea; }
+  .btn.green:hover { background: #276345; border-color: #56c28b; }
+  .btn.danger { background: #472126; border-color: #9e434d; color: #ffd7db; }
+  .btn.danger:hover { background: #612b32; border-color: #ff7c89; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  select, input[type="number"], input[type="text"] {
+    width: 100%; background: #0f151d; color: #f2f4f7; border: 1px solid #324357;
+    border-radius: 6px; padding: 6px 8px; font-size: 12px; outline: none;
+  }
+  select:focus, input:focus { border-color: #ffd54a; }
+  input[type="range"] { width: 100%; accent-color: #e5ba4f; margin: 3px 0 0; }
+  .field { display: flex; flex-direction: column; gap: 3px; flex: 1; }
+  .field label {
+    font-size: 11px; color: #a9bacd; display: flex; justify-content: space-between;
+  }
+  .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; color: #ffd54a; }
+  .hint { font-size: 11px; color: #95a7bc; line-height: 1.4; margin-top: 6px; }
+  .file-btn { display: inline-flex; align-items: center; justify-content: center; }
+  .file-btn input[type="file"] { display: none; }
+  .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 7px; font-size: 11px; color: #cfd9e5; }
+  .legend-item { display: flex; align-items: center; gap: 6px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid #0c1117; flex-shrink: 0; }
+  .coords-box {
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 11px; color: #bfe0ff; background: #0e141c;
+    border: 1px solid #243140; border-radius: 5px; padding: 6px 7px; margin-bottom: 7px;
+  }
+  .toast {
+    padding: 8px 12px; font-size: 12px; font-weight: 600; color: #89eca5;
+    background: #141d27; border-top: 1px solid #263140; min-height: 34px;
+    display: flex; align-items: center;
+  }
+  #mapWrap { position: relative; flex: 1; height: 100%; }
+  #map { width: 100%; height: 100%; background: #1a222b; }
+  #map.cursor-place { cursor: crosshair; }
+  #map.cursor-line { cursor: crosshair; }
+  #map.cursor-erase { cursor: not-allowed; }
+  #topBar {
+    position: absolute; top: 10px; left: 54px; right: 12px; z-index: 900;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    pointer-events: none; flex-wrap: wrap;
+  }
+  .bar-group {
+    pointer-events: auto; display: flex; gap: 5px; align-items: center;
+    background: #10161ee6; border: 1px solid #2c3b4d; border-radius: 8px;
+    padding: 5px 7px; box-shadow: 0 8px 24px #0008;
+  }
+  .bar-group .btn { padding: 4px 9px; font-size: 11.5px; flex: none; }
+  .bar-group select { width: auto; padding: 4px 8px; font-size: 11.5px; }
+  #coordHud {
+    position: absolute; right: 12px; bottom: 26px; z-index: 900;
+    background: #10161ee6; border: 1px solid #2c3b4d; border-radius: 7px;
+    padding: 5px 10px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 11.5px; color: #d9e6f4; pointer-events: none;
+  }
+  .lamp-marker-icon { background: transparent; border: none; }
 </style>
 </head>
 <body>
-<header>
-  <h1>Weimar – Straßenlaternen-Editor</h1>
-  <span class="count" id="count">0 Laternen</span>
-</header>
-<main>
-  <aside id="panel">
-    <div class="section">
-      <span class="label">Werkzeug</span>
-      <div class="row">
-        <button id="toolPlace" type="button" class="btn active">Platzieren</button>
-        <button id="toolSelect" type="button" class="btn">Auswählen / Ziehen</button>
-      </div>
-      <div class="help">Klick auf Karte setzt Laterne · Ziehen verschiebt · Rechtsklick löscht · Mausrad: Zoom</div>
+<div id="app">
+  <aside id="sidebar">
+    <div class="sb-header">
+      <h1 class="sb-title">
+        <span>Weimar Laternen-Editor</span>
+        <span class="sb-badge" id="totalCount">0 Laternen</span>
+      </h1>
+      <div class="sb-sub">Gesamte Stadt Weimar · Exakte 3D-Koordinaten &amp; Export</div>
     </div>
-    <div class="section">
-      <label class="label" for="styleSelect">Laternen-Typ</label>
-      <select id="styleSelect">
-        <option value="double_historic">Marktplatz-Doppellaterne (Grün)</option>
-        <option value="classic_lantern">Theaterplatz-Laterne (Historisch)</option>
-        <option value="altstadt_globe">Altstadt-Kandelaber (Einzelkugel)</option>
-        <option value="modern_street">Moderne Straßenlaterne (LED-Arm)</option>
-      </select>
-    </div>
-    <div class="section">
-      <div class="row">
-        <button id="undo" type="button" class="btn">Rückgängig</button>
-        <button id="resetDefault" type="button" class="btn">Markt-Standard</button>
+
+    <div class="sb-body">
+      <!-- 1. Werkzeug -->
+      <div class="card">
+        <div class="card-title">
+          <span>1 · Werkzeug</span>
+          <span class="mono">Tasten 1–4</span>
+        </div>
+        <div class="grid2">
+          <button id="toolPlace" class="btn active" type="button">1 · Einzel-Laterne</button>
+          <button id="toolLine" class="btn" type="button">2 · Straßen-Reihe</button>
+          <button id="toolSelect" class="btn" type="button">3 · Wählen / Ziehen</button>
+          <button id="toolErase" class="btn danger" type="button">4 · Radiergummi</button>
+        </div>
+        <div class="hint" id="toolHint">
+          Linksklick auf die Karte platziert eine Laterne. Rechtsklick auf eine Laterne löscht sie sofort.
+        </div>
       </div>
-      <div class="row">
-        <button id="clearAll" type="button" class="btn danger">Alle löschen</button>
+
+      <!-- 2. Laternen-Typ -->
+      <div class="card">
+        <div class="card-title"><span>2 · Laternen-Typ</span></div>
+        <select id="styleSelect">
+          <option value="modern_street">Moderne Straßenlaterne (LED-Arm, Hauptstraßen)</option>
+          <option value="double_historic">Marktplatz-Doppellaterne (Grün, Plätze)</option>
+          <option value="classic_lantern">Theaterplatz-Laterne (Historisch, Altstadt)</option>
+          <option value="altstadt_globe">Altstadt-Kandelaber (Einzelkugel, Gassen)</option>
+        </select>
+        <div class="legend">
+          <div class="legend-item"><span class="dot" style="background:#6fd3ff"></span>Modern (<span id="cnt_modern_street">0</span>)</div>
+          <div class="legend-item"><span class="dot" style="background:#ffd54a"></span>Doppel (<span id="cnt_double_historic">0</span>)</div>
+          <div class="legend-item"><span class="dot" style="background:#ff9d47"></span>Historisch (<span id="cnt_classic_lantern">0</span>)</div>
+          <div class="legend-item"><span class="dot" style="background:#7ae89b"></span>Kandelaber (<span id="cnt_altstadt_globe">0</span>)</div>
+        </div>
+      </div>
+
+      <!-- 2b. Straßen-Reihe Optionen -->
+      <div class="card" id="lineOptionsCard" style="display:none">
+        <div class="card-title">
+          <span>Straßen-Reihe (Auto-Platzierung)</span>
+          <span class="mono" id="linePtsCount">0 Pkt</span>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="lineSpacing">Abstand (m)</label>
+            <input id="lineSpacing" type="number" min="4" max="120" step="1" value="25">
+          </div>
+          <div class="field">
+            <label for="lineOffset">Versatz (m)</label>
+            <input id="lineOffset" type="number" min="0" max="25" step="0.5" value="0">
+          </div>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <div class="field">
+            <label for="lineSide">Anordnung</label>
+            <select id="lineSide">
+              <option value="single">Eine Seite (entlang Linie)</option>
+              <option value="both">Beidseitig gegenüber</option>
+              <option value="stagger">Beidseitig versetzt (Zickzack)</option>
+            </select>
+          </div>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button id="lineCommit" class="btn primary" type="button">Reihe erzeugen (Enter)</button>
+          <button id="lineCancel" class="btn" type="button">Abbrechen</button>
+        </div>
+        <div class="hint">
+          Klicke Punkte entlang einer Straße an. Richtung (Yaw) der Laternen wird automatisch zur Fahrbahn ausgerichtet!
+        </div>
+      </div>
+
+      <!-- 3. Ausgewählte Laterne -->
+      <div class="card" id="selectedCard" style="display:none">
+        <div class="card-title">
+          <span>Ausgewählte Laterne</span>
+          <span class="mono" id="selIdTag">#</span>
+        </div>
+        <div class="coords-box" id="selCoords">–</div>
+        <div class="field">
+          <label for="selStyle">Typ</label>
+          <select id="selStyle">
+            <option value="modern_street">Moderne Straßenlaterne (LED-Arm)</option>
+            <option value="double_historic">Marktplatz-Doppellaterne (Grün)</option>
+            <option value="classic_lantern">Theaterplatz-Laterne (Historisch)</option>
+            <option value="altstadt_globe">Altstadt-Kandelaber (Einzelkugel)</option>
+          </select>
+        </div>
+        <div class="field" style="margin-top:7px">
+          <label><span>Drehung (Arm-Richtung)</span><span class="mono" id="selYawLbl">0°</span></label>
+          <input id="selYaw" type="range" min="0" max="355" step="5" value="0">
+        </div>
+        <div class="field" style="margin-top:7px">
+          <label><span>Lichtstärke</span><span class="mono" id="selPowLbl">1.0×</span></label>
+          <input id="selPow" type="range" min="0.4" max="2.2" step="0.1" value="1.0">
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button id="selFocus" class="btn" type="button">Zentrieren</button>
+          <button id="selDelete" class="btn danger" type="button">Löschen (Entf)</button>
+        </div>
+      </div>
+
+      <!-- 4. OSM / Stadtweite Werkzeuge -->
+      <div class="card">
+        <div class="card-title"><span>3 · Stadtweite Daten (OSM &amp; Aktion)</span></div>
+        <div class="row">
+          <button id="fetchOsmView" class="btn green" type="button">OSM-Laternen (Ansicht)</button>
+          <button id="fetchOsmCity" class="btn green" type="button">OSM ganz Weimar</button>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <button id="undoBtn" class="btn" type="button">Rückgängig (Ctrl+Z)</button>
+          <button id="redoBtn" class="btn" type="button">Wiederholen</button>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <button id="dedupBtn" class="btn" type="button">Duplikate (&lt;3m) bereinigen</button>
+          <button id="clearAllBtn" class="btn danger" type="button">Alle löschen</button>
+        </div>
+        <div class="hint">
+          Tipp: „OSM-Laternen“ lädt echte OpenStreetMap-Laternen (<code>highway=street_lamp</code>) direkt als bearbeitbare Marker!
+        </div>
+      </div>
+
+      <!-- 5. Export / Import -->
+      <div class="card">
+        <div class="card-title"><span>4 · Export / Import für Weimar 3D</span></div>
+        <div class="row">
+          <button id="dlJsBtn" class="btn primary" type="button">weimar_lamps_data.js</button>
+          <button id="dlJsonBtn" class="btn" type="button">.json speichern</button>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <button id="copyJsBtn" class="btn" type="button">JS kopieren</button>
+          <button id="copyJsonBtn" class="btn" type="button">JSON kopieren</button>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <label class="btn file-btn">
+            JSON / JS / OSM laden
+            <input id="importFile" type="file" accept=".json,.js">
+          </label>
+        </div>
+        <div class="hint">
+          <code>weimar_lamps_data.js</code> einfach neben <code>weimar3d_herder_chars_dgm.html</code> legen und im HTML per
+          <code>&lt;script src="weimar_lamps_data.js"&gt;&lt;/script&gt;</code> einbinden (genau wie <code>weimar_dgm_data.js</code>).
+        </div>
       </div>
     </div>
-    <div class="section" id="selectedBox" style="display:none">
-      <span class="label">Ausgewählte Laterne</span>
-      <div class="coords" id="selCoords">–</div>
-      <label class="slider-row"><span>Drehung</span><span id="yawVal" class="mono">0°</span></label>
-      <input id="yawRange" type="range" min="0" max="355" step="5" value="0">
-      <label class="slider-row"><span>Lichtstärke</span><span id="powerVal" class="mono">1.0×</span></label>
-      <input id="powerRange" type="range" min="0.4" max="2.2" step="0.1" value="1.0">
-      <div class="row" style="margin-top:8px">
-        <button id="deleteSel" type="button" class="btn danger">Löschen</button>
-      </div>
-    </div>
-    <div class="section">
-      <span class="label">Export / Import</span>
-      <div class="row">
-        <button id="copyJson" type="button" class="btn">JSON kopieren</button>
-        <button id="copyJs" type="button" class="btn">JS-Code kopieren</button>
-      </div>
-      <div class="row">
-        <button id="downloadJson" type="button" class="btn">JSON speichern</button>
-        <label class="btn file-label">JSON laden<input id="importFile" type="file" accept=".json"></label>
-      </div>
-      <div class="help">Die JSON-Datei passt 1:1 zum Import im Spiel (Karte → Laternen-Editor → JSON laden).</div>
-      <div id="toast"></div>
-    </div>
-    <div class="section">
-      <span class="label">Mausposition</span>
-      <div class="coords" id="mouseCoords">–</div>
-    </div>
+
+    <div class="toast" id="toast">Bereit – klicke irgendwo in Weimar auf die Karte.</div>
   </aside>
-  <div id="wrap">
-    <canvas id="map"></canvas>
-    <div id="tip"></div>
-  </div>
-</main>
+
+  <main id="mapWrap">
+    <div id="topBar">
+      <div class="bar-group">
+        <button id="layerOsm" class="btn active" type="button">OSM Karte</button>
+        <button id="layerSat" class="btn" type="button">Satellit</button>
+        <button id="layerLight" class="btn" type="button">Hell</button>
+      </div>
+      <div class="bar-group">
+        <select id="jumpSelect" title="Schnellsprung zu Weimarer Ortsteil">
+          <option value="">Schnellsprung Weimar …</option>
+          <option value="50.9795,11.3297,18">Marktplatz (Zentrum)</option>
+          <option value="50.9794,11.3248,18">Theaterplatz (DNT)</option>
+          <option value="50.9815,11.3254,18">Goetheplatz (Linienbus)</option>
+          <option value="50.9912,11.3270,17">Hauptbahnhof</option>
+          <option value="50.9866,11.3272,17">Gauforum / Weimar Atrium</option>
+          <option value="50.9799,11.3324,17">Stadtschloss / Ilmpark</option>
+          <option value="50.9746,11.3290,17">Bauhaus-Universität</option>
+          <option value="50.9718,11.3418,16">Oberweimar</option>
+          <option value="50.9585,11.3465,16">Ehringsdorf</option>
+          <option value="50.9835,11.3090,16">Weimar-West</option>
+          <option value="51.0040,11.3470,16">Schöndorf</option>
+        </select>
+      </div>
+    </div>
+    <div id="map" class="cursor-place"></div>
+    <div id="coordHud">lat 50.979500, lon 11.329700 · x 0.0, z 0.0</div>
+  </main>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>
-'use strict';
-const LAT = 50.9795, LON = 11.3297;
-const MX = 111320 * Math.cos(LAT * Math.PI / 180);
-const MZ = 111320;
-const STORAGE_KEY = 'weimar_lamp_editor_v1';
-const STYLE_META = {
-  double_historic: { label: 'Marktplatz-Doppellaterne', dot: '#ffd54a' },
-  classic_lantern: { label: 'Theaterplatz-Laterne',     dot: '#ff9d47' },
-  altstadt_globe:  { label: 'Altstadt-Kandelaber',      dot: '#7ae89b' },
-  modern_street:   { label: 'Moderne Straßenlaterne',   dot: '#6fd3ff' }
-};
+(function () {
+  // Exakte Weimar 3D Projektionskonstanten (identisch zu weimar3d_herder_chars_dgm.html!)
+  const LAT = 50.9795;
+  const LON = 11.3297;
+  const MX = 111320 * Math.cos(LAT * Math.PI / 180);
+  const MZ = 111320;
+  const STORAGE_KEY = 'weimar3d_standalone_lamp_editor_v1';
 
-let lamps = [];
-let tool = 'place';
-let selectedId = null;
-let hover = null;
-let drag = null;
-let pan = null;
-let undoStack = [];
-let toastTimer = 0;
-let mouseW = null;
-const view = { cx: 6, cy: -2, scale: 4.0 };
-
-const canvas = $('map'), tip = $('tip'), ctx = canvas.getContext('2d');
-const dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-function $(id) { return document.getElementById(id); }
-function toast(msg) {
-  const el = $('toast');
-  el.textContent = msg;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.textContent = ''; }, 3200);
-}
-function normalizeLampDef(raw, fallbackIdx = 0) {
-  const hasXZ = typeof raw.x === 'number' && Number.isFinite(raw.x) && typeof raw.z === 'number' && Number.isFinite(raw.z);
-  const hasLL = typeof raw.lat === 'number' && Number.isFinite(raw.lat) && typeof raw.lon === 'number' && Number.isFinite(raw.lon);
-  const x = hasXZ ? raw.x : (hasLL ? (raw.lon - LON) * MX : 0);
-  const z = hasXZ ? raw.z : (hasLL ? -(raw.lat - LAT) * MZ : 0);
-  const lat = hasLL ? raw.lat : +(LAT + (-z) / MZ).toFixed(6);
-  const lon = hasLL ? raw.lon : +(LON + x / MX).toFixed(6);
-  const style = STYLE_META[raw.style] ? raw.style : 'double_historic';
-  const yaw = typeof raw.yaw === 'number' && Number.isFinite(raw.yaw) ? raw.yaw : ((raw.yawDeg || 0) * Math.PI / 180);
-  const power = typeof raw.power === 'number' && Number.isFinite(raw.power) ? Math.max(0.4, Math.min(2.2, raw.power)) : 1.0;
-  return {
-    id: raw.id ? String(raw.id) : ('lamp_' + Date.now() + '_' + fallbackIdx + '_' + Math.floor(Math.random() * 9999)),
-    x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100,
-    lat: +lat.toFixed(6), lon: +lon.toFixed(6), style, yaw, power
+  const STYLES = {
+    modern_street:   { label: 'Moderne Straßenlaterne',   color: '#6fd3ff' },
+    double_historic: { label: 'Marktplatz-Doppellaterne', color: '#ffd54a' },
+    classic_lantern: { label: 'Theaterplatz-Laterne',     color: '#ff9d47' },
+    altstadt_globe:  { label: 'Altstadt-Kandelaber',      color: '#7ae89b' }
   };
-}
-function getFallbackMarktLamps() {
-  return [
-    { id: 'markt_default_0', x: -16.5, z: 2.0,   lat: +(LAT + (-2.0) / MZ).toFixed(6),  lon: +(LON + (-16.5) / MX).toFixed(6), style: 'double_historic', yaw: 0, power: 1.0 },
-    { id: 'markt_default_1', x: 5.0,   z: -18.5, lat: +(LAT + (18.5) / MZ).toFixed(6),  lon: +(LON + (5.0) / MX).toFixed(6),   style: 'double_historic', yaw: 0, power: 1.0 },
-    { id: 'markt_default_2', x: 21.5,  z: -2.5,  lat: +(LAT + (2.5) / MZ).toFixed(6),   lon: +(LON + (21.5) / MX).toFixed(6),  style: 'double_historic', yaw: 0, power: 1.0 },
-    { id: 'markt_default_3', x: 17.0,  z: 31.0,  lat: +(LAT + (-31.0) / MZ).toFixed(6), lon: +(LON + (17.0) / MX).toFixed(6),  style: 'double_historic', yaw: 0, power: 1.0 }
-  ];
-}
-function saveLamps() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(lamps)); } catch {}
-}
-function pushUndo() {
-  undoStack.push(lamps.map(l => ({ ...l })));
-  if (undoStack.length > 35) undoStack.shift();
-}
-function undoLamps() {
-  if (!undoStack.length) { toast('Nichts zum Rückgängig machen'); return; }
-  lamps = undoStack.pop();
-  if (!lamps.some(l => l.id === selectedId)) selectedId = null;
-  saveLamps(); syncUI(); render();
-  toast('Letzte Änderung rückgängig gemacht');
-}
-function ensureInitialized() {
-  if (lamps.length) return;
+
+  const $ = id => document.getElementById(id);
+
+  function llToXZ(lat, lon) {
+    return {
+      x: Math.round(((lon - LON) * MX) * 100) / 100,
+      z: Math.round((-(lat - LAT) * MZ) * 100) / 100
+    };
+  }
+  function xzToLL(x, z) {
+    return {
+      lat: +(LAT + (-z) / MZ).toFixed(6),
+      lon: +(LON + x / MX).toFixed(6)
+    };
+  }
+
+  let lamps = [];
+  let selectedId = null;
+  let tool = 'place'; // 'place' | 'line' | 'select' | 'erase'
+  let undoStack = [];
+  let redoStack = [];
+  let linePoints = [];
+  let linePolyline = null;
+  let linePreviewLayer = null;
+  let markersById = new Map();
+
+  function toast(msg, isErr = false) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.style.color = isErr ? '#ff8b94' : '#89eca5';
+  }
+
+  // Karte initialisieren (volle Weimar-Map, zoombar bis Bordstein-Ebene 21!)
+  const map = L.map('map', {
+    center: [LAT, LON],
+    zoom: 17,
+    maxZoom: 21,
+    minZoom: 12,
+    preferCanvas: true
+  });
+
+  const layers = {
+    osm: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxNativeZoom: 19, maxZoom: 21,
+      attribution: '&copy; OpenStreetMap'
+    }),
+    sat: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      maxNativeZoom: 19, maxZoom: 21,
+      attribution: '&copy; Esri World Imagery'
+    }),
+    light: L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+      maxNativeZoom: 20, maxZoom: 21,
+      attribution: '&copy; OpenStreetMap &copy; CARTO'
+    })
+  };
+  let activeLayer = layers.osm.addTo(map);
+  const lampLayer = L.layerGroup().addTo(map);
+  linePreviewLayer = L.layerGroup().addTo(map);
+
+  function setBasemap(key) {
+    if (activeLayer) map.removeLayer(activeLayer);
+    activeLayer = layers[key].addTo(map);
+    ['Osm', 'Sat', 'Light'].forEach(k => $('layer' + k).classList.toggle('active', k.toLowerCase() === key));
+  }
+  $('layerOsm').onclick = () => setBasemap('osm');
+  $('layerSat').onclick = () => setBasemap('sat');
+  $('layerLight').onclick = () => setBasemap('light');
+
+  $('jumpSelect').addEventListener('change', e => {
+    if (!e.target.value) return;
+    const [la, lo, zm] = e.target.value.split(',').map(Number);
+    map.setView([la, lo], zm);
+    e.target.value = '';
+  });
+
+  function snapshot() {
+    undoStack.push(lamps.map(l => ({ ...l })));
+    if (undoStack.length > 50) undoStack.shift();
+    redoStack = [];
+  }
+  function saveLocal() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(lamps)); } catch {}
+  }
+
+  function makeLampIcon(lamp, isSel) {
+    const st = STYLES[lamp.style] || STYLES.modern_street;
+    const deg = ((lamp.yawDeg || 0) % 360 + 360) % 360;
+    const rad = deg * Math.PI / 180;
+    // Drei.js rotation.y = yaw: local +Z zeigt nach (sin(yaw), +cos(yaw)) -> auf Karte Ost=+sin, Süd=+cos
+    const ax = Math.sin(rad) * 11;
+    const ay = Math.cos(rad) * 11;
+    const r = isSel ? 7 : 5.2;
+    const halo = isSel ? `<circle cx="15" cy="15" r="12" fill="rgba(255,213,74,0.34)"/>` : '';
+    const svg = `<svg width="30" height="30" viewBox="0 0 30 30" xmlns="http://www.w3.org/2000/svg">
+      ${halo}
+      <line x1="15" y1="15" x2="${(15 + ax).toFixed(1)}" y2="${(15 + ay).toFixed(1)}" stroke="${isSel ? '#ffd54a' : '#ffffff'}" stroke-width="2.2" stroke-linecap="round"/>
+      <circle cx="15" cy="15" r="${r}" fill="${st.color}" stroke="${isSel ? '#ffffff' : '#0c1117'}" stroke-width="${isSel ? 2.4 : 1.5}"/>
+    </svg>`;
+    return L.divIcon({
+      className: 'lamp-marker-icon',
+      html: svg,
+      iconSize: [30, 30],
+      iconAnchor: [15, 15]
+    });
+  }
+
+  function syncCountsAndSelection() {
+    $('totalCount').textContent = lamps.length + (lamps.length === 1 ? ' Laterne' : ' Laternen');
+    const c = { modern_street: 0, double_historic: 0, classic_lantern: 0, altstadt_globe: 0 };
+    for (const l of lamps) if (c[l.style] !== undefined) c[l.style]++;
+    for (const k of Object.keys(c)) $('cnt_' + k).textContent = String(c[k]);
+
+    const sel = lamps.find(l => l.id === selectedId) || null;
+    $('selectedCard').style.display = sel ? 'block' : 'none';
+    if (sel) {
+      $('selIdTag').textContent = sel.id.slice(-6);
+      $('selCoords').textContent = `lat ${sel.lat.toFixed(6)}, lon ${sel.lon.toFixed(6)}\nx ${sel.x.toFixed(2)} m, z ${sel.z.toFixed(2)} m`;
+      $('selStyle').value = sel.style;
+      $('selYaw').value = String(Math.round(sel.yawDeg || 0));
+      $('selYawLbl').textContent = Math.round(sel.yawDeg || 0) + '°';
+      $('selPow').value = String((sel.power || 1).toFixed(1));
+      $('selPowLbl').textContent = (sel.power || 1).toFixed(1) + '×';
+    }
+    $('undoBtn').disabled = undoStack.length === 0;
+    $('redoBtn').disabled = redoStack.length === 0;
+  }
+
+  function attachMarkerEvents(marker, lamp) {
+    marker.on('click', ev => {
+      L.DomEvent.stopPropagation(ev);
+      if (tool === 'erase') {
+        deleteLamp(lamp.id);
+        return;
+      }
+      selectLamp(lamp.id);
+    });
+    marker.on('contextmenu', ev => {
+      L.DomEvent.stopPropagation(ev);
+      deleteLamp(lamp.id);
+    });
+    marker.on('dragstart', () => {
+      snapshot();
+      selectLamp(lamp.id, false);
+    });
+    marker.on('dragend', () => {
+      const ll = marker.getLatLng();
+      lamp.lat = +ll.lat.toFixed(6);
+      lamp.lon = +ll.lng.toFixed(6);
+      const xz = llToXZ(lamp.lat, lamp.lon);
+      lamp.x = xz.x; lamp.z = xz.z;
+      saveLocal();
+      syncCountsAndSelection();
+      toast('Laterne verschoben');
+    });
+  }
+
+  function renderAllMarkers() {
+    lampLayer.clearLayers();
+    markersById.clear();
+    for (const lamp of lamps) {
+      const isSel = lamp.id === selectedId;
+      const m = L.marker([lamp.lat, lamp.lon], {
+        icon: makeLampIcon(lamp, isSel),
+        draggable: true
+      }).addTo(lampLayer);
+      attachMarkerEvents(m, lamp);
+      markersById.set(lamp.id, m);
+    }
+    syncCountsAndSelection();
+  }
+
+  function refreshMarkerIcon(id) {
+    const lamp = lamps.find(l => l.id === id);
+    const m = markersById.get(id);
+    if (lamp && m) m.setIcon(makeLampIcon(lamp, id === selectedId));
+  }
+
+  function selectLamp(id, rerender = true) {
+    const prev = selectedId;
+    selectedId = id;
+    if (rerender) {
+      if (prev) refreshMarkerIcon(prev);
+      if (id) refreshMarkerIcon(id);
+    }
+    syncCountsAndSelection();
+  }
+
+  function normalizeLamp(raw, idx = 0) {
+    let lat = typeof raw.lat === 'number' && Number.isFinite(raw.lat) ? raw.lat : null;
+    let lon = typeof raw.lon === 'number' && Number.isFinite(raw.lon) ? raw.lon : null;
+    let x = typeof raw.x === 'number' && Number.isFinite(raw.x) ? raw.x : null;
+    let z = typeof raw.z === 'number' && Number.isFinite(raw.z) ? raw.z : null;
+    if (lat !== null && lon !== null) {
+      const xz = llToXZ(lat, lon);
+      if (x === null) x = xz.x;
+      if (z === null) z = xz.z;
+    } else if (x !== null && z !== null) {
+      const ll = xzToLL(x, z);
+      lat = ll.lat; lon = ll.lon;
+    } else {
+      lat = LAT; lon = LON; x = 0; z = 0;
+    }
+    const style = STYLES[raw.style] ? raw.style : 'modern_street';
+    const yawDeg = typeof raw.yawDeg === 'number' && Number.isFinite(raw.yawDeg)
+      ? ((raw.yawDeg % 360) + 360) % 360
+      : (typeof raw.yaw === 'number' && Number.isFinite(raw.yaw) ? (((raw.yaw * 180 / Math.PI) % 360) + 360) % 360 : 0);
+    const power = typeof raw.power === 'number' && Number.isFinite(raw.power) ? Math.max(0.4, Math.min(2.2, raw.power)) : 1.0;
+    return {
+      id: raw.id ? String(raw.id) : ('L' + Date.now().toString(36) + '_' + idx + '_' + Math.floor(Math.random() * 999)),
+      lat: +lat.toFixed(6), lon: +lon.toFixed(6),
+      x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100,
+      style, yawDeg: Math.round(yawDeg), power: +power.toFixed(2)
+    };
+  }
+
+  function addLampAtLL(lat, lon, style, yawDeg = 0, power = 1.0, recordUndo = true) {
+    if (recordUndo) snapshot();
+    const lamp = normalizeLamp({ lat, lon, style, yawDeg, power }, lamps.length);
+    lamps.push(lamp);
+    const m = L.marker([lamp.lat, lamp.lon], {
+      icon: makeLampIcon(lamp, true),
+      draggable: true
+    }).addTo(lampLayer);
+    attachMarkerEvents(m, lamp);
+    markersById.set(lamp.id, m);
+    selectLamp(lamp.id);
+    if (recordUndo) {
+      saveLocal();
+      toast('Laterne gesetzt (' + STYLES[lamp.style].label + ')');
+    }
+    return lamp;
+  }
+
+  function deleteLamp(id) {
+    const idx = lamps.findIndex(l => l.id === id);
+    if (idx < 0) return;
+    snapshot();
+    lamps.splice(idx, 1);
+    const m = markersById.get(id);
+    if (m) { lampLayer.removeLayer(m); markersById.delete(id); }
+    if (selectedId === id) selectedId = null;
+    saveLocal();
+    syncCountsAndSelection();
+    toast('Laterne gelöscht');
+  }
+
+  // Straßen-Reihe (Polyline -> gleichmäßiger Meter-Abstand + automatischer Straßen-Yaw!)
+  function clearLineDraft() {
+    linePoints = [];
+    if (linePolyline) { map.removeLayer(linePolyline); linePolyline = null; }
+    linePreviewLayer.clearLayers();
+    $('linePtsCount').textContent = '0 Pkt';
+  }
+
+  function computeLineLampCandidates() {
+    if (linePoints.length < 2) return [];
+    const spacing = Math.max(4, parseFloat($('lineSpacing').value) || 25);
+    const offset = Math.max(0, parseFloat($('lineOffset').value) || 0);
+    const sideMode = $('lineSide').value;
+    const style = $('styleSelect').value;
+
+    const ptsXZ = linePoints.map(p => llToXZ(p.lat, p.lng));
+    const segs = [];
+    let totalLen = 0;
+    for (let i = 0; i < ptsXZ.length - 1; i++) {
+      const a = ptsXZ[i], b = ptsXZ[i + 1];
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      if (len > 0.2) {
+        segs.push({ a, b, len, d0: totalLen, d1: totalLen + len, dx: (b.x - a.x) / len, dz: (b.z - a.z) / len });
+        totalLen += len;
+      }
+    }
+    if (totalLen < 1) return [];
+
+    function sampleAlong(dist) {
+      const clamped = Math.max(0, Math.min(totalLen, dist));
+      const s = segs.find(seg => clamped <= seg.d1) || segs[segs.length - 1];
+      const t = (clamped - s.d0) / s.len;
+      // Rechtsnormale in (x, z): (-dz, dx)
+      return {
+        x: s.a.x + (s.b.x - s.a.x) * t,
+        z: s.a.z + (s.b.z - s.a.z) * t,
+        nx: -s.dz, nz: s.dx
+      };
+    }
+
+    const out = [];
+    const nSteps = Math.max(1, Math.floor(totalLen / spacing));
+    for (let i = 0; i <= nSteps; i++) {
+      const d = (i === nSteps && totalLen - i * spacing < spacing * 0.35 && i > 0) ? totalLen : i * spacing;
+      const p = sampleAlong(d);
+      if (sideMode === 'single') {
+        const px = p.x + p.nx * offset, pz = p.z + p.nz * offset;
+        const ll = xzToLL(px, pz);
+        // Arm zeigt nach innen (-nx, -nz)
+        const yawDeg = Math.round(((Math.atan2(-p.nx, -p.nz) * 180 / Math.PI) % 360 + 360) % 360);
+        out.push({ lat: ll.lat, lon: ll.lon, style, yawDeg });
+      } else if (sideMode === 'both') {
+        const off = Math.max(2.5, offset || 4.5);
+        for (const sSign of [-1, 1]) {
+          const px = p.x + p.nx * off * sSign, pz = p.z + p.nz * off * sSign;
+          const ll = xzToLL(px, pz);
+          const yawDeg = Math.round(((Math.atan2(-p.nx * sSign, -p.nz * sSign) * 180 / Math.PI) % 360 + 360) % 360);
+          out.push({ lat: ll.lat, lon: ll.lon, style, yawDeg });
+        }
+      } else {
+        // stagger (Zickzack)
+        const off = Math.max(2.5, offset || 4.5);
+        const sSign = (i % 2 === 0) ? 1 : -1;
+        const px = p.x + p.nx * off * sSign, pz = p.z + p.nz * off * sSign;
+        const ll = xzToLL(px, pz);
+        const yawDeg = Math.round(((Math.atan2(-p.nx * sSign, -p.nz * sSign) * 180 / Math.PI) % 360 + 360) % 360);
+        out.push({ lat: ll.lat, lon: ll.lon, style, yawDeg });
+      }
+    }
+    return out;
+  }
+
+  function updateLinePreview() {
+    $('linePtsCount').textContent = linePoints.length + ' Pkt';
+    if (linePolyline) { map.removeLayer(linePolyline); linePolyline = null; }
+    linePreviewLayer.clearLayers();
+    if (linePoints.length >= 2) {
+      linePolyline = L.polyline(linePoints, { color: '#ffd54a', weight: 3, dashArray: '6 6' }).addTo(map);
+      const cands = computeLineLampCandidates();
+      for (const c of cands) {
+        L.circleMarker([c.lat, c.lon], {
+          radius: 5, color: '#ffffff', weight: 1.5, fillColor: '#ffd54a', fillOpacity: 0.75
+        }).addTo(linePreviewLayer);
+      }
+    } else if (linePoints.length === 1) {
+      L.circleMarker(linePoints[0], { radius: 5, color: '#ffd54a', fillOpacity: 0.9 }).addTo(linePreviewLayer);
+    }
+  }
+
+  function commitLineLamps() {
+    const cands = computeLineLampCandidates();
+    if (!cands.length) { toast('Mindestens 2 Punkte auf einer Straße anklicken', true); return; }
+    snapshot();
+    for (const c of cands) {
+      const lamp = normalizeLamp({ lat: c.lat, lon: c.lon, style: c.style, yawDeg: c.yawDeg, power: 1.0 }, lamps.length);
+      lamps.push(lamp);
+    }
+    clearLineDraft();
+    saveLocal();
+    renderAllMarkers();
+    toast(cands.length + ' Laternen entlang der Straße erzeugt!');
+  }
+
+  ['lineSpacing', 'lineOffset', 'lineSide', 'styleSelect'].forEach(id => {
+    $(id).addEventListener('input', () => { if (tool === 'line') updateLinePreview(); });
+    $(id).addEventListener('change', () => { if (tool === 'line') updateLinePreview(); });
+  });
+  $('lineCommit').onclick = commitLineLamps;
+  $('lineCancel').onclick = () => { clearLineDraft(); toast('Straßen-Linie abgebrochen'); };
+
+  function setTool(next) {
+    tool = next;
+    const mapEl = $('map');
+    mapEl.className = '';
+    if (tool === 'place') mapEl.classList.add('cursor-place');
+    else if (tool === 'line') mapEl.classList.add('cursor-line');
+    else if (tool === 'erase') mapEl.classList.add('cursor-erase');
+
+    $('toolPlace').classList.toggle('active', tool === 'place');
+    $('toolLine').classList.toggle('active', tool === 'line');
+    $('toolSelect').classList.toggle('active', tool === 'select');
+    $('toolErase').classList.toggle('active', tool === 'erase');
+    $('lineOptionsCard').style.display = (tool === 'line') ? 'block' : 'none';
+    if (tool !== 'line') clearLineDraft();
+
+    const hints = {
+      place: 'Linksklick auf die Karte setzt eine Laterne. Ziehen verschiebt, Rechtsklick löscht.',
+      line:  'Klicke Start → Zwischenpunkte → Ende entlang einer Straße, dann „Reihe erzeugen“ (oder Enter).',
+      select:'Klicke eine Laterne zum Bearbeiten an oder ziehe sie direkt an eine neue Position.',
+      erase: 'Klicke eine Laterne an, um sie sofort zu löschen (Ctrl+Z macht rückgängig).'
+    };
+    $('toolHint').textContent = hints[tool];
+  }
+
+  $('toolPlace').onclick = () => setTool('place');
+  $('toolLine').onclick = () => setTool('line');
+  $('toolSelect').onclick = () => setTool('select');
+  $('toolErase').onclick = () => setTool('erase');
+
+  map.on('click', e => {
+    if (tool === 'place') {
+      addLampAtLL(e.latlng.lat, e.latlng.lng, $('styleSelect').value, 0, 1.0, true);
+    } else if (tool === 'line') {
+      linePoints.push(e.latlng);
+      updateLinePreview();
+    } else if (tool === 'select') {
+      selectLamp(null);
+    }
+  });
+
+  map.on('mousemove', e => {
+    const xz = llToXZ(e.latlng.lat, e.latlng.lng);
+    $('coordHud').textContent = `lat ${e.latlng.lat.toFixed(6)}, lon ${e.latlng.lng.toFixed(6)} · x ${xz.x.toFixed(1)}, z ${xz.z.toFixed(1)}`;
+  });
+
+  // Inspector controls
+  $('selStyle').addEventListener('change', e => {
+    const sel = lamps.find(l => l.id === selectedId);
+    if (!sel) return;
+    snapshot(); sel.style = e.target.value;
+    refreshMarkerIcon(sel.id); saveLocal(); syncCountsAndSelection();
+  });
+  $('selYaw').addEventListener('input', e => {
+    const sel = lamps.find(l => l.id === selectedId);
+    if (!sel) return;
+    sel.yawDeg = parseInt(e.target.value, 10) || 0;
+    $('selYawLbl').textContent = sel.yawDeg + '°';
+    refreshMarkerIcon(sel.id); saveLocal();
+  });
+  $('selPow').addEventListener('input', e => {
+    const sel = lamps.find(l => l.id === selectedId);
+    if (!sel) return;
+    sel.power = parseFloat(e.target.value) || 1.0;
+    $('selPowLbl').textContent = sel.power.toFixed(1) + '×';
+    saveLocal();
+  });
+  $('selFocus').onclick = () => {
+    const sel = lamps.find(l => l.id === selectedId);
+    if (sel) map.setView([sel.lat, sel.lon], Math.max(map.getZoom(), 19));
+  };
+  $('selDelete').onclick = () => { if (selectedId) deleteLamp(selectedId); };
+
+  // Undo / Redo / Dedup / Clear
+  function doUndo() {
+    if (!undoStack.length) return;
+    redoStack.push(lamps.map(l => ({ ...l })));
+    lamps = undoStack.pop();
+    if (!lamps.some(l => l.id === selectedId)) selectedId = null;
+    saveLocal(); renderAllMarkers(); toast('Rückgängig gemacht');
+  }
+  function doRedo() {
+    if (!redoStack.length) return;
+    undoStack.push(lamps.map(l => ({ ...l })));
+    lamps = redoStack.pop();
+    if (!lamps.some(l => l.id === selectedId)) selectedId = null;
+    saveLocal(); renderAllMarkers(); toast('Wiederhergestellt');
+  }
+  $('undoBtn').onclick = doUndo;
+  $('redoBtn').onclick = doRedo;
+
+  $('dedupBtn').onclick = () => {
+    if (lamps.length < 2) return;
+    snapshot();
+    const kept = [];
+    for (const l of lamps) {
+      const dup = kept.some(k => Math.hypot(k.x - l.x, k.z - l.z) < 3.0);
+      if (!dup) kept.push(l);
+    }
+    const removed = lamps.length - kept.length;
+    lamps = kept;
+    if (!lamps.some(l => l.id === selectedId)) selectedId = null;
+    saveLocal(); renderAllMarkers();
+    toast(removed ? (removed + ' Duplikate (<3m) entfernt') : 'Keine Duplikate gefunden');
+  };
+
+  $('clearAllBtn').onclick = () => {
+    if (!lamps.length) return;
+    snapshot(); lamps = []; selectedId = null;
+    saveLocal(); renderAllMarkers();
+    toast('Alle Laternen gelöscht (Ctrl+Z zum Wiederherstellen)');
+  };
+
+  // Echte OSM-Straßenlaternen via Overpass laden (Ansicht oder ganz Weimar!)
+  async function fetchOsmStreetLamps(cityWide) {
+    let bbox;
+    if (cityWide) {
+      bbox = '50.945,11.275,51.015,11.385';
+    } else {
+      const b = map.getBounds();
+      bbox = `${b.getSouth().toFixed(5)},${b.getWest().toFixed(5)},${b.getNorth().toFixed(5)},${b.getEast().toFixed(5)}`;
+    }
+    toast('Lade OSM-Laternen (highway=street_lamp) …');
+    const q = `[out:json][timeout:30];(node["highway"="street_lamp"](${bbox}););out body;`;
+    const endpoints = [
+      'https://overpass-api.de/api/interpreter',
+      'https://overpass.kumi.systems/api/interpreter',
+      'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
+    ];
+    let data = null;
+    for (const url of endpoints) {
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+          body: 'data=' + encodeURIComponent(q)
+        });
+        if (!res.ok) continue;
+        const json = await res.json();
+        if (json && Array.isArray(json.elements)) { data = json; break; }
+      } catch {}
+    }
+    if (!data) { toast('Overpass gerade nicht erreichbar – bitte später erneut versuchen oder manuell platzieren', true); return; }
+    const nodes = data.elements.filter(e => e.type === 'node' && typeof e.lat === 'number' && typeof e.lon === 'number');
+    if (!nodes.length) { toast('Keine OSM-Laternen in diesem Bereich kartiert', true); return; }
+    snapshot();
+    let added = 0;
+    const defaultStyle = $('styleSelect').value;
+    for (const n of nodes) {
+      const xz = llToXZ(n.lat, n.lon);
+      if (lamps.some(l => Math.hypot(l.x - xz.x, l.z - xz.z) < 2.5)) continue;
+      // Altstadt-Zentrum bekommt klassische Laternen, Außenbereich gewählten Typ
+      const nearAltstadt = Math.hypot(xz.x, xz.z) < 260;
+      const st = nearAltstadt ? 'classic_lantern' : defaultStyle;
+      lamps.push(normalizeLamp({ lat: n.lat, lon: n.lon, style: st, yawDeg: 0, power: 1.0 }, lamps.length));
+      added++;
+    }
+    saveLocal(); renderAllMarkers();
+    toast(`${added} neue OSM-Laternen importiert (${nodes.length} gefunden)!`);
+  }
+  $('fetchOsmView').onclick = () => fetchOsmStreetLamps(false);
+  $('fetchOsmCity').onclick = () => fetchOsmStreetLamps(true);
+
+  // Export & Import
+  function buildExportArray() {
+    return lamps.map(l => ({
+      lat: l.lat, lon: l.lon, x: l.x, z: l.z,
+      style: l.style, yawDeg: Math.round(l.yawDeg || 0), power: +(l.power || 1).toFixed(2)
+    }));
+  }
+  function buildJsFileContent() {
+    return '// Weimar 3D Straßenlaternen (erstellt mit weimar_lamp_editor.html)\n'
+      + 'window.WEIMAR_STREET_LAMPS = ' + JSON.stringify(buildExportArray(), null, 2) + ';\n';
+  }
+  function triggerDownload(filename, content, mime) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+  function copyText(text, okMsg) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => toast(okMsg)).catch(() => toast('Kopieren fehlgeschlagen', true));
+    } else {
+      const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); toast(okMsg); } catch { toast('Kopieren fehlgeschlagen', true); }
+      document.body.removeChild(ta);
+    }
+  }
+
+  $('dlJsBtn').onclick = () => {
+    triggerDownload('weimar_lamps_data.js', buildJsFileContent(), 'application/javascript');
+    toast(`weimar_lamps_data.js (${lamps.length} Laternen) heruntergeladen!`);
+  };
+  $('dlJsonBtn').onclick = () => {
+    triggerDownload('weimar_street_lamps.json', JSON.stringify(buildExportArray(), null, 2), 'application/json');
+    toast(`weimar_street_lamps.json (${lamps.length} Laternen) heruntergeladen!`);
+  };
+  $('copyJsBtn').onclick = () => copyText(buildJsFileContent(), `JS-Code (${lamps.length} Laternen) kopiert!`);
+  $('copyJsonBtn').onclick = () => copyText(JSON.stringify(buildExportArray(), null, 2), `JSON (${lamps.length} Laternen) kopiert!`);
+
+  $('importFile').addEventListener('change', e => {
+    const f = e.target.files && e.target.files[0]; if (!f) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        let rawText = String(reader.result || '').trim();
+        // Unterstützt auch weimar_lamps_data.js (`window.WEIMAR_STREET_LAMPS = [...]`)
+        const eqIdx = rawText.indexOf('=');
+        if (!rawText.startsWith('[') && !rawText.startsWith('{') && eqIdx !== -1) {
+          rawText = rawText.slice(eqIdx + 1).trim().replace(/;\s*$/, '');
+        }
+        const parsed = JSON.parse(rawText);
+        let arr = null;
+        if (Array.isArray(parsed)) arr = parsed;
+        else if (parsed && Array.isArray(parsed.lamps)) arr = parsed.lamps;
+        else if (parsed && Array.isArray(parsed.elements)) {
+          // Direkt aus Overpass weimar_complete.json extrahieren!
+          arr = parsed.elements
+            .filter(el => el.type === 'node' && el.tags && el.tags.highway === 'street_lamp' && typeof el.lat === 'number' && typeof el.lon === 'number')
+            .map(el => ({ lat: el.lat, lon: el.lon, style: 'modern_street', yawDeg: 0, power: 1.0 }));
+        }
+        if (!arr || !arr.length) throw new Error('Keine Laternen-Einträge gefunden');
+        snapshot();
+        lamps = arr.map((item, idx) => normalizeLamp(item, idx));
+        selectedId = null;
+        saveLocal(); renderAllMarkers();
+        if (lamps.length) {
+          map.fitBounds(L.latLngBounds(lamps.map(l => [l.lat, l.lon])).pad(0.15), { maxZoom: 18 });
+        }
+        toast(lamps.length + ' Laternen erfolgreich importiert!');
+      } catch (err) {
+        toast('Importfehler: ' + (err && err.message ? err.message : err), true);
+      }
+    };
+    reader.readAsText(f);
+    e.target.value = '';
+  });
+
+  // Tastenkürzel
+  window.addEventListener('keydown', e => {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA')) return;
+    if (e.key === '1') setTool('place');
+    else if (e.key === '2') setTool('line');
+    else if (e.key === '3') setTool('select');
+    else if (e.key === '4') setTool('erase');
+    else if (e.key === 'Enter' && tool === 'line') { e.preventDefault(); commitLineLamps(); }
+    else if (e.key === 'Escape') { if (tool === 'line') clearLineDraft(); else selectLamp(null); }
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) { e.preventDefault(); deleteLamp(selectedId); }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); doUndo(); }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); doRedo(); }
+  });
+
+  // Aus localStorage laden
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved) {
       const parsed = JSON.parse(saved);
-      if (Array.isArray(parsed)) { lamps = parsed.map((r, i) => normalizeLampDef(r, i)); return; }
+      if (Array.isArray(parsed)) lamps = parsed.map((l, i) => normalizeLamp(l, i));
     }
   } catch {}
-  lamps = getFallbackMarktLamps();
-}
-function exportPayload() {
-  return lamps.map(l => ({
-    lat: l.lat, lon: l.lon, x: l.x, z: l.z, style: l.style,
-    yawDeg: Math.round(((l.yaw * 180 / Math.PI) % 360 + 360) % 360), power: +l.power.toFixed(2)
-  }));
-}
-function copyTextToClipboard(text, okMsg) {
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text).then(() => toast(okMsg)).catch(() => fallbackCopy(text, okMsg));
-  } else fallbackCopy(text, okMsg);
-}
-function fallbackCopy(text, okMsg) {
-  const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
-  try { document.execCommand('copy'); toast(okMsg); } catch { toast('Kopieren fehlgeschlagen'); }
-  document.body.removeChild(ta);
-}
-function addLampAt(wx, wz, yawRad = 0) {
-  pushUndo();
-  const styleSel = $('styleSelect');
-  const style = (styleSel && STYLE_META[styleSel.value]) ? styleSel.value : 'double_historic';
-  const def = normalizeLampDef({ x: wx, z: wz, style, yaw: yawRad, power: 1.0 }, lamps.length);
-  lamps.push(def); selectedId = def.id;
-  saveLamps(); syncUI(); render();
-  toast('Laterne gesetzt (' + STYLE_META[def.style].label + ')');
-  return def;
-}
-function deleteLampById(id) {
-  const idx = lamps.findIndex(l => l.id === id);
-  if (idx < 0) return;
-  pushUndo(); lamps.splice(idx, 1);
-  if (selectedId === id) selectedId = null;
-  if (hover && hover.id === id) hover = null;
-  saveLamps(); syncUI(); render();
-  toast('Laterne gelöscht');
-}
-function syncUI() {
-  $('count').textContent = lamps.length + (lamps.length === 1 ? ' Laterne' : ' Laternen');
-  $('toolPlace').classList.toggle('active', tool === 'place');
-  $('toolSelect').classList.toggle('active', tool === 'select');
-  const sel = lamps.find(l => l.id === selectedId) || null;
-  $('selectedBox').style.display = sel ? 'block' : 'none';
-  canvas.style.cursor = tool === 'place' ? 'crosshair' : 'pointer';
-  if (sel) {
-    const deg = Math.round(((sel.yaw * 180 / Math.PI) % 360 + 360) % 360);
-    $('selCoords').textContent = 'lat ' + sel.lat.toFixed(6) + ', lon ' + sel.lon.toFixed(6) +
-      '\nx ' + sel.x.toFixed(1) + ', z ' + sel.z.toFixed(1);
-    $('styleSelect').value = sel.style;
-    $('yawRange').value = String(deg);
-    $('yawVal').textContent = deg + '°';
-    $('powerRange').value = String(sel.power.toFixed(1));
-    $('powerVal').textContent = sel.power.toFixed(1) + '×';
-  }
-}
-function resizeCanvas() {
-  const w = canvas.clientWidth, h = canvas.clientHeight;
-  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
-  }
-}
-function worldToScreen(x, z) {
-  const W = canvas.width, H = canvas.height, sc = view.scale * dpr;
-  return { sx: W / 2 + (x - view.cx) * sc, sy: H / 2 - ((-z) - view.cy) * sc };
-}
-function screenToMapWorld(clientX, clientY) {
-  const rect = canvas.getBoundingClientRect();
-  const mx = (clientX - rect.left) * dpr, my = (clientY - rect.top) * dpr;
-  const sc = view.scale * dpr;
-  return { x: view.cx + (mx - canvas.width / 2) / sc, z: -(view.cy - (my - canvas.height / 2) / sc) };
-}
-function pickLamp(clientX, clientY) {
-  const rect = canvas.getBoundingClientRect();
-  const mx = (clientX - rect.left) * dpr, my = (clientY - rect.top) * dpr;
-  const sc = view.scale * dpr;
-  let best = null, bestD = 15 * dpr;
-  for (const lamp of lamps) {
-    const sx = canvas.width / 2 + (lamp.x - view.cx) * sc;
-    const sy = canvas.height / 2 - ((-lamp.z) - view.cy) * sc;
-    const d = Math.hypot(mx - sx, my - sy);
-    if (d < bestD) { bestD = d; best = lamp; }
-  }
-  return best;
-}
-function render() {
-  resizeCanvas();
-  const W = canvas.width, H = canvas.height;
-  ctx.fillStyle = '#0d1219';
-  ctx.fillRect(0, 0, W, H);
-  const sc = view.scale * dpr;
-
-  // Raster (10 m)
-  const step = 10;
-  const wx0 = view.cx - W / (2 * sc), wx1 = view.cx + W / (2 * sc);
-  const wz0 = view.cy - H / (2 * sc), wz1 = view.cy + H / (2 * sc);
-  ctx.strokeStyle = '#ffffff0d';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (let gx = Math.floor(wx0 / step) * step; gx <= wx1; gx += step) {
-    const p = worldToScreen(gx, 0);
-    ctx.moveTo(p.sx, 0); ctx.lineTo(p.sx, H);
-  }
-  for (let gz = Math.floor(wz0 / step) * step; gz <= wz1; gz += step) {
-    const p = worldToScreen(0, gz);
-    ctx.moveTo(0, p.sy); ctx.lineTo(W, p.sy);
-  }
-  ctx.stroke();
-
-  // Marktplatz (schematisch)
-  const plat = { x0: -38, x1: 38, z0: -30, z1: 34 };
-  const a = worldToScreen(plat.x0, plat.z1), b = worldToScreen(plat.x1, plat.z0);
-  ctx.fillStyle = '#232a33';
-  ctx.fillRect(a.sx, a.sy, b.sx - a.sx, b.sy - a.sy);
-  ctx.strokeStyle = '#4a525c';
-  ctx.lineWidth = 2 * dpr;
-  ctx.strokeRect(a.sx, a.sy, b.sx - a.sx, b.sy - a.sy);
-  ctx.fillStyle = '#8b96a3';
-  ctx.font = (11 * dpr) + 'px system-ui';
-  ctx.textAlign = 'center';
-  const mid = worldToScreen((plat.x0 + plat.x1) / 2, (plat.z0 + plat.z1) / 2);
-  ctx.fillText('Marktplatz', mid.sx, mid.sy - 6 * dpr);
-  ctx.font = (9 * dpr) + 'px system-ui';
-  const west = worldToScreen(plat.x0 - 4, (plat.z0 + plat.z1) / 2);
-  ctx.save();
-  ctx.translate(west.sx, west.sy); ctx.rotate(-Math.PI / 2);
-  ctx.fillText('Historisches Rathaus (West)', 0, 0);
-  ctx.restore();
-  const east = worldToScreen(plat.x1 + 4, (plat.z0 + plat.z1) / 2);
-  ctx.save();
-  ctx.translate(east.sx, east.sy); ctx.rotate(Math.PI / 2);
-  ctx.fillText('Ostseite (Cranachhaus)', 0, 0);
-  ctx.restore();
-  const south = worldToScreen((plat.x0 + plat.x1) / 2, plat.z1 + 5);
-  ctx.fillText('Südseite (Hotel Elephant)', south.sx, south.sy);
-  const north = worldToScreen((plat.x0 + plat.x1) / 2, plat.z0 - 5);
-  ctx.fillText('Nordseite', north.sx, north.sy);
-
-  // Maßstab 10 m + Nordpfeil
-  const sbA = worldToScreen(0, 0), sbB = worldToScreen(step, 0);
-  ctx.strokeStyle = '#f4f1ea';
-  ctx.lineWidth = 2 * dpr;
-  ctx.beginPath();
-  ctx.moveTo(18 * dpr, H - 22 * dpr); ctx.lineTo(18 * dpr + (sbB.sx - sbA.sx), H - 22 * dpr);
-  ctx.moveTo(18 * dpr, H - 26 * dpr); ctx.lineTo(18 * dpr, H - 18 * dpr);
-  ctx.moveTo(18 * dpr + (sbB.sx - sbA.sx), H - 26 * dpr); ctx.lineTo(18 * dpr + (sbB.sx - sbA.sx), H - 18 * dpr);
-  ctx.stroke();
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#f4f1ea';
-  ctx.font = (10 * dpr) + 'px system-ui';
-  ctx.fillText('10 m', 18 * dpr, H - 30 * dpr);
-  ctx.fillText('N ↑', 18 * dpr, 20 * dpr);
-
-  // Laternen
-  for (const lamp of lamps) {
-    const sp = worldToScreen(lamp.x, lamp.z);
-    if (sp.sx < -30 || sp.sx > W + 30 || sp.sy < -30 || sp.sy > H + 30) continue;
-    const isSel = lamp.id === selectedId;
-    const isHov = hover === lamp;
-    const meta = STYLE_META[lamp.style] || STYLE_META.double_historic;
-    const r = (isSel ? 8.5 : (isHov ? 7.5 : 5.8)) * dpr;
-    if (isSel || isHov) {
-      ctx.fillStyle = isSel ? 'rgba(255, 213, 74, 0.34)' : 'rgba(255, 255, 255, 0.22)';
-      ctx.beginPath(); ctx.arc(sp.sx, sp.sy, r + 6 * dpr, 0, Math.PI * 2); ctx.fill();
-    }
-    const dirLen = r + 7 * dpr;
-    ctx.strokeStyle = isSel ? '#ffd54a' : '#ffffffcc';
-    ctx.lineWidth = 2 * dpr;
-    ctx.beginPath();
-    ctx.moveTo(sp.sx, sp.sy);
-    ctx.lineTo(sp.sx + Math.sin(lamp.yaw || 0) * dirLen, sp.sy + Math.cos(lamp.yaw || 0) * dirLen);
-    ctx.stroke();
-    ctx.fillStyle = meta.dot;
-    ctx.strokeStyle = isSel ? '#ffffff' : '#10161d';
-    ctx.lineWidth = (isSel ? 2.4 : 1.5) * dpr;
-    ctx.beginPath(); ctx.arc(sp.sx, sp.sy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  }
-}
-canvas.addEventListener('wheel', e => {
-  e.preventDefault();
-  view.scale = Math.max(0.4, Math.min(8.0, view.scale * (e.deltaY < 0 ? 1.18 : 1 / 1.18)));
-  render();
-}, { passive: false });
-canvas.addEventListener('contextmenu', e => {
-  e.preventDefault();
-  const hit = pickLamp(e.clientX, e.clientY);
-  if (hit) deleteLampById(hit.id);
-});
-canvas.addEventListener('mousedown', e => {
-  if (e.button === 2) return;
-  const hit = pickLamp(e.clientX, e.clientY);
-  if (hit) {
-    selectedId = hit.id;
-    drag = { id: hit.id, startX: e.clientX, startY: e.clientY, moved: false, undoSaved: false };
-    syncUI(); render();
-    return;
-  }
-  pan = { x: e.clientX, y: e.clientY, cx: view.cx, cy: view.cy, moved: false };
-});
-window.addEventListener('mousemove', e => {
-  const w = screenToMapWorld(e.clientX, e.clientY);
-  mouseW = w;
-  $('mouseCoords').textContent = 'lat ' + (LAT + (-w.z) / MZ).toFixed(6) + ', lon ' + (LON + w.x / MX).toFixed(6) +
-    '\nx ' + w.x.toFixed(1) + ', z ' + w.z.toFixed(1);
-  if (drag) {
-    const lamp = lamps.find(l => l.id === drag.id);
-    if (!lamp) { drag = null; return; }
-    if (!drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 3) {
-      drag.moved = true;
-      if (!drag.undoSaved) { pushUndo(); drag.undoSaved = true; }
-    }
-    if (drag.moved) {
-      lamp.x = Math.round(w.x * 100) / 100; lamp.z = Math.round(w.z * 100) / 100;
-      lamp.lat = +(LAT + (-lamp.z) / MZ).toFixed(6); lamp.lon = +(LON + lamp.x / MX).toFixed(6);
-      syncUI(); render();
-    }
-    return;
-  }
-  if (pan) {
-    const dx = e.clientX - pan.x, dy = e.clientY - pan.y;
-    if (Math.hypot(dx, dy) > 4) pan.moved = true;
-    view.cx = pan.cx - dx / view.scale;
-    view.cy = pan.cy + dy / view.scale;
-    render(); return;
-  }
-  const hit = pickLamp(e.clientX, e.clientY);
-  if (hit !== hover) { hover = hit; render(); }
-  if (hit) {
-    const meta = STYLE_META[hit.style] || STYLE_META.double_historic;
-    tip.textContent = meta.label + ' · Ziehen: Verschieben · Rechtsklick: Löschen';
-    const rect = canvas.getBoundingClientRect();
-    tip.style.left = (e.clientX - rect.left + 14) + 'px';
-    tip.style.top = (e.clientY - rect.top + 14) + 'px';
-    tip.style.display = 'block';
-  } else tip.style.display = 'none';
-});
-window.addEventListener('mouseup', e => {
-  if (drag) {
-    const moved = drag.moved; drag = null;
-    if (moved) { saveLamps(); syncUI(); render(); toast('Laterne verschoben'); }
-    return;
-  }
-  if (!pan) return;
-  const wasClick = !pan.moved; pan = null;
-  if (wasClick) {
-    if (tool === 'place') { const w = screenToMapWorld(e.clientX, e.clientY); addLampAt(w.x, w.z, 0); }
-    else { selectedId = null; syncUI(); render(); }
-  }
-});
-window.addEventListener('keydown', e => {
-  if ((e.code === 'Delete' || e.code === 'Backspace') && selectedId) {
-    e.preventDefault(); deleteLampById(selectedId);
-  } else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') {
-    e.preventDefault(); undoLamps();
-  } else if (e.code === 'Escape') {
-    selectedId = null; syncUI(); render();
-  }
-});
-window.addEventListener('resize', render);
-
-$('toolPlace').onclick = () => { tool = 'place'; syncUI(); };
-$('toolSelect').onclick = () => { tool = 'select'; syncUI(); };
-$('styleSelect').addEventListener('change', e => {
-  const sel = lamps.find(l => l.id === selectedId);
-  if (sel && STYLE_META[e.target.value]) {
-    pushUndo(); sel.style = e.target.value; saveLamps(); render();
-    toast('Typ geändert: ' + STYLE_META[sel.style].label);
-  }
-});
-$('yawRange').addEventListener('input', e => {
-  const sel = lamps.find(l => l.id === selectedId);
-  if (!sel) return;
-  const deg = parseFloat(e.target.value) || 0;
-  sel.yaw = deg * Math.PI / 180;
-  $('yawVal').textContent = Math.round(deg) + '°';
-  saveLamps(); render();
-});
-$('powerRange').addEventListener('input', e => {
-  const sel = lamps.find(l => l.id === selectedId);
-  if (!sel) return;
-  const p = parseFloat(e.target.value) || 1.0;
-  sel.power = p;
-  $('powerVal').textContent = p.toFixed(1) + '×';
-  saveLamps();
-});
-$('undo').onclick = () => undoLamps();
-$('resetDefault').onclick = () => {
-  pushUndo(); lamps = getFallbackMarktLamps(); selectedId = null;
-  saveLamps(); syncUI(); render();
-  toast('4 Marktplatz-Standardlaternen wiederhergestellt');
-};
-$('clearAll').onclick = () => {
-  if (!lamps.length) return;
-  pushUndo(); lamps = []; selectedId = null;
-  saveLamps(); syncUI(); render();
-  toast('Alle Laternen entfernt (Rückgängig möglich)');
-};
-$('deleteSel').onclick = () => { if (selectedId) deleteLampById(selectedId); };
-$('copyJson').onclick = () => copyTextToClipboard(JSON.stringify(exportPayload(), null, 2), 'JSON kopiert!');
-$('copyJs').onclick = () => copyTextToClipboard('const CUSTOM_STREET_LAMPS = ' + JSON.stringify(exportPayload(), null, 2) + ';', 'JS-Array kopiert!');
-$('downloadJson').onclick = () => {
-  const blob = new Blob([JSON.stringify(exportPayload(), null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a'); a.href = url; a.download = 'weimar_street_lamps.json';
-  document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
-  toast('weimar_street_lamps.json gespeichert');
-};
-$('importFile').addEventListener('change', e => {
-  const f = e.target.files && e.target.files[0]; if (!f) return;
-  const reader = new FileReader();
-  reader.onload = () => {
-    try {
-      const parsed = JSON.parse(String(reader.result || '[]'));
-      const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.lamps) ? parsed.lamps : null);
-      if (!arr) throw new Error('Kein gültiges JSON-Array');
-      pushUndo();
-      lamps = arr.map((item, idx) => normalizeLampDef(item, idx));
-      selectedId = lamps[0] ? lamps[0].id : null;
-      saveLamps(); syncUI(); render();
-      toast(lamps.length + ' Laternen importiert!');
-    } catch (err) { toast('Importfehler: ' + (err && err.message ? err.message : err)); }
-  };
-  reader.readAsText(f); e.target.value = '';
-});
-
-ensureInitialized();
-syncUI();
-render();
+  renderAllMarkers();
+})();
 </script>
 </body>
 </html>
