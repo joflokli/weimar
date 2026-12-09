@@ -11197,6 +11197,7 @@ async function initializeStreetVehicleFleet() {
     parked = streetVehicleFleet.parkNear(a.x, a.z, best.yaw, cands.length ? cands : null);
     console.log('[Weimar vehicles] geparkt:', parked, 'von', streetVehicleFleet.cars.length);
   } else if (lambo) {
+    console.log('[Weimar vehicles] Kein Atrium-Anker im Kartendatenstz - Parkreihe stattdessen am Lamborghini (Rathenauplatz).');
     parked = streetVehicleFleet.parkNear(lambo.x, lambo.z, lambo.yaw);
   }
   status(`Zusatzfahrzeuge geladen: ${streetVehicleLoadCount} · geparkt: ${parked}${atriumParkingAnchor ? ' · Parkreihe: Weimar Atrium' : ''}`);
