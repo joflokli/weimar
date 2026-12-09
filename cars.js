@@ -1055,13 +1055,15 @@ function createWeimarLamborghini(input) {
 /*
  * Weimar 3D — cars.js: alle fahrbaren Fahrzeuge in einer Datei.
  * -------------------------------------------------------------------------
- * Teil 1: Lamborghini Aventador LP700-4 (createWeimarLamborghini).
- * Teil 2: Fahrzeugflotte (createWeimarVehicleFleet) mit Golf V, Ford
- *         Transit 2020, BMW X5 E53, Mercedes S-Klasse W223.
+ * Teil 1: Lamborghini Aventador LP700-4 (createWeimarLamborghini) — unveraendert.
+ * Teil 2: Hochdetaillierte prozedurale Fahrzeugflotte (createWeimarVehicleFleet):
+ *         - Volkswagen Golf V (Reflexsilber Metallic)
+ *         - Ford Transit 2025 L2 H2 (Eisblau Metallic, nach 2025er Broschuere)
+ *         - BMW X5 40 xDrive (Smaragdgruen Metallic, Neue Klasse Visor & X-DRL)
+ *         - Mercedes-Benz S 450 d 4MATIC W223 (Obsidianschwarz Metallic)
+ *         - VW T3 California Camper (Pastellweiss, Westfalia Aufstelldach)
  *
- * Alle Fahrzeuge sind vollstaendig prozedural aus Code gebaut (wie der
- * Lamborghini): keine externen GLB-Modelle, kein GLTFLoader, kein
- * three/addons-Import. Laeuft daher auch ueber file:// ohne lokalen Server.
+ * 100 % prozedural aus Code gebaut (keine externen GLB-/Bild-Assets).
  */
 (function (global) {
   'use strict';
@@ -1073,8 +1075,9 @@ function createWeimarLamborghini(input) {
     {
       id: 'golf_mk5',
       name: 'Volkswagen Golf V',
-      bodyColor: 0xc9ced6,
+      bodyColor: 0xc8cfd8,
       wheelRadius: 0.32,
+      modelScale: 1,
       dimensions: { length: 4.204, width: 1.759, height: 1.485, wheelbase: 2.578, track: 1.54 },
       physics: {
         mass: 1320, powerKw: 85, cdA: 0.66, rolling: 0.17,
@@ -1088,19 +1091,20 @@ function createWeimarLamborghini(input) {
         rl: ['wheel_rl', 'Wheel_RL', 'wheel_rear_left', 'RearLeftWheel'],
         rr: ['wheel_rr', 'Wheel_RR', 'wheel_rear_right', 'RearRightWheel']
       },
-      camera: { x: 0.35, y: 1.16, z: 0.23 }
+      camera: { x: 0.35, y: 1.16, z: 0.18 }
     },
     {
       id: 'ford_transit_2020',
-      name: 'Ford Transit 2020',
-      bodyColor: 0xe9eaec,
-      wheelRadius: 0.38,
-      dimensions: { length: 5.531, width: 2.059, height: 2.48, wheelbase: 3.30, track: 1.74 },
+      name: 'Ford Transit 2025 (L2 H2)',
+      bodyColor: 0xbdcbd6,
+      wheelRadius: 0.365,
+      modelScale: 1,
+      dimensions: { length: 5.531, width: 2.059, height: 2.533, wheelbase: 3.30, track: 1.74 },
       physics: {
-        mass: 2250, powerKw: 96, cdA: 1.05, rolling: 0.22,
-        tractionAccel: 2.0, brake: 7.0, handbrake: 8.8,
-        reverseAccel: 1.35, maxSpeed: 40.3, maxReverse: 5.0,
-        lateralGrip: 4.7, maxSteer: 0.46, steerRate: 1.25, steerReturn: 2.0
+        mass: 2150, powerKw: 121, cdA: 1.05, rolling: 0.21,
+        tractionAccel: 2.25, brake: 7.4, handbrake: 9.2,
+        reverseAccel: 1.4, maxSpeed: 44.4, maxReverse: 5.2,
+        lateralGrip: 4.8, maxSteer: 0.46, steerRate: 1.3, steerReturn: 2.05
       },
       wheelNodes: {
         fl: ['wheel_fl', 'Wheel_FL', 'FrontLeftWheel'],
@@ -1108,19 +1112,20 @@ function createWeimarLamborghini(input) {
         rl: ['wheel_rl', 'Wheel_RL', 'RearLeftWheel'],
         rr: ['wheel_rr', 'Wheel_RR', 'RearRightWheel']
       },
-      camera: { x: 0.42, y: 1.72, z: 0.75 }
+      camera: { x: 0.44, y: 1.78, z: 0.92 }
     },
     {
       id: 'bmw_x5_e53',
-      name: 'BMW X5 (E53)',
-      bodyColor: 0x33465e,
-      wheelRadius: 0.36,
-      dimensions: { length: 4.667, width: 1.872, height: 1.707, wheelbase: 2.82, track: 1.576 },
+      name: 'BMW X5 40 xDrive',
+      bodyColor: 0x1b4c3e,
+      wheelRadius: 0.395,
+      modelScale: 1,
+      dimensions: { length: 4.994, width: 2.000, height: 1.751, wheelbase: 3.035, track: 1.69 },
       physics: {
-        mass: 2200, powerKw: 170, cdA: 0.88, rolling: 0.19,
-        tractionAccel: 2.65, brake: 8.2, handbrake: 10.2,
-        reverseAccel: 1.65, maxSpeed: 55.0, maxReverse: 5.5,
-        lateralGrip: 5.7, maxSteer: 0.49, steerRate: 1.5, steerReturn: 2.35
+        mass: 2365, powerKw: 294, cdA: 0.84, rolling: 0.18,
+        tractionAccel: 5.2, brake: 9.4, handbrake: 11.4,
+        reverseAccel: 2.0, maxSpeed: 69.4, maxReverse: 6.2,
+        lateralGrip: 6.4, maxSteer: 0.48, steerRate: 1.6, steerReturn: 2.45
       },
       wheelNodes: {
         fl: ['wheel_fl', 'Wheel_FL', 'FrontLeftWheel'],
@@ -1128,19 +1133,20 @@ function createWeimarLamborghini(input) {
         rl: ['wheel_rl', 'Wheel_RL', 'RearLeftWheel'],
         rr: ['wheel_rr', 'Wheel_RR', 'RearRightWheel']
       },
-      camera: { x: 0.38, y: 1.34, z: 0.30 }
+      camera: { x: 0.40, y: 1.38, z: 0.20 }
     },
     {
       id: 'mercedes_s_w223',
-      name: 'Mercedes-Benz S-Class (W223)',
-      bodyColor: 0x0b0c10,
-      wheelRadius: 0.35,
-      dimensions: { length: 5.179, width: 1.954, height: 1.503, wheelbase: 3.106, track: 1.67 },
+      name: 'Mercedes-Benz S 450 d 4MATIC (W223)',
+      bodyColor: 0x0e1117,
+      wheelRadius: 0.355,
+      modelScale: 1,
+      dimensions: { length: 5.194, width: 1.921, height: 1.503, wheelbase: 3.106, track: 1.66 },
       physics: {
-        mass: 2150, powerKw: 210, cdA: 0.62, rolling: 0.18,
-        tractionAccel: 2.45, brake: 8.3, handbrake: 10.0,
-        reverseAccel: 1.55, maxSpeed: 58.3, maxReverse: 5.5,
-        lateralGrip: 6.1, maxSteer: 0.43, steerRate: 1.35, steerReturn: 2.15
+        mass: 2235, powerKw: 270, cdA: 0.56, rolling: 0.16,
+        tractionAccel: 5.4, brake: 9.6, handbrake: 11.2,
+        reverseAccel: 1.9, maxSpeed: 69.4, maxReverse: 6.0,
+        lateralGrip: 6.6, maxSteer: 0.44, steerRate: 1.48, steerReturn: 2.35
       },
       wheelNodes: {
         fl: ['W223.Wheel.Ft.L'],
@@ -1148,135 +1154,1544 @@ function createWeimarLamborghini(input) {
         rl: ['W223.Wheel.Rr.L'],
         rr: ['W223.Wheel.Rr.R']
       },
-      camera: { x: 0.38, y: 1.20, z: 0.32 }
+      camera: { x: 0.38, y: 1.18, z: 0.18 }
+    },
+    {
+      id: 'vw_t3_california',
+      name: 'VW T3 California',
+      bodyColor: 0xf2efe5,
+      wheelRadius: 0.335,
+      modelScale: 1,
+      dimensions: { length: 4.570, width: 1.850, height: 2.045, wheelbase: 2.460, track: 1.570 },
+      physics: {
+        mass: 1780, powerKw: 82, cdA: 0.96, rolling: 0.21,
+        tractionAccel: 2.1, brake: 7.3, handbrake: 9.0,
+        reverseAccel: 1.35, maxSpeed: 40.3, maxReverse: 5.0,
+        lateralGrip: 4.9, maxSteer: 0.50, steerRate: 1.4, steerReturn: 2.2
+      },
+      wheelNodes: {
+        fl: ['wheel_fl', 'Wheel_FL', 'FrontLeftWheel'],
+        fr: ['wheel_fr', 'Wheel_FR', 'FrontRightWheel'],
+        rl: ['wheel_rl', 'Wheel_RL', 'RearLeftWheel'],
+        rr: ['wheel_rr', 'Wheel_RR', 'RearRightWheel']
+      },
+      camera: { x: 0.42, y: 1.54, z: 1.25 }
     }
   ];
 
-  // ------------------------------------------------------------------
-  // Prozedural gebaute Fahrzeugmodelle (keine externen Dateien noetig)
-  // Front zeigt jeweils +Z, Ursprung an Bodenmitte, Groesse = Realdaten.
-  // ------------------------------------------------------------------
-  function carMesh(parent, geo, mat, x, y, z, rx, ry, rz) {
+  // =========================================================================
+  // Prozedurale Geometrie-, Textur- & Material-Werkzeuge (Null Fremd-Assets)
+  // =========================================================================
+
+  function vMakeTex(w, h, draw, repeatX, repeatY) {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d');
+    draw(ctx, w, h);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    if ((repeatX && repeatX !== 1) || (repeatY && repeatY !== 1)) {
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(repeatX || 1, repeatY || 1);
+    }
+    return tex;
+  }
+
+  function vMakeMetallicFlakeTex(baseHex, flakeAlpha) {
+    const col = new THREE.Color(baseHex);
+    const r = Math.round(col.r * 255);
+    const g = Math.round(col.g * 255);
+    const b = Math.round(col.b * 255);
+    const alpha = flakeAlpha == null ? 0.16 : flakeAlpha;
+    return vMakeTex(256, 256, (ctx, w, h) => {
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      ctx.fillRect(0, 0, w, h);
+      if (alpha <= 0) return;
+      for (let i = 0; i < 4200; i++) {
+        const x = (i * 73 + 17) % w;
+        const y = (i * 151 + 29) % h;
+        const k = (i * 37) % 100;
+        if (k > 74) {
+          ctx.fillStyle = `rgba(255,255,255,${alpha})`;
+        } else if (k < 24) {
+          ctx.fillStyle = `rgba(0,0,0,${alpha * 0.9})`;
+        } else {
+          continue;
+        }
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }, 5, 5);
+  }
+
+  function vMakePlateTex(text) {
+    return vMakeTex(256, 58, (ctx, w, h) => {
+      ctx.fillStyle = '#f5f6f8';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#181a1f';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(2, 2, w - 4, h - 4);
+      ctx.fillStyle = '#003399';
+      ctx.fillRect(4, 4, 28, h - 8);
+      ctx.fillStyle = '#ffcc00';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('★', 18, 22);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 18px sans-serif';
+      ctx.fillText('D', 18, 47);
+      ctx.fillStyle = '#101216';
+      ctx.font = 'bold 32px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(text, 144, 41);
+    });
+  }
+
+  function vMakeGrilleTex(mode) {
+    return vMakeTex(128, 128, (ctx, w, h) => {
+      ctx.fillStyle = '#0a0b0e';
+      ctx.fillRect(0, 0, w, h);
+      if (mode === 'honeycomb') {
+        ctx.strokeStyle = '#2b303a';
+        ctx.lineWidth = 2.4;
+        const r = 10, dx = r * 1.5, dy = r * Math.sqrt(3);
+        for (let row = -1; row < h / dy + 2; row++) {
+          for (let col = -1; col < w / dx + 2; col++) {
+            const cx = col * dx;
+            const cy = row * dy + (col % 2 ? dy * 0.5 : 0);
+            ctx.beginPath();
+            for (let k = 0; k < 6; k++) {
+              const a = k * Math.PI / 3;
+              const px = cx + Math.cos(a) * (r - 1);
+              const py = cy + Math.sin(a) * (r - 1);
+              if (k === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+            ctx.stroke();
+          }
+        }
+      } else if (mode === 'mercedes') {
+        ctx.fillStyle = '#111318';
+        ctx.fillRect(0, 0, w, h);
+        for (let y = 8; y < h; y += 16) {
+          ctx.fillStyle = '#2d323b';
+          ctx.fillRect(0, y, w, 4);
+          ctx.fillStyle = '#9aa3b2';
+          for (let x = 8; x < w; x += 18) {
+            ctx.fillRect(x, y + 1, 6, 2);
+          }
+        }
+      } else {
+        // Horizontal slats
+        for (let y = 6; y < h; y += 14) {
+          ctx.fillStyle = '#252830';
+          ctx.fillRect(0, y, w, 5);
+          ctx.fillStyle = '#383d47';
+          ctx.fillRect(0, y, w, 1.5);
+        }
+      }
+    }, 3, 2);
+  }
+
+  function vMakeBrandBadgeTex(brand) {
+    return vMakeTex(128, 128, (ctx, w, h) => {
+      ctx.clearRect(0, 0, w, h);
+      const cx = 64, cy = 64;
+      if (brand === 'bmw') {
+        ctx.beginPath(); ctx.arc(cx, cy, 58, 0, Math.PI * 2);
+        ctx.fillStyle = '#d8dde5'; ctx.fill();
+        ctx.beginPath(); ctx.arc(cx, cy, 52, 0, Math.PI * 2);
+        ctx.fillStyle = '#0c0e12'; ctx.fill();
+        ctx.beginPath(); ctx.arc(cx, cy, 35, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff'; ctx.fill();
+        ctx.fillStyle = '#0c68b8';
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, 33, Math.PI, Math.PI * 1.5); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, 33, 0, Math.PI * 0.5); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#d8dde5'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(cx, cy, 34, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(cx - 34, cy); ctx.lineTo(cx + 34, cy);
+        ctx.moveTo(cx, cy - 34); ctx.lineTo(cx, cy + 34); ctx.stroke();
+      } else if (brand === 'mercedes') {
+        ctx.beginPath(); ctx.arc(cx, cy, 56, 0, Math.PI * 2);
+        ctx.fillStyle = '#0e1320'; ctx.fill();
+        ctx.strokeStyle = '#e2e6ec'; ctx.lineWidth = 7; ctx.stroke();
+        ctx.fillStyle = '#eef2f7';
+        for (let k = 0; k < 3; k++) {
+          const a = -Math.PI / 2 + k * (Math.PI * 2 / 3);
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(cx + Math.cos(a - 0.14) * 12, cy + Math.sin(a - 0.14) * 12);
+          ctx.lineTo(cx + Math.cos(a) * 50, cy + Math.sin(a) * 50);
+          ctx.lineTo(cx + Math.cos(a + 0.14) * 12, cy + Math.sin(a + 0.14) * 12);
+          ctx.closePath();
+          ctx.fill();
+        }
+      } else if (brand === 'ford') {
+        ctx.beginPath(); ctx.ellipse(cx, cy, 60, 28, 0, 0, Math.PI * 2);
+        ctx.fillStyle = '#d5dbe4'; ctx.fill();
+        ctx.beginPath(); ctx.ellipse(cx, cy, 54, 23, 0, 0, Math.PI * 2);
+        ctx.fillStyle = '#0d3470'; ctx.fill();
+        ctx.strokeStyle = '#e7edf5'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.ellipse(cx, cy, 48, 18, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'italic bold 26px Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('Ford', cx, cy + 1);
+      } else if (brand === 'vw') {
+        ctx.beginPath(); ctx.arc(cx, cy, 56, 0, Math.PI * 2);
+        ctx.fillStyle = '#15181e'; ctx.fill();
+        ctx.strokeStyle = '#e3e7ee'; ctx.lineWidth = 8; ctx.stroke();
+        ctx.strokeStyle = '#e3e7ee'; ctx.lineWidth = 9; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        // Upper V
+        ctx.beginPath();
+        ctx.moveTo(cx - 26, cy - 38);
+        ctx.lineTo(cx, cy + 4);
+        ctx.lineTo(cx + 26, cy - 38);
+        ctx.stroke();
+        // Lower W
+        ctx.beginPath();
+        ctx.moveTo(cx - 38, cy - 12);
+        ctx.lineTo(cx - 16, cy + 38);
+        ctx.lineTo(cx, cy + 10);
+        ctx.lineTo(cx + 16, cy + 38);
+        ctx.lineTo(cx + 38, cy - 12);
+        ctx.stroke();
+      }
+    });
+  }
+
+  function vMakeCaliforniaDecalTex() {
+    return vMakeTex(512, 112, (ctx, w, h) => {
+      ctx.clearRect(0, 0, w, h);
+      // Warm orange-gold stylized wave underline
+      ctx.strokeStyle = '#f2a922';
+      ctx.lineWidth = 7;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(46, 78);
+      ctx.quadraticCurveTo(130, 56, 200, 78);
+      ctx.quadraticCurveTo(280, 96, 368, 72);
+      ctx.lineTo(476, 86);
+      ctx.stroke();
+      ctx.strokeStyle = '#d9532f';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(310, 82);
+      ctx.lineTo(445, 72);
+      ctx.stroke();
+      // Retro turquoise-blue CALIFORNIA lettering with red accent 'A'
+      ctx.font = 'italic 700 54px "Outfit", sans-serif';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#2d8db8';
+      ctx.fillText('CALIFORNI', 38, 48);
+      ctx.fillStyle = '#cf3a28';
+      ctx.fillText('A', 354, 48);
+    });
+  }
+
+  function vMakeContactShadowTex() {
+    return vMakeTex(128, 256, (ctx, w, h) => {
+      const g = ctx.createRadialGradient(w * 0.5, h * 0.5, 14, w * 0.5, h * 0.5, h * 0.48);
+      g.addColorStop(0, 'rgba(0,0,0,0.72)');
+      g.addColorStop(0.58, 'rgba(0,0,0,0.44)');
+      g.addColorStop(0.84, 'rgba(0,0,0,0.14)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    });
+  }
+
+  /**
+   * Glattes, symmetrisches Karosserie-Loft mit sauber getrennten Endkappen
+   * und optionalen scharfen Charakterkanten (hardRings).
+   * stations: [{ z, pts: [[0, yBot], [x1, y1], ..., [0, yTop]] }, ...] (aufsteigend in z).
+   */
+  function buildSculptedLoft(stations, smooth) {
+    const useSmooth = smooth !== false;
+    const nS = stations.length;
+    const nHalf = stations[0].pts.length;
+    const ringLen = nHalf * 2 - 2;
+    const rings = [];
+    for (let s = 0; s < nS; s++) {
+      const st = stations[s];
+      const ring = [];
+      for (let i = 0; i < nHalf; i++) {
+        ring.push([st.pts[i][0], st.pts[i][1], st.z]);
+      }
+      for (let i = nHalf - 2; i >= 1; i--) {
+        ring.push([-st.pts[i][0], st.pts[i][1], st.z]);
+      }
+      rings.push(ring);
+    }
+
+    const positions = [];
+    const uvs = [];
+    const indices = [];
+
+    if (useSmooth) {
+      // Indexed skin for silky clearcoat reflections across sheet metal
+      for (let s = 0; s < nS; s++) {
+        const ring = rings[s];
+        for (let i = 0; i <= ringLen; i++) {
+          const p = ring[i % ringLen];
+          positions.push(p[0], p[1], p[2]);
+          uvs.push(p[2] * 0.32, (i / ringLen) * 2.0);
+        }
+      }
+      const stride = ringLen + 1;
+      for (let s = 0; s < nS - 1; s++) {
+        for (let i = 0; i < ringLen; i++) {
+          const a = s * stride + i;
+          const b = s * stride + (i + 1);
+          const c = (s + 1) * stride + i;
+          const d = (s + 1) * stride + (i + 1);
+          indices.push(a, b, d, a, d, c);
+        }
+      }
+      // Crisp unshared rear cap (s = 0, normal -Z)
+      const rearBase = positions.length / 3;
+      {
+        const r = rings[0];
+        let cy = 0;
+        for (const p of r) cy += p[1];
+        positions.push(0, cy / r.length, stations[0].z);
+        uvs.push(0.5, 0.5);
+        for (let i = 0; i < ringLen; i++) {
+          positions.push(r[i][0], r[i][1], r[i][2]);
+          uvs.push(r[i][0] * 0.5 + 0.5, r[i][1] * 0.5);
+        }
+        for (let i = 0; i < ringLen; i++) {
+          const ni = (i + 1) % ringLen;
+          indices.push(rearBase, rearBase + 1 + ni, rearBase + 1 + i);
+        }
+      }
+      // Crisp unshared front cap (s = nS - 1, normal +Z)
+      const frontBase = positions.length / 3;
+      {
+        const r = rings[nS - 1];
+        let cy = 0;
+        for (const p of r) cy += p[1];
+        positions.push(0, cy / r.length, stations[nS - 1].z);
+        uvs.push(0.5, 0.5);
+        for (let i = 0; i < ringLen; i++) {
+          positions.push(r[i][0], r[i][1], r[i][2]);
+          uvs.push(r[i][0] * 0.5 + 0.5, r[i][1] * 0.5);
+        }
+        for (let i = 0; i < ringLen; i++) {
+          const ni = (i + 1) % ringLen;
+          indices.push(frontBase, frontBase + 1 + i, frontBase + 1 + ni);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    // Flat-faceted fallback
+    const pushTri = (a, b, c) => {
+      positions.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+      uvs.push(a[2] * 0.35, a[0] * 0.35, b[2] * 0.35, b[0] * 0.35, c[2] * 0.35, c[0] * 0.35);
+    };
+    for (let s = 0; s < nS - 1; s++) {
+      const r0 = rings[s], r1 = rings[s + 1];
+      for (let i = 0; i < ringLen; i++) {
+        const ni = (i + 1) % ringLen;
+        pushTri(r0[i], r0[ni], r1[ni]);
+        pushTri(r0[i], r1[ni], r1[i]);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  function buildExtrudedProfileSide(ptsYZ, width, bevel) {
+    const b = bevel == null ? 0.025 : bevel;
+    const shape = new THREE.Shape();
+    shape.moveTo(ptsYZ[0][0], ptsYZ[0][1]);
+    for (let i = 1; i < ptsYZ.length; i++) shape.lineTo(ptsYZ[i][0], ptsYZ[i][1]);
+    shape.closePath();
+    const geo = new THREE.ExtrudeGeometry(shape, {
+      depth: width,
+      bevelEnabled: b > 0,
+      bevelThickness: b,
+      bevelSize: b,
+      bevelSegments: 2
+    });
+    geo.translate(0, 0, -width * 0.5);
+    geo.rotateY(-Math.PI / 2);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  function buildRoundedRectGeo(w, h, depth, r, bevel) {
+    const shape = new THREE.Shape();
+    const hw = w * 0.5, hh = h * 0.5;
+    const cr = Math.min(r || 0.04, hw * 0.9, hh * 0.9);
+    shape.moveTo(-hw + cr, -hh);
+    shape.lineTo(hw - cr, -hh);
+    shape.quadraticCurveTo(hw, -hh, hw, -hh + cr);
+    shape.lineTo(hw, hh - cr);
+    shape.quadraticCurveTo(hw, hh, hw - cr, hh);
+    shape.lineTo(-hw + cr, hh);
+    shape.quadraticCurveTo(-hw, hh, -hw, hh - cr);
+    shape.lineTo(-hw, -hh + cr);
+    shape.quadraticCurveTo(-hw, -hh, -hw + cr, -hh);
+    const b = bevel == null ? 0.012 : bevel;
+    const geo = new THREE.ExtrudeGeometry(shape, {
+      depth: depth,
+      bevelEnabled: b > 0,
+      bevelThickness: b,
+      bevelSize: b,
+      bevelSegments: 2
+    });
+    geo.translate(0, 0, -depth * 0.5);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  function buildTireLatheGeo(radius, width) {
+    const hw = width * 0.5;
+    const rimR = radius * 0.65;
+    const shR = radius * 0.96;
+    const pts = [
+      new THREE.Vector2(rimR, -hw * 0.86),
+      new THREE.Vector2(radius * 0.78, -hw * 0.96),
+      new THREE.Vector2(shR, -hw * 0.98),
+      new THREE.Vector2(radius, -hw * 0.78),
+      new THREE.Vector2(radius, hw * 0.78),
+      new THREE.Vector2(shR, hw * 0.98),
+      new THREE.Vector2(radius * 0.78, hw * 0.96),
+      new THREE.Vector2(rimR, hw * 0.86)
+    ];
+    const geo = new THREE.LatheGeometry(pts, 32);
+    geo.rotateZ(Math.PI / 2);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  function carMesh(parent, geo, mat, x, y, z, rx, ry, rz, cast) {
     const m = new THREE.Mesh(geo, mat);
-    m.position.set(x, y, z);
+    m.position.set(x || 0, y || 0, z || 0);
     if (rx || ry || rz) m.rotation.set(rx || 0, ry || 0, rz || 0);
-    m.castShadow = true;
+    m.castShadow = cast !== false;
+    m.receiveShadow = true;
     parent.add(m);
     return m;
   }
-  function lightMat(name, color, emissive, intensity) {
-    const m = new THREE.MeshStandardMaterial({ color, roughness: 0.3, metalness: 0.1 });
+
+  function makeLightMat(name, color, emissive, intensity, roughness) {
+    const m = new THREE.MeshStandardMaterial({
+      color,
+      roughness: roughness == null ? 0.14 : roughness,
+      metalness: 0.12
+    });
     m.name = name;
     m.emissive = new THREE.Color(emissive);
     m.emissiveIntensity = intensity;
     return m;
   }
-  function buildWheelPivot(def, corner, x, z, mats) {
-    const r = Number(def.wheelRadius || 0.34);
+
+  function createSharedPalette(bodyColor, opts) {
+    const o = opts || {};
+    const flakeTex = vMakeMetallicFlakeTex(bodyColor, o.flakeAlpha == null ? 0.15 : o.flakeAlpha);
+    const paint = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      map: flakeTex,
+      metalness: o.metalness == null ? 0.6 : o.metalness,
+      roughness: o.roughness == null ? 0.22 : o.roughness,
+      clearcoat: o.clearcoat == null ? 1.0 : o.clearcoat,
+      clearcoatRoughness: o.clearcoatRoughness == null ? 0.07 : o.clearcoatRoughness,
+      reflectivity: 0.95
+    });
+    const glass = new THREE.MeshPhysicalMaterial({
+      color: o.glassTint == null ? 0x151e28 : o.glassTint,
+      roughness: 0.06,
+      metalness: 0.12,
+      transparent: true,
+      opacity: o.glassOpacity == null ? 0.56 : o.glassOpacity,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.05,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    const darkGlass = new THREE.MeshPhysicalMaterial({
+      color: 0x0b1017,
+      roughness: 0.06,
+      metalness: 0.18,
+      transparent: true,
+      opacity: 0.84,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.05
+    });
+    const glossBlack = new THREE.MeshPhysicalMaterial({
+      color: 0x0e1014,
+      metalness: 0.25,
+      roughness: 0.14,
+      clearcoat: 0.95,
+      clearcoatRoughness: 0.08
+    });
+    const matteBlack = new THREE.MeshStandardMaterial({
+      color: 0x1d2026,
+      roughness: 0.78,
+      metalness: 0.08
+    });
+    const cladding = new THREE.MeshStandardMaterial({
+      color: 0x262a31,
+      roughness: 0.82,
+      metalness: 0.06
+    });
+    const chrome = new THREE.MeshPhysicalMaterial({
+      color: 0xe6ebf2,
+      metalness: 0.95,
+      roughness: 0.12,
+      clearcoat: 0.4
+    });
+    const satinAlu = new THREE.MeshStandardMaterial({
+      color: 0xc5ccd6,
+      metalness: 0.86,
+      roughness: 0.26
+    });
+    const rimSilver = new THREE.MeshStandardMaterial({
+      color: 0xd0d6df,
+      metalness: 0.88,
+      roughness: 0.22
+    });
+    const rimDark = new THREE.MeshStandardMaterial({
+      color: 0x22262e,
+      metalness: 0.78,
+      roughness: 0.26
+    });
+    const tire = new THREE.MeshStandardMaterial({
+      color: 0x15171c,
+      roughness: 0.88,
+      metalness: 0.04
+    });
+    const rotor = new THREE.MeshStandardMaterial({
+      color: 0x7a818c,
+      metalness: 0.82,
+      roughness: 0.34
+    });
+    const caliper = new THREE.MeshStandardMaterial({
+      color: o.caliperColor == null ? 0x3b424d : o.caliperColor,
+      metalness: 0.42,
+      roughness: 0.32
+    });
+    const interior = new THREE.MeshStandardMaterial({
+      color: o.interiorColor == null ? 0x1b1d22 : o.interiorColor,
+      roughness: 0.88,
+      metalness: 0.04
+    });
+    const seatAccent = new THREE.MeshStandardMaterial({
+      color: o.seatColor == null ? 0x2a2d34 : o.seatColor,
+      roughness: 0.84,
+      metalness: 0.04
+    });
+    const grille = new THREE.MeshStandardMaterial({
+      map: vMakeGrilleTex(o.grilleMode || 'slat'),
+      color: 0xffffff,
+      roughness: 0.58,
+      metalness: 0.25
+    });
+    const head = makeLightMat('headlight', 0xf6f8fc, 0xfff3d4, 0.25);
+    const drl = makeLightMat('drllight', 0xffffff, 0xeef5ff, 1.45, 0.08);
+    const tail = makeLightMat('taillight', 0x991616, 0xff1e18, 0.75);
+    const brake = makeLightMat('brakelight', 0xaa1812, 0xff2214, 0.0);
+    const reverse = makeLightMat('reverselight', 0xedf1f7, 0xffffff, 0.0);
+    const amber = makeLightMat('amberlight', 0xd87a12, 0xff8c12, 0.35, 0.18);
+    const lensGlass = new THREE.MeshPhysicalMaterial({
+      color: 0xdce6f2,
+      roughness: 0.05,
+      metalness: 0.05,
+      transparent: true,
+      opacity: 0.34,
+      clearcoat: 1.0,
+      depthWrite: false
+    });
+    return {
+      paint, glass, darkGlass, glossBlack, matteBlack, cladding,
+      chrome, satinAlu, rimSilver, rimDark, tire, rotor, caliper,
+      interior, seatAccent, grille, head, drl, tail, brake, reverse, amber, lensGlass
+    };
+  }
+
+  function addWheelWell(parent, x, z, radius, width, mats, archMat) {
+    const side = Math.sign(x);
+    // Dark inner wheelhouse liner tucked inside body
+    carMesh(
+      parent,
+      new THREE.CylinderGeometry(radius + 0.045, radius + 0.045, width + 0.07, 22),
+      mats.matteBlack,
+      x - side * 0.06,
+      radius + 0.025,
+      z,
+      0, 0, Math.PI / 2,
+      false
+    );
+    // Sculpted wheel arch eyebrow trim
+    if (archMat) {
+      const archGeo = new THREE.TorusGeometry(radius + 0.055, 0.028, 10, 22, Math.PI * 1.04);
+      const arch = carMesh(
+        parent,
+        archGeo,
+        archMat,
+        x + side * (width * 0.45),
+        radius + 0.02,
+        z,
+        0, Math.PI / 2, 0,
+        false
+      );
+      arch.rotation.x = -0.02;
+    }
+  }
+
+  function buildDetailedWheel(def, corner, x, z, style, mats, badgeMat) {
+    const r = Number(def.wheelRadius || 0.35);
+    const width = style === 'ford_van' ? 0.245
+      : style === 'vw_t3_steel' ? 0.215
+      : style === 'bmw_turbine' ? 0.29
+      : style === 'mercedes_multi' ? 0.265
+      : 0.23;
+    const side = Math.sign(x);
+    const isFront = corner === 'fl' || corner === 'fr';
+
     const pivot = new THREE.Group();
     pivot.name = (def.wheelNodes[corner] || [])[0] || ('wheel_' + corner);
     pivot.position.set(x, r, z);
-    const tire = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.22, 18), mats.tire);
-    tire.rotation.z = Math.PI / 2;
-    tire.castShadow = true;
-    pivot.add(tire);
-    const rim = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.55, r * 0.55, 0.235, 12), mats.rim);
-    rim.rotation.z = Math.PI / 2;
-    pivot.add(rim);
-    return pivot;
-  }
-  function buildCarModel(def) {
-    const d = def.dimensions;
-    const visual = new THREE.Group();
-    visual.name = 'WeimarVehicleVisual_' + def.id;
-    const mats = {
-      tire: new THREE.MeshStandardMaterial({ color: 0x14151a, roughness: 0.9 }),
-      rim: new THREE.MeshStandardMaterial({ color: 0xb9bec6, metalness: 0.85, roughness: 0.3 }),
-      glass: new THREE.MeshStandardMaterial({ color: 0x1c2733, roughness: 0.15, metalness: 0.4, transparent: true, opacity: 0.72 }),
-      trim: new THREE.MeshStandardMaterial({ color: 0x22252b, roughness: 0.7 }),
-      chrome: new THREE.MeshStandardMaterial({ color: 0xd7dbe0, metalness: 0.9, roughness: 0.2 }),
-      head: lightMat('headlight', 0xf5f2e2, 0xfff2cf, 0),
-      tail: lightMat('taillight', 0x7a1414, 0xff1e14, 0.4),
-      brake: lightMat('brakelight', 0x8c1812, 0xff2414, 0),
-      reverse: lightMat('reverselight', 0xe8e8e8, 0xffffff, 0)
-    };
-    const paint = new THREE.MeshStandardMaterial({ color: def.bodyColor, metalness: 0.55, roughness: 0.35 });
+    pivot.rotation.order = 'YXZ';
 
-    if (def.id === 'golf_mk5') {
-      carMesh(visual, new THREE.BoxGeometry(1.66, 0.62, 3.62), paint, 0, 0.55, 0);
-      carMesh(visual, new THREE.BoxGeometry(1.6, 0.3, 4.14), paint, 0, 0.88, 0.02);
-      carMesh(visual, new THREE.BoxGeometry(1.56, 0.44, 2.3), paint, 0, 1.2, -0.2);
-      carMesh(visual, new THREE.BoxGeometry(1.58, 0.28, 1.7), mats.glass, 0, 1.2, -0.2);
-      carMesh(visual, new THREE.BoxGeometry(1.5, 0.05, 2.2), paint, 0, 1.44, -0.2);
-      carMesh(visual, new THREE.BoxGeometry(1.68, 0.32, 0.28), mats.trim, 0, 0.42, 2.0);
-      carMesh(visual, new THREE.BoxGeometry(1.68, 0.34, 0.26), mats.trim, 0, 0.44, -2.0);
-      carMesh(visual, new THREE.BoxGeometry(0.42, 0.12, 0.06), mats.head, 0.58, 0.78, 2.06);
-      carMesh(visual, new THREE.BoxGeometry(0.42, 0.12, 0.06), mats.head, -0.58, 0.78, 2.06);
-      carMesh(visual, new THREE.BoxGeometry(0.44, 0.16, 0.06), mats.tail, 0.6, 0.82, -2.05);
-      carMesh(visual, new THREE.BoxGeometry(0.44, 0.16, 0.06), mats.tail, -0.6, 0.82, -2.05);
-      carMesh(visual, new THREE.BoxGeometry(0.26, 0.12, 0.05), mats.brake, 0.32, 0.82, -2.06);
-      carMesh(visual, new THREE.BoxGeometry(0.26, 0.12, 0.05), mats.brake, -0.32, 0.82, -2.06);
-      carMesh(visual, new THREE.BoxGeometry(0.14, 0.1, 0.04), mats.reverse, 0, 0.8, -2.06);
-    } else if (def.id === 'ford_transit_2020') {
-      carMesh(visual, new THREE.BoxGeometry(1.96, 1.6, 4.5), paint, 0, 1.35, -0.2);
-      carMesh(visual, new THREE.BoxGeometry(1.94, 0.9, 1.4), paint, 0, 1.1, 1.95);
-      carMesh(visual, new THREE.BoxGeometry(1.7, 0.6, 0.06), mats.glass, 0, 1.58, 2.6, -0.22, 0, 0);
-      carMesh(visual, new THREE.BoxGeometry(1.9, 0.2, 2.2), paint, 0, 2.25, -0.7);
-      carMesh(visual, new THREE.BoxGeometry(1.98, 0.34, 0.3), mats.trim, 0, 0.5, 2.5);
-      carMesh(visual, new THREE.BoxGeometry(1.98, 0.36, 0.28), mats.trim, 0, 0.52, -2.5);
-      carMesh(visual, new THREE.BoxGeometry(0.36, 0.14, 0.06), mats.head, 0.72, 0.86, 2.62);
-      carMesh(visual, new THREE.BoxGeometry(0.36, 0.14, 0.06), mats.head, -0.72, 0.86, 2.62);
-      carMesh(visual, new THREE.BoxGeometry(0.4, 0.3, 0.06), mats.tail, 0.78, 1.0, -2.42);
-      carMesh(visual, new THREE.BoxGeometry(0.4, 0.3, 0.06), mats.tail, -0.78, 1.0, -2.42);
-      carMesh(visual, new THREE.BoxGeometry(0.22, 0.2, 0.05), mats.brake, 0.4, 1.0, -2.43);
-      carMesh(visual, new THREE.BoxGeometry(0.22, 0.2, 0.05), mats.brake, -0.4, 1.0, -2.43);
-    } else if (def.id === 'bmw_x5_e53') {
-      carMesh(visual, new THREE.BoxGeometry(1.78, 0.7, 4.2), paint, 0, 0.78, 0);
-      carMesh(visual, new THREE.BoxGeometry(1.72, 0.42, 4.4), paint, 0, 1.12, 0);
-      carMesh(visual, new THREE.BoxGeometry(1.64, 0.5, 2.7), paint, 0, 1.44, -0.25);
-      carMesh(visual, new THREE.BoxGeometry(1.66, 0.32, 2.2), mats.glass, 0, 1.42, -0.25);
-      carMesh(visual, new THREE.BoxGeometry(1.6, 0.05, 2.6), paint, 0, 1.7, -0.25);
-      carMesh(visual, new THREE.BoxGeometry(0.06, 0.07, 1.8), mats.chrome, 0.5, 1.76, -0.3);
-      carMesh(visual, new THREE.BoxGeometry(0.06, 0.07, 1.8), mats.chrome, -0.5, 1.76, -0.3);
-      carMesh(visual, new THREE.BoxGeometry(1.76, 0.3, 0.3), mats.trim, 0, 0.48, 2.2);
-      carMesh(visual, new THREE.BoxGeometry(1.76, 0.32, 0.28), mats.trim, 0, 0.5, -2.2);
-      carMesh(visual, new THREE.BoxGeometry(0.4, 0.14, 0.06), mats.head, 0.62, 0.92, 2.32);
-      carMesh(visual, new THREE.BoxGeometry(0.4, 0.14, 0.06), mats.head, -0.62, 0.92, 2.32);
-      carMesh(visual, new THREE.BoxGeometry(0.44, 0.18, 0.06), mats.tail, 0.64, 1.0, -2.32);
-      carMesh(visual, new THREE.BoxGeometry(0.44, 0.18, 0.06), mats.tail, -0.64, 1.0, -2.32);
-      carMesh(visual, new THREE.BoxGeometry(0.24, 0.14, 0.05), mats.brake, 0.36, 1.0, -2.33);
-      carMesh(visual, new THREE.BoxGeometry(0.24, 0.14, 0.05), mats.brake, -0.36, 1.0, -2.33);
-      carMesh(visual, new THREE.BoxGeometry(0.16, 0.12, 0.04), mats.reverse, 0, 0.98, -2.33);
-    } else if (def.id === 'mercedes_s_w223') {
-      carMesh(visual, new THREE.BoxGeometry(1.86, 0.56, 4.6), paint, 0, 0.62, 0);
-      carMesh(visual, new THREE.BoxGeometry(1.8, 0.34, 4.9), paint, 0, 0.95, 0);
-      carMesh(visual, new THREE.BoxGeometry(1.72, 0.46, 2.9), paint, 0, 1.28, -0.1);
-      carMesh(visual, new THREE.BoxGeometry(1.74, 0.3, 2.5), mats.glass, 0, 1.26, -0.1);
-      carMesh(visual, new THREE.BoxGeometry(1.66, 0.05, 2.7), paint, 0, 1.5, -0.1);
-      carMesh(visual, new THREE.BoxGeometry(1.82, 0.05, 4.55), mats.chrome, 0, 1.13, 0);
-      carMesh(visual, new THREE.BoxGeometry(1.86, 0.3, 0.3), mats.trim, 0, 0.44, 2.45);
-      carMesh(visual, new THREE.BoxGeometry(1.86, 0.32, 0.28), mats.trim, 0, 0.46, -2.45);
-      carMesh(visual, new THREE.BoxGeometry(0.44, 0.12, 0.06), mats.head, 0.64, 0.86, 2.52);
-      carMesh(visual, new THREE.BoxGeometry(0.44, 0.12, 0.06), mats.head, -0.64, 0.86, 2.52);
-      carMesh(visual, new THREE.BoxGeometry(0.48, 0.14, 0.06), mats.tail, 0.66, 0.94, -2.52);
-      carMesh(visual, new THREE.BoxGeometry(0.48, 0.14, 0.06), mats.tail, -0.66, 0.94, -2.52);
-      carMesh(visual, new THREE.BoxGeometry(0.26, 0.11, 0.05), mats.brake, 0.38, 0.94, -2.53);
-      carMesh(visual, new THREE.BoxGeometry(0.26, 0.11, 0.05), mats.brake, -0.38, 0.94, -2.53);
-      carMesh(visual, new THREE.BoxGeometry(0.16, 0.1, 0.04), mats.reverse, 0, 0.92, -2.53);
-    } else {
-      // Generisch: schlichter Kompaktwagen
-      carMesh(visual, new THREE.BoxGeometry(d.width * 0.92, 0.7, d.length * 0.86), paint, 0, 0.7, 0);
-      carMesh(visual, new THREE.BoxGeometry(d.width * 0.84, 0.4, d.length * 0.5), mats.glass, 0, 1.2, 0);
+    // Non-spinning brake caliper attached to steering knuckle
+    if (style !== 'vw_t3_steel') {
+      carMesh(
+        pivot,
+        new THREE.BoxGeometry(0.075, r * 0.42, r * 0.25),
+        mats.caliper,
+        -side * 0.015,
+        r * 0.05,
+        isFront ? -r * 0.42 : r * 0.42,
+        0, 0, 0,
+        false
+      );
     }
 
-    const tx = d.track * 0.5, fz = d.wheelbase * 0.5;
-    visual.add(buildWheelPivot(def, 'fl', tx, fz, mats));
-    visual.add(buildWheelPivot(def, 'fr', -tx, fz, mats));
-    visual.add(buildWheelPivot(def, 'rl', tx, -fz, mats));
-    visual.add(buildWheelPivot(def, 'rr', -tx, -fz, mats));
+    const spinGroup = new THREE.Group();
+    spinGroup.userData.isWheelSpin = true;
+    pivot.add(spinGroup);
+
+    // Sculpted Lathe tire
+    carMesh(spinGroup, buildTireLatheGeo(r, width), mats.tire, 0, 0, 0);
+
+    // Inner dark barrel + brake rotor
+    carMesh(
+      spinGroup,
+      new THREE.CylinderGeometry(r * 0.67, r * 0.67, width * 0.82, 24),
+      mats.matteBlack,
+      0, 0, 0, 0, 0, Math.PI / 2, false
+    );
+    carMesh(
+      spinGroup,
+      new THREE.CylinderGeometry(r * 0.54, r * 0.54, 0.028, 22),
+      mats.rotor,
+      -side * 0.015, 0, 0, 0, 0, Math.PI / 2, false
+    );
+
+    const faceX = side * (width * 0.41);
+
+    // Outer polished lip ring
+    carMesh(
+      spinGroup,
+      new THREE.TorusGeometry(r * 0.67, 0.018, 10, 28),
+      style === 'vw_t3_steel' ? mats.satinAlu : mats.rimSilver,
+      side * (width * 0.44), 0, 0,
+      0, Math.PI / 2, 0, false
+    );
+
+    if (style === 'mercedes_multi') {
+      // 10-twin-spoke executive turbine alloy
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * Math.PI * 2;
+        for (const off of [-0.075, 0.075]) {
+          const sa = a + off;
+          const sr = r * 0.36;
+          carMesh(
+            spinGroup,
+            new THREE.BoxGeometry(0.022, r * 0.58, 0.018),
+            mats.rimSilver,
+            faceX,
+            Math.cos(sa) * sr,
+            Math.sin(sa) * sr,
+            sa, 0, 0, false
+          );
+        }
+      }
+      carMesh(spinGroup, new THREE.CylinderGeometry(r * 0.18, r * 0.19, 0.036, 18), mats.chrome, faceX, 0, 0, 0, 0, Math.PI / 2, false);
+    } else if (style === 'bmw_turbine') {
+      // 5-twin-spoke bi-color gloss-black + machined aero SUV wheels
+      carMesh(spinGroup, new THREE.CylinderGeometry(r * 0.64, r * 0.64, 0.018, 24), mats.rimDark, faceX - side * 0.02, 0, 0, 0, 0, Math.PI / 2, false);
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2;
+        for (const branch of [-0.22, 0.22]) {
+          const ba = a + branch;
+          const sr = r * 0.37;
+          carMesh(
+            spinGroup,
+            new THREE.BoxGeometry(0.026, r * 0.54, 0.042),
+            mats.rimSilver,
+            faceX + side * 0.004,
+            Math.cos(ba) * sr,
+            Math.sin(ba) * sr,
+            ba + 0.12, 0, 0, false
+          );
+        }
+        // Dark aero pocket blade
+        const sr2 = r * 0.42;
+        carMesh(
+          spinGroup,
+          new THREE.BoxGeometry(0.02, r * 0.42, 0.065),
+          mats.glossBlack,
+          faceX - side * 0.006,
+          Math.cos(a) * sr2,
+          Math.sin(a) * sr2,
+          a, 0, 0, false
+        );
+      }
+      carMesh(spinGroup, new THREE.CylinderGeometry(r * 0.17, r * 0.18, 0.04, 18), mats.glossBlack, faceX + side * 0.006, 0, 0, 0, 0, Math.PI / 2, false);
+    } else if (style === 'ford_van') {
+      // Commercial 5-twin-spoke silver Transit wheel cover
+      carMesh(spinGroup, new THREE.CylinderGeometry(r * 0.62, r * 0.62, 0.022, 22), mats.rimDark, faceX - side * 0.025, 0, 0, 0, 0, Math.PI / 2, false);
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2;
+        for (const branch of [-0.18, 0.18]) {
+          const ba = a + branch;
+          const sr = r * 0.38;
+          carMesh(
+            spinGroup,
+            new THREE.BoxGeometry(0.028, r * 0.52, 0.048),
+            mats.satinAlu,
+            faceX,
+            Math.cos(ba) * sr,
+            Math.sin(ba) * sr,
+            ba, 0, 0, false
+          );
+        }
+      }
+      carMesh(spinGroup, new THREE.CylinderGeometry(r * 0.24, r * 0.26, 0.04, 18), mats.satinAlu, faceX + side * 0.004, 0, 0, 0, 0, Math.PI / 2, false);
+    } else if (style === 'vw_t3_steel') {
+      // Classic stamped steel dish + convex VW silver hubcap
+      carMesh(spinGroup, new THREE.CylinderGeometry(r * 0.64, r * 0.56, 0.055, 24), mats.satinAlu, faceX - side * 0.015, 0, 0, 0, 0, Math.PI / 2, false);
+      // Ventilation slots around dish
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        carMesh(
+          spinGroup,
+          new THREE.BoxGeometry(0.03, 0.036, 0.055),
+          mats.matteBlack,
+          faceX + side * 0.008,
+          Math.cos(a) * r * 0.48,
+          Math.sin(a) * r * 0.48,
+          a, 0, 0, false
+        );
+      }
+      // Classic domed silver hubcap
+      const cap = carMesh(
+        spinGroup,
+        new THREE.SphereGeometry(r * 0.36, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.48),
+        mats.chrome,
+        faceX + side * 0.002, 0, 0,
+        0, 0, side > 0 ? -Math.PI / 2 : Math.PI / 2, false
+      );
+      cap.scale.set(1, 0.48, 1);
+    } else {
+      // Volkswagen Golf V crisp 5-split-spoke alloy
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2;
+        const sr = r * 0.36;
+        carMesh(
+          spinGroup,
+          new THREE.BoxGeometry(0.026, r * 0.56, 0.058),
+          mats.rimSilver,
+          faceX,
+          Math.cos(a) * sr,
+          Math.sin(a) * sr,
+          a, 0, 0, false
+        );
+      }
+      carMesh(spinGroup, new THREE.CylinderGeometry(r * 0.18, r * 0.2, 0.04, 18), mats.rimSilver, faceX + side * 0.004, 0, 0, 0, 0, Math.PI / 2, false);
+    }
+
+    // Center badge disc
+    if (badgeMat && style !== 'vw_t3_steel') {
+      carMesh(
+        spinGroup,
+        new THREE.CircleGeometry(r * 0.13, 18),
+        badgeMat,
+        faceX + side * 0.028, 0, 0,
+        0, side > 0 ? Math.PI / 2 : -Math.PI / 2, 0, false
+      );
+    }
+
+    return pivot;
+  }
+
+  function addInteriorCabin(parent, cfg, mats) {
+    // Dark cabin tub + seats + dash + steering wheel visible through clear glass
+    carMesh(parent, new THREE.BoxGeometry(cfg.w, 0.08, cfg.l), mats.interior, 0, cfg.floorY, cfg.zCenter, 0, 0, 0, false);
+    carMesh(parent, new THREE.BoxGeometry(cfg.w, 0.26, 0.44), mats.interior, 0, cfg.dashY, cfg.dashZ, 0, 0, 0, false);
+    // Steering wheel on driver side (+X)
+    const swX = cfg.seatX;
+    carMesh(parent, new THREE.TorusGeometry(0.16, 0.02, 8, 20), mats.matteBlack, swX, cfg.dashY + 0.08, cfg.dashZ - 0.22, -0.35, 0, 0, false);
+    carMesh(parent, new THREE.BoxGeometry(0.28, 0.03, 0.025), mats.satinAlu, swX, cfg.dashY + 0.08, cfg.dashZ - 0.22, -0.35, 0, 0, false);
+    // Front seats + headrests
+    for (const s of [-1, 1]) {
+      carMesh(parent, new THREE.BoxGeometry(0.46, 0.12, 0.48), mats.seatAccent, s * cfg.seatX, cfg.floorY + 0.22, cfg.frontSeatZ, 0, 0, 0, false);
+      carMesh(parent, new THREE.BoxGeometry(0.44, 0.56, 0.12), mats.seatAccent, s * cfg.seatX, cfg.floorY + 0.54, cfg.frontSeatZ - 0.22, -0.22, 0, 0, false);
+      carMesh(parent, new THREE.BoxGeometry(0.22, 0.18, 0.10), mats.interior, s * cfg.seatX, cfg.floorY + 0.90, cfg.frontSeatZ - 0.30, -0.15, 0, 0, false);
+    }
+    if (cfg.rearSeatZ != null) {
+      carMesh(parent, new THREE.BoxGeometry(cfg.w - 0.12, 0.14, 0.48), mats.seatAccent, 0, cfg.floorY + 0.24, cfg.rearSeatZ, 0, 0, 0, false);
+      carMesh(parent, new THREE.BoxGeometry(cfg.w - 0.14, 0.54, 0.14), mats.seatAccent, 0, cfg.floorY + 0.55, cfg.rearSeatZ - 0.22, -0.2, 0, 0, false);
+      for (const hx of [-cfg.seatX * 0.95, cfg.seatX * 0.95]) {
+        carMesh(parent, new THREE.BoxGeometry(0.22, 0.16, 0.10), mats.interior, hx, cfg.floorY + 0.88, cfg.rearSeatZ - 0.30, -0.12, 0, 0, false);
+      }
+    }
+  }
+
+  function addPlate(parent, text, y, z, isFront) {
+    const tex = vMakePlateTex(text);
+    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.42, metalness: 0.08 });
+    carMesh(parent, new THREE.BoxGeometry(0.50, 0.115, 0.018), mat, 0, y, z, 0, isFront ? 0 : Math.PI, 0, false);
+  }
+
+  // =========================================================================
+  // 1. MERCEDES-BENZ S 450 d 4MATIC (W223) — 5.194 x 1.921 x 1.503 m
+  // =========================================================================
+  function buildMercedesW223(def) {
+    const visual = new THREE.Group();
+    visual.name = 'WeimarVehicleVisual_' + def.id;
+    const mats = createSharedPalette(def.bodyColor, {
+      metalness: 0.72,
+      roughness: 0.18,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.05,
+      flakeAlpha: 0.14,
+      grilleMode: 'mercedes',
+      caliperColor: 0x8b93a0,
+      interiorColor: 0x1d1b19,
+      seatColor: 0x5c4938
+    });
+    const badgeMat = new THREE.MeshStandardMaterial({
+      map: vMakeBrandBadgeTex('mercedes'),
+      transparent: true,
+      roughness: 0.2,
+      metalness: 0.75
+    });
+
+    // Sculpted 14-station flagship executive limousine body
+    const bodyGeo = buildSculptedLoft([
+      { z: -2.597, pts: [[0, 0.26], [0.68, 0.27], [0.85, 0.44], [0.87, 0.76], [0.76, 1.00], [0, 1.03]] },
+      { z: -2.42,  pts: [[0, 0.20], [0.82, 0.22], [0.93, 0.46], [0.94, 0.84], [0.81, 1.06], [0, 1.09]] },
+      { z: -1.96,  pts: [[0, 0.17], [0.87, 0.18], [0.955, 0.48], [0.96, 0.88], [0.82, 1.09], [0, 1.11]] },
+      { z: -1.553, pts: [[0, 0.17], [0.76, 0.18], [0.88, 0.62], [0.96, 0.89], [0.82, 1.11], [0, 1.13]] },
+      { z: -1.10,  pts: [[0, 0.16], [0.88, 0.18], [0.955, 0.48], [0.955, 0.88], [0.81, 1.06], [0, 1.08]] },
+      { z: -0.25,  pts: [[0, 0.16], [0.89, 0.18], [0.955, 0.48], [0.95, 0.86], [0.81, 1.03], [0, 1.05]] },
+      { z:  0.65,  pts: [[0, 0.16], [0.89, 0.18], [0.955, 0.48], [0.95, 0.86], [0.81, 1.02], [0, 1.04]] },
+      { z:  1.12,  pts: [[0, 0.16], [0.88, 0.18], [0.955, 0.48], [0.955, 0.88], [0.82, 1.05], [0, 1.08]] },
+      { z:  1.553, pts: [[0, 0.17], [0.76, 0.18], [0.88, 0.62], [0.955, 0.86], [0.80, 1.02], [0, 1.05]] },
+      { z:  2.05,  pts: [[0, 0.17], [0.84, 0.19], [0.93, 0.45], [0.92, 0.78], [0.76, 0.94], [0, 0.97]] },
+      { z:  2.42,  pts: [[0, 0.19], [0.74, 0.21], [0.86, 0.42], [0.84, 0.68], [0.66, 0.83], [0, 0.86]] },
+      { z:  2.597, pts: [[0, 0.23], [0.48, 0.24], [0.60, 0.42], [0.58, 0.62], [0.42, 0.74], [0, 0.76]] }
+    ], true);
+    carMesh(visual, bodyGeo, mats.paint);
+
+    // Sculpted arched coupé-limousine greenhouse + panoramic glass roof
+    const roofGeo = buildSculptedLoft([
+      { z: -1.78, pts: [[0, 1.06], [0.76, 1.06], [0.74, 1.14], [0.62, 1.24], [0, 1.26]] },
+      { z: -1.25, pts: [[0, 1.06], [0.80, 1.06], [0.76, 1.26], [0.62, 1.44], [0, 1.47]] },
+      { z: -0.35, pts: [[0, 1.04], [0.80, 1.04], [0.74, 1.28], [0.61, 1.485], [0, 1.503]] },
+      { z:  0.42, pts: [[0, 1.03], [0.79, 1.03], [0.73, 1.26], [0.60, 1.465], [0, 1.485]] },
+      { z:  0.88, pts: [[0, 1.03], [0.79, 1.03], [0.73, 1.20], [0.62, 1.33], [0, 1.35]] },
+      { z:  1.26, pts: [[0, 1.04], [0.78, 1.04], [0.75, 1.08], [0.64, 1.10], [0, 1.11]] }
+    ], true);
+    carMesh(visual, roofGeo, mats.glass, 0, 0, 0, 0, 0, 0, false);
+
+    // Solid painted roof cant rails + panoramic dark glass roof insert
+    const roofCapGeo = buildSculptedLoft([
+      { z: -1.22, pts: [[0, 1.44], [0.62, 1.43], [0.63, 1.46], [0, 1.478]] },
+      { z: -0.35, pts: [[0, 1.475], [0.61, 1.47], [0.62, 1.495], [0, 1.505]] },
+      { z:  0.45, pts: [[0, 1.455], [0.60, 1.45], [0.61, 1.475], [0, 1.488]] }
+    ], true);
+    carMesh(visual, roofCapGeo, mats.darkGlass);
+
+    // Structural A, B, C pillars + signature full chrome DLO window surround
+    for (const s of [-1, 1]) {
+      // A-pillar
+      carMesh(visual, new THREE.BoxGeometry(0.065, 0.055, 0.94), mats.paint, s * 0.71, 1.27, 0.85, 0.44, -s * 0.10, s * 0.25);
+      // Gloss-black B-pillar
+      carMesh(visual, new THREE.BoxGeometry(0.045, 0.42, 0.13), mats.glossBlack, s * 0.74, 1.25, -0.05, 0, 0, s * 0.34, false);
+      // Painted sweeping C-pillar
+      carMesh(visual, new THREE.BoxGeometry(0.095, 0.085, 0.86), mats.paint, s * 0.71, 1.28, -1.26, -0.39, s * 0.09, s * 0.28);
+      // Chrome lower window beltline molding
+      carMesh(visual, new THREE.BoxGeometry(0.025, 0.024, 2.38), mats.chrome, s * 0.83, 1.045, -0.18, 0, 0, 0, false);
+      // Chrome upper roof arch trim
+      carMesh(visual, new THREE.BoxGeometry(0.024, 0.024, 1.64), mats.chrome, s * 0.635, 1.465, -0.36, -0.02, 0, 0, false);
+      // Chrome lower door rocker spear
+      carMesh(visual, new THREE.BoxGeometry(0.025, 0.032, 2.24), mats.chrome, s * 0.948, 0.26, 0.0, 0, 0, 0, false);
+      // Flush pop-out door handles with chrome bar
+      carMesh(visual, new THREE.BoxGeometry(0.026, 0.028, 0.18), mats.chrome, s * 0.955, 0.88, 0.16, 0, 0, 0, false);
+      carMesh(visual, new THREE.BoxGeometry(0.026, 0.028, 0.18), mats.chrome, s * 0.955, 0.89, -0.78, 0, 0, 0, false);
+      // Sculpted wing mirrors with chrome bottom accent
+      carMesh(visual, new THREE.BoxGeometry(0.16, 0.036, 0.06), mats.paint, s * 0.88, 1.06, 0.78, 0, 0, s * 0.18);
+      carMesh(visual, buildRoundedRectGeo(0.18, 0.105, 0.13, 0.035, 0.012), mats.paint, s * 0.99, 1.10, 0.74, 0, -s * 0.16, 0);
+      carMesh(visual, new THREE.BoxGeometry(0.14, 0.014, 0.02), mats.drl, s * 1.00, 1.10, 0.81, 0, -s * 0.16, 0, false);
+    }
+
+    // Iconic W223 Chrome Shield Radiator Grille + Standing Hood Star
+    carMesh(visual, buildRoundedRectGeo(0.96, 0.38, 0.12, 0.11, 0.02), mats.chrome, 0, 0.61, 2.535);
+    carMesh(visual, buildRoundedRectGeo(0.87, 0.31, 0.13, 0.09, 0.01), mats.grille, 0, 0.61, 2.545);
+    for (const ly of [0.52, 0.61, 0.70]) {
+      carMesh(visual, new THREE.BoxGeometry(0.86, 0.018, 0.03), mats.chrome, 0, ly, 2.605, 0, 0, 0, false);
+    }
+    carMesh(visual, new THREE.BoxGeometry(0.022, 0.31, 0.035), mats.chrome, 0, 0.61, 2.608, 0, 0, 0, false);
+
+    // Standing 3-pointed Mercedes hood ornament on nose crest
+    carMesh(visual, new THREE.CylinderGeometry(0.014, 0.02, 0.028, 12), mats.chrome, 0, 0.825, 2.48, 0, 0, 0, false);
+    carMesh(visual, new THREE.TorusGeometry(0.042, 0.007, 8, 20), mats.chrome, 0, 0.875, 2.48, 0, 0, 0, false);
+    for (let k = 0; k < 3; k++) {
+      const a = k * (Math.PI * 2 / 3);
+      carMesh(visual, new THREE.BoxGeometry(0.008, 0.038, 0.008), mats.chrome, Math.sin(a) * 0.018, 0.875 + Math.cos(a) * 0.018, 2.48, 0, 0, -a, false);
+    }
+
+    // Lower front bumper gloss-black intake & chrome wing blades
+    carMesh(visual, new THREE.BoxGeometry(1.54, 0.16, 0.12), mats.glossBlack, 0, 0.31, 2.52);
+    carMesh(visual, new THREE.BoxGeometry(1.58, 0.022, 0.06), mats.chrome, 0, 0.24, 2.565, 0, 0, 0, false);
+    for (const s of [-1, 1]) {
+      carMesh(visual, new THREE.BoxGeometry(0.42, 0.15, 0.14), mats.grille, s * 0.60, 0.34, 2.44, 0, s * 0.28, 0);
+      carMesh(visual, new THREE.BoxGeometry(0.38, 0.022, 0.06), mats.chrome, s * 0.61, 0.34, 2.50, 0, s * 0.28, 0, false);
+      // DIGITAL LIGHT swept headlights
+      carMesh(visual, buildRoundedRectGeo(0.42, 0.135, 0.18, 0.04, 0.01), mats.glossBlack, s * 0.66, 0.72, 2.38, 0.06, s * 0.32, -s * 0.06);
+      carMesh(visual, new THREE.BoxGeometry(0.36, 0.024, 0.05), mats.drl, s * 0.66, 0.765, 2.44, 0.06, s * 0.32, -s * 0.06, false);
+      carMesh(visual, new THREE.BoxGeometry(0.28, 0.055, 0.06), mats.head, s * 0.65, 0.71, 2.43, 0.06, s * 0.32, -s * 0.06, false);
+      carMesh(visual, buildRoundedRectGeo(0.43, 0.14, 0.03, 0.04, 0.006), mats.lensGlass, s * 0.67, 0.72, 2.46, 0.06, s * 0.32, -s * 0.06, false);
+    }
+
+    // Iconic W223 Rear Fascia: triangular wrap-around crystal LED taillights + chrome trunk bar
+    carMesh(visual, new THREE.BoxGeometry(1.48, 0.028, 0.04), mats.chrome, 0, 0.91, -2.58, 0, 0, 0, false);
+    carMesh(visual, new THREE.CircleGeometry(0.052, 20), badgeMat, 0, 0.99, -2.57, 0, Math.PI, 0, false);
+    for (const s of [-1, 1]) {
+      carMesh(visual, buildRoundedRectGeo(0.56, 0.115, 0.10, 0.03, 0.008), mats.tail, s * 0.56, 0.87, -2.54, 0, -s * 0.14, s * 0.04, false);
+      carMesh(visual, new THREE.BoxGeometry(0.38, 0.042, 0.05), mats.brake, s * 0.60, 0.86, -2.575, 0, -s * 0.14, s * 0.04, false);
+      carMesh(visual, new THREE.BoxGeometry(0.18, 0.024, 0.04), mats.reverse, s * 0.32, 0.84, -2.575, 0, -s * 0.08, 0, false);
+      // Dual integrated chrome trapezoidal exhaust finishers
+      carMesh(visual, buildRoundedRectGeo(0.24, 0.085, 0.08, 0.02, 0.01), mats.chrome, s * 0.58, 0.31, -2.56, 0, 0, 0, false);
+      carMesh(visual, buildRoundedRectGeo(0.19, 0.055, 0.09, 0.015, 0.005), mats.matteBlack, s * 0.58, 0.31, -2.568, 0, 0, 0, false);
+    }
+    carMesh(visual, new THREE.BoxGeometry(1.56, 0.14, 0.08), mats.glossBlack, 0, 0.30, -2.54);
+    carMesh(visual, new THREE.BoxGeometry(1.52, 0.022, 0.05), mats.chrome, 0, 0.37, -2.56, 0, 0, 0, false);
+
+    // Plates & Cabin
+    addPlate(visual, 'WE S 450', 0.39, 2.59, true);
+    addPlate(visual, 'WE S 450', 0.72, -2.58, false);
+    addInteriorCabin(visual, { w: 1.48, l: 2.25, floorY: 0.34, dashY: 0.90, dashZ: 0.88, seatX: 0.38, frontSeatZ: 0.14, rearSeatZ: -0.78 }, mats);
+
+    // Wheel wells & 10-twin-spoke wheels
+    const tx = def.dimensions.track * 0.5;
+    const fz = def.dimensions.wheelbase * 0.5;
+    for (const [corner, wx, wz] of [['fl', tx, fz], ['fr', -tx, fz], ['rl', tx, -fz], ['rr', -tx, -fz]]) {
+      addWheelWell(visual, wx, wz, def.wheelRadius, 0.265, mats, null);
+      visual.add(buildDetailedWheel(def, corner, wx, wz, 'mercedes_multi', mats, badgeMat));
+    }
     return visual;
   }
 
+  // =========================================================================
+  // 2. BMW X5 40 xDrive (Neue Klasse Green Metallic) — 4.994 x 2.000 x 1.751 m
+  // =========================================================================
+  function buildBmwX5(def) {
+    const visual = new THREE.Group();
+    visual.name = 'WeimarVehicleVisual_' + def.id;
+    const mats = createSharedPalette(def.bodyColor, {
+      metalness: 0.68,
+      roughness: 0.20,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.06,
+      flakeAlpha: 0.18,
+      grilleMode: 'slat',
+      caliperColor: 0x1d4f91,
+      interiorColor: 0x181a1f,
+      seatColor: 0x262930
+    });
+    const badgeMat = new THREE.MeshStandardMaterial({
+      map: vMakeBrandBadgeTex('bmw'),
+      transparent: true,
+      roughness: 0.2,
+      metalness: 0.5
+    });
+
+    // Muscular sculpted Neue Klasse SUV body (exact 4.994 x 2.000 x 1.751 m)
+    const bodyGeo = buildSculptedLoft([
+      { z: -2.497, pts: [[0, 0.34], [0.76, 0.36], [0.94, 0.62], [0.96, 1.04], [0.85, 1.24], [0, 1.26]] },
+      { z: -2.26,  pts: [[0, 0.26], [0.88, 0.28], [0.985, 0.62], [0.995, 1.08], [0.88, 1.26], [0, 1.28]] },
+      { z: -1.92,  pts: [[0, 0.24], [0.92, 0.26], [0.995, 0.62], [1.00, 1.08], [0.88, 1.26], [0, 1.28]] },
+      { z: -1.518, pts: [[0, 0.24], [0.78, 0.26], [0.90, 0.72], [1.00, 1.08], [0.88, 1.26], [0, 1.28]] },
+      { z: -1.04,  pts: [[0, 0.23], [0.92, 0.25], [0.99, 0.60], [0.99, 1.06], [0.87, 1.22], [0, 1.24]] },
+      { z:  0.00,  pts: [[0, 0.23], [0.92, 0.25], [0.985, 0.58], [0.985, 1.05], [0.87, 1.20], [0, 1.22]] },
+      { z:  1.00,  pts: [[0, 0.23], [0.92, 0.25], [0.99, 0.58], [0.99, 1.06], [0.87, 1.22], [0, 1.24]] },
+      { z:  1.518, pts: [[0, 0.24], [0.78, 0.26], [0.90, 0.72], [0.995, 1.06], [0.86, 1.22], [0, 1.25]] },
+      { z:  1.96,  pts: [[0, 0.24], [0.88, 0.26], [0.97, 0.58], [0.96, 0.99], [0.82, 1.18], [0, 1.21]] },
+      { z:  2.34,  pts: [[0, 0.25], [0.80, 0.27], [0.91, 0.56], [0.90, 0.94], [0.75, 1.10], [0, 1.13]] },
+      { z:  2.497, pts: [[0, 0.28], [0.56, 0.30], [0.68, 0.56], [0.68, 0.88], [0.54, 1.02], [0, 1.05]] }
+    ], true);
+    carMesh(visual, bodyGeo, mats.paint);
+
+    // Sculpted SUV greenhouse + tapered rear tailgate
+    const cabinGeo = buildSculptedLoft([
+      { z: -2.28, pts: [[0, 1.23], [0.84, 1.23], [0.78, 1.46], [0.68, 1.66], [0, 1.69]] },
+      { z: -1.78, pts: [[0, 1.24], [0.86, 1.24], [0.79, 1.50], [0.70, 1.71], [0, 1.735]] },
+      { z: -0.40, pts: [[0, 1.20], [0.86, 1.20], [0.78, 1.52], [0.70, 1.73], [0, 1.751]] },
+      { z:  0.55, pts: [[0, 1.20], [0.85, 1.20], [0.78, 1.50], [0.69, 1.71], [0, 1.73]] },
+      { z:  1.22, pts: [[0, 1.22], [0.84, 1.22], [0.81, 1.28], [0.72, 1.30], [0, 1.32]] }
+    ], true);
+    carMesh(visual, cabinGeo, mats.glass, 0, 0, 0, 0, 0, 0, false);
+
+    // Panoramic black glass roof + brushed aluminum roof rails + rear roof spoiler
+    const roofPanel = buildSculptedLoft([
+      { z: -1.88, pts: [[0, 1.69], [0.69, 1.685], [0.70, 1.715], [0, 1.725]] },
+      { z: -0.40, pts: [[0, 1.725], [0.70, 1.72], [0.71, 1.745], [0, 1.754]] },
+      { z:  0.56, pts: [[0, 1.70], [0.69, 1.695], [0.70, 1.72], [0, 1.732]] }
+    ], true);
+    carMesh(visual, roofPanel, mats.darkGlass);
+    // Rear roof spoiler lip
+    carMesh(visual, new THREE.BoxGeometry(1.42, 0.065, 0.28), mats.paint, 0, 1.70, -2.06, -0.08, 0, 0);
+
+    // Pillars, roof rails, signature stepped black lower sill cladding, mirrors
+    for (const s of [-1, 1]) {
+      // A-pillar
+      carMesh(visual, new THREE.BoxGeometry(0.075, 0.065, 0.86), mats.paint, s * 0.76, 1.47, 0.90, 0.56, -s * 0.10, s * 0.22);
+      // Gloss-black B & C pillars
+      carMesh(visual, new THREE.BoxGeometry(0.045, 0.50, 0.13), mats.glossBlack, s * 0.81, 1.46, 0.06, 0, 0, s * 0.22, false);
+      carMesh(visual, new THREE.BoxGeometry(0.045, 0.48, 0.11), mats.glossBlack, s * 0.81, 1.47, -1.02, 0, 0, s * 0.22, false);
+      // Sculpted body-color D-pillar with Hofmeister kink sweep
+      carMesh(visual, new THREE.BoxGeometry(0.11, 0.48, 0.42), mats.paint, s * 0.78, 1.47, -1.94, -0.42, s * 0.08, s * 0.22);
+      // Brushed silver roof rails
+      carMesh(visual, new THREE.BoxGeometry(0.048, 0.048, 2.28), mats.satinAlu, s * 0.68, 1.755, -0.66);
+      // Matte dark lower rocker sill cladding with iconic Neue Klasse rear upward kick
+      carMesh(visual, new THREE.BoxGeometry(0.06, 0.16, 2.02), mats.cladding, s * 0.975, 0.30, 0.0, 0, 0, 0);
+      carMesh(visual, new THREE.BoxGeometry(0.06, 0.19, 0.55), mats.cladding, s * 0.98, 0.36, -0.78, -0.22, 0, 0);
+      // Gloss-black sculpted mirrors
+      carMesh(visual, new THREE.BoxGeometry(0.16, 0.036, 0.065), mats.glossBlack, s * 0.92, 1.24, 0.84, 0, 0, s * 0.14);
+      carMesh(visual, buildRoundedRectGeo(0.20, 0.115, 0.14, 0.035, 0.012), mats.glossBlack, s * 1.03, 1.28, 0.80, 0, -s * 0.15, 0);
+      carMesh(visual, new THREE.BoxGeometry(0.14, 0.016, 0.02), mats.drl, s * 1.04, 1.28, 0.87, 0, -s * 0.15, 0, false);
+    }
+
+    // ICONIC NEUE KLASSE FRONT VISOR: Vertical illuminated twin kidneys + full-width dark visor + twin "X" LED DRLs!
+    // Full-width dark glass front visor housing
+    carMesh(visual, buildRoundedRectGeo(1.74, 0.20, 0.14, 0.04, 0.01), mats.glossBlack, 0, 0.92, 2.41);
+    for (const s of [-1, 1]) {
+      // Swept visor side wings wrapping to fenders
+      carMesh(visual, buildRoundedRectGeo(0.46, 0.18, 0.18, 0.04, 0.008), mats.glossBlack, s * 0.72, 0.92, 2.34, 0, s * 0.32, 0);
+      // Iconic vertical upright BMW double kidney grille with illuminated chrome/DRL contour!
+      const kx = s * 0.145;
+      carMesh(visual, buildRoundedRectGeo(0.23, 0.42, 0.10, 0.075, 0.012), mats.chrome, kx, 0.82, 2.495);
+      carMesh(visual, buildRoundedRectGeo(0.205, 0.395, 0.105, 0.065, 0.006), mats.drl, kx, 0.82, 2.498, 0, 0, 0, false);
+      carMesh(visual, buildRoundedRectGeo(0.175, 0.36, 0.115, 0.055, 0.005), mats.glossBlack, kx, 0.82, 2.502);
+      // Horizontal chrome pinstripe lines inside the visor leading from kidney to lights
+      carMesh(visual, new THREE.BoxGeometry(0.32, 0.012, 0.02), mats.satinAlu, s * 0.44, 0.95, 2.47, 0, s * 0.12, 0, false);
+      carMesh(visual, new THREE.BoxGeometry(0.32, 0.012, 0.02), mats.satinAlu, s * 0.44, 0.89, 2.47, 0, s * 0.12, 0, false);
+
+      // Iconic Twin "X" / Slash LED DRL signature on each headlight wing (exact match to photo!)
+      for (const lxOff of [0.64, 0.82]) {
+        const lx = s * lxOff;
+        const lz = lxOff > 0.7 ? 2.37 : 2.44;
+        const lry = s * (lxOff > 0.7 ? 0.34 : 0.22);
+        carMesh(visual, new THREE.BoxGeometry(0.024, 0.15, 0.026), mats.drl, lx, 0.92, lz, 0, lry, 0.48, false);
+        carMesh(visual, new THREE.BoxGeometry(0.024, 0.15, 0.026), mats.drl, lx, 0.92, lz, 0, lry, -0.48, false);
+      }
+      // Main projector beam behind visor
+      carMesh(visual, new THREE.BoxGeometry(0.18, 0.07, 0.04), mats.head, s * 0.72, 0.92, 2.41, 0, s * 0.26, 0, false);
+      // Aggressive vertical front bumper air curtains
+      carMesh(visual, new THREE.BoxGeometry(0.09, 0.34, 0.12), mats.glossBlack, s * 0.82, 0.54, 2.34, 0.08, s * 0.35, -s * 0.12);
+    }
+
+    // Lower trapezoidal gloss-black front intake & radiator grille
+    carMesh(visual, buildRoundedRectGeo(1.38, 0.36, 0.14, 0.05, 0.01), mats.glossBlack, 0, 0.46, 2.44);
+    carMesh(visual, new THREE.BoxGeometry(1.22, 0.24, 0.10), mats.grille, 0, 0.42, 2.48);
+    carMesh(visual, new THREE.BoxGeometry(1.34, 0.032, 0.08), mats.cladding, 0, 0.28, 2.49);
+
+    // BMW Roundel on bonnet nose ridge + rear tailgate
+    carMesh(visual, new THREE.CircleGeometry(0.055, 22), badgeMat, 0, 1.115, 2.35, -1.18, 0, 0, false);
+    carMesh(visual, new THREE.CircleGeometry(0.058, 22), badgeMat, 0, 1.15, -2.47, 0, Math.PI, 0, false);
+
+    // Sleek sculpted wide horizontal 3D LED rear taillights + diffuser
+    for (const s of [-1, 1]) {
+      carMesh(visual, buildRoundedRectGeo(0.76, 0.11, 0.10, 0.03, 0.008), mats.glossBlack, s * 0.56, 1.12, -2.45, 0, -s * 0.10, 0);
+      carMesh(visual, new THREE.BoxGeometry(0.70, 0.028, 0.05), mats.tail, s * 0.56, 1.145, -2.485, 0, -s * 0.10, 0, false);
+      carMesh(visual, new THREE.BoxGeometry(0.66, 0.026, 0.05), mats.tail, s * 0.56, 1.095, -2.485, 0, -s * 0.10, 0, false);
+      carMesh(visual, new THREE.BoxGeometry(0.40, 0.055, 0.05), mats.brake, s * 0.62, 1.12, -2.49, 0, -s * 0.10, 0, false);
+      carMesh(visual, new THREE.BoxGeometry(0.20, 0.026, 0.04), mats.reverse, s * 0.26, 1.12, -2.485, 0, 0, 0, false);
+      // Lower rear reflector & exhaust finishers
+      carMesh(visual, new THREE.BoxGeometry(0.26, 0.09, 0.08), mats.glossBlack, s * 0.62, 0.39, -2.47);
+      carMesh(visual, new THREE.BoxGeometry(0.21, 0.06, 0.09), mats.satinAlu, s * 0.62, 0.39, -2.48, 0, 0, 0, false);
+    }
+    carMesh(visual, new THREE.BoxGeometry(1.66, 0.22, 0.10), mats.cladding, 0, 0.40, -2.44);
+
+    // License plates (`M MX 6001` matching photo) + Cabin
+    addPlate(visual, 'M MX 6001', 0.54, 2.515, true);
+    addPlate(visual, 'M MX 6001', 0.88, -2.485, false);
+    addInteriorCabin(visual, { w: 1.56, l: 2.30, floorY: 0.46, dashY: 1.08, dashZ: 0.90, seatX: 0.40, frontSeatZ: 0.16, rearSeatZ: -0.78 }, mats);
+
+    // Wheel wells with dark SUV arch flares + 21" bi-color turbine alloys
+    const tx = def.dimensions.track * 0.5;
+    const fz = def.dimensions.wheelbase * 0.5;
+    for (const [corner, wx, wz] of [['fl', tx, fz], ['fr', -tx, fz], ['rl', tx, -fz], ['rr', -tx, -fz]]) {
+      addWheelWell(visual, wx, wz, def.wheelRadius, 0.29, mats, mats.cladding);
+      visual.add(buildDetailedWheel(def, corner, wx, wz, 'bmw_turbine', mats, badgeMat));
+    }
+    return visual;
+  }
+
+  // =========================================================================
+  // 3. FORD TRANSIT 2025 (L2 H2 High-Roof Van) — 5.531 x 2.059 x 2.533 m
+  // =========================================================================
+  function buildFordTransit2025(def) {
+    const visual = new THREE.Group();
+    visual.name = 'WeimarVehicleVisual_' + def.id;
+    const mats = createSharedPalette(def.bodyColor, {
+      metalness: 0.42,
+      roughness: 0.28,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.10,
+      flakeAlpha: 0.10,
+      grilleMode: 'slat',
+      caliperColor: 0x454a52,
+      interiorColor: 0x1e2024,
+      seatColor: 0x2c3037
+    });
+    const badgeMat = new THREE.MeshStandardMaterial({
+      map: vMakeBrandBadgeTex('ford'),
+      transparent: true,
+      roughness: 0.2,
+      metalness: 0.45
+    });
+
+    // Authentic sculpted L2 H2 Ford Transit commercial high-roof van loft
+    const bodyGeo = buildSculptedLoft([
+      { z: -2.765, pts: [[0, 0.34], [0.90, 0.35], [1.01, 0.62], [1.02, 1.35], [0.98, 2.08], [0.85, 2.44], [0, 2.49]] },
+      { z: -2.56,  pts: [[0, 0.28], [0.94, 0.29], [1.025, 0.62], [1.029, 1.38], [0.99, 2.12], [0.86, 2.48], [0, 2.533]] },
+      { z: -1.65,  pts: [[0, 0.28], [0.80, 0.29], [0.90, 0.72], [1.029, 1.38], [0.99, 2.12], [0.86, 2.48], [0, 2.533]] },
+      { z: -1.10,  pts: [[0, 0.27], [0.94, 0.28], [1.025, 0.62], [1.029, 1.38], [0.99, 2.12], [0.86, 2.48], [0, 2.533]] },
+      { z:  0.65,  pts: [[0, 0.27], [0.94, 0.28], [1.025, 0.62], [1.025, 1.38], [0.98, 2.12], [0.84, 2.46], [0, 2.51]] },
+      { z:  1.15,  pts: [[0, 0.27], [0.94, 0.28], [1.015, 0.62], [1.01, 1.32], [0.91, 2.02], [0.78, 2.26], [0, 2.31]] },
+      { z:  1.65,  pts: [[0, 0.28], [0.80, 0.29], [0.90, 0.72], [0.99, 1.24], [0.86, 1.66], [0.76, 1.88], [0, 1.92]] },
+      { z:  2.02,  pts: [[0, 0.28], [0.92, 0.29], [0.99, 0.62], [0.98, 1.18], [0.88, 1.38], [0.76, 1.42], [0, 1.44]] },
+      { z:  2.54,  pts: [[0, 0.29], [0.86, 0.30], [0.95, 0.58], [0.93, 1.06], [0.80, 1.24], [0.64, 1.27], [0, 1.29]] },
+      { z:  2.765, pts: [[0, 0.32], [0.64, 0.33], [0.76, 0.56], [0.75, 0.94], [0.60, 1.10], [0.42, 1.14], [0, 1.16]] }
+    ], true);
+    carMesh(visual, bodyGeo, mats.paint);
+
+    // Large sloped windshield + black wiper cowl vents (matching reference photo!)
+    const wsLen = Math.hypot(2.04 - 1.24, 2.14 - 1.40);
+    const wsAng = Math.atan2(2.14 - 1.40, 2.04 - 1.24);
+    carMesh(visual, new THREE.BoxGeometry(1.66, 0.03, wsLen), mats.glass, 0, 1.77, 1.64, wsAng, 0, 0, false);
+    // Windshield outer black seal frame
+    for (const s of [-1, 1]) {
+      carMesh(visual, new THREE.BoxGeometry(0.075, 0.055, wsLen + 0.04), mats.matteBlack, s * 0.84, 1.77, 1.64, wsAng, -s * 0.05, 0);
+      // Hood cowl intake vents
+      carMesh(visual, new THREE.BoxGeometry(0.38, 0.025, 0.14), mats.matteBlack, s * 0.42, 1.40, 2.06, 0.14, 0, 0, false);
+      // Windshield wipers
+      carMesh(visual, new THREE.BoxGeometry(0.58, 0.022, 0.025), mats.matteBlack, s * 0.32, 1.46, 1.98, 0, 0.12, 0, false);
+    }
+
+    // Cab door windows (dipped mirror corner) + mid tinted crew window (from reference photo!)
+    for (const s of [-1, 1]) {
+      const cabWin = buildExtrudedProfileSide([
+        [0.90, 1.32],
+        [1.92, 1.22],
+        [1.82, 1.56],
+        [1.30, 2.06],
+        [0.90, 2.08]
+      ], 0.03, 0.005);
+      carMesh(visual, cabWin, mats.darkGlass, s * 0.975, 0, 0, 0, 0, 0, false);
+      // Crew side window (dark tinted flush rectangle like image_931de56b.png)
+      carMesh(visual, buildRoundedRectGeo(0.035, 0.68, 1.24, 0.04, 0.005), mats.darkGlass, s * 1.018, 1.72, 0.12, 0, 0, 0, false);
+      // Side stamping crease rib along cargo wall
+      carMesh(visual, new THREE.BoxGeometry(0.025, 0.045, 3.62), mats.paint, s * 1.028, 1.26, -0.88, 0, 0, 0, false);
+      // Heavy-duty matte-black lower side body cladding (wraparound)
+      carMesh(visual, new THREE.BoxGeometry(0.055, 0.34, 4.95), mats.cladding, s * 1.012, 0.46, -0.22);
+      // 3 iconic amber rectangular side marker lights per side (matching photo!)
+      for (const mz of [0.85, -0.78, -2.28]) {
+        carMesh(visual, new THREE.BoxGeometry(0.03, 0.048, 0.11), mats.amber, s * 1.038, 0.44, mz, 0, 0, 0, false);
+      }
+      // Commercial door handle
+      carMesh(visual, new THREE.BoxGeometry(0.04, 0.045, 0.18), mats.matteBlack, s * 1.025, 1.14, 1.00, 0, 0, 0, false);
+      // Heavy-duty dual-element commercial wing mirrors with integrated turn signal
+      carMesh(visual, new THREE.BoxGeometry(0.20, 0.04, 0.05), mats.matteBlack, s * 1.04, 1.38, 1.62);
+      carMesh(visual, new THREE.BoxGeometry(0.20, 0.04, 0.05), mats.matteBlack, s * 1.04, 1.58, 1.62);
+      carMesh(visual, buildRoundedRectGeo(0.14, 0.34, 0.11, 0.035, 0.012), mats.matteBlack, s * 1.17, 1.48, 1.60, 0, -s * 0.10, 0);
+      carMesh(visual, new THREE.BoxGeometry(0.05, 0.08, 0.03), mats.drl, s * 1.19, 1.44, 1.655, 0, 0, 0, false);
+    }
+
+    // Right-side (-X) metallic sliding cargo door rail (Schiebetuer rechts)
+    carMesh(visual, new THREE.BoxGeometry(0.035, 0.06, 1.68), mats.satinAlu, -1.032, 1.24, -1.48, 0, 0, 0, false);
+    carMesh(visual, new THREE.BoxGeometry(0.04, 0.045, 0.18), mats.matteBlack, -1.028, 1.18, -0.58, 0, 0, 0, false);
+
+    // Roof longitudinal stiffening ribs + radio antenna + rear camera pod + high brake light
+    for (const rx of [-0.45, -0.15, 0.15, 0.45]) {
+      carMesh(visual, new THREE.BoxGeometry(0.05, 0.025, 3.15), mats.paint, rx, 2.532, -0.85, 0, 0, 0, false);
+    }
+    carMesh(visual, new THREE.CylinderGeometry(0.008, 0.012, 0.44, 8), mats.matteBlack, -0.32, 2.48, 1.36, -0.45, 0, 0, false);
+    carMesh(visual, new THREE.BoxGeometry(0.26, 0.06, 0.12), mats.matteBlack, 0, 2.52, -2.52);
+    carMesh(visual, new THREE.BoxGeometry(0.20, 0.032, 0.03), mats.brake, 0, 2.51, -2.58, 0, 0, 0, false);
+
+    // ICONIC 2025 FORD TRANSIT FRONT FASCIA: Big octagonal 3-bar grille + blue oval + C-DRL headlamps
+    carMesh(visual, buildRoundedRectGeo(0.96, 0.44, 0.14, 0.10, 0.018), mats.cladding, 0, 0.90, 2.71);
+    carMesh(visual, buildRoundedRectGeo(0.86, 0.36, 0.15, 0.07, 0.008), mats.grille, 0, 0.90, 2.718);
+    for (const gy of [0.80, 0.90, 1.00]) {
+      carMesh(visual, new THREE.BoxGeometry(0.84, 0.034, 0.045), mats.cladding, 0, gy, 2.78);
+    }
+    // Ford Blue Oval center emblem
+    carMesh(visual, new THREE.PlaneGeometry(0.22, 0.105), badgeMat, 0, 0.90, 2.806, 0, 0, 0, false);
+
+    // Rugged molded matte-black front bumper with lower step & fog lights
+    carMesh(visual, buildRoundedRectGeo(1.94, 0.34, 0.24, 0.06, 0.02), mats.cladding, 0, 0.48, 2.66);
+    carMesh(visual, new THREE.BoxGeometry(0.96, 0.14, 0.14), mats.matteBlack, 0, 0.40, 2.74);
+    for (const s of [-1, 1]) {
+      // Recessed corner fog lamps
+      carMesh(visual, new THREE.BoxGeometry(0.18, 0.095, 0.06), mats.matteBlack, s * 0.72, 0.49, 2.74, 0, s * 0.24, 0);
+      carMesh(visual, new THREE.BoxGeometry(0.12, 0.055, 0.04), mats.head, s * 0.72, 0.49, 2.76, 0, s * 0.24, 0, false);
+      // Swept wrap-around Transit headlights with crisp C-shaped LED DRLs
+      carMesh(visual, buildRoundedRectGeo(0.42, 0.24, 0.20, 0.05, 0.012), mats.satinAlu, s * 0.70, 0.98, 2.56, 0.10, s * 0.34, -s * 0.08);
+      carMesh(visual, new THREE.BoxGeometry(0.24, 0.11, 0.06), mats.head, s * 0.69, 0.98, 2.64, 0.10, s * 0.34, -s * 0.08, false);
+      // C-DRL upper & outer light guide
+      carMesh(visual, new THREE.BoxGeometry(0.36, 0.028, 0.04), mats.drl, s * 0.70, 1.07, 2.63, 0.10, s * 0.34, -s * 0.08, false);
+      carMesh(visual, new THREE.BoxGeometry(0.34, 0.028, 0.04), mats.drl, s * 0.68, 0.89, 2.64, 0.10, s * 0.34, -s * 0.08, false);
+      carMesh(visual, buildRoundedRectGeo(0.44, 0.25, 0.03, 0.05, 0.008), mats.lensGlass, s * 0.71, 0.98, 2.66, 0.10, s * 0.34, -s * 0.08, false);
+    }
+
+    // Rear split barn doors, vertical tall taillight stacks, rear bumper step
+    carMesh(visual, new THREE.BoxGeometry(0.022, 1.88, 0.03), mats.matteBlack, 0, 1.50, -2.76, 0, 0, 0, false);
+    carMesh(visual, new THREE.BoxGeometry(0.06, 0.18, 0.04), mats.matteBlack, 0.10, 1.24, -2.765, 0, 0, 0, false);
+    carMesh(visual, new THREE.PlaneGeometry(0.18, 0.085), badgeMat, 0.38, 1.38, -2.768, 0, Math.PI, 0, false);
+    carMesh(visual, buildRoundedRectGeo(2.02, 0.30, 0.22, 0.05, 0.018), mats.cladding, 0, 0.45, -2.70);
+    // Integrated rear bumper center step
+    carMesh(visual, new THREE.BoxGeometry(1.10, 0.06, 0.16), mats.matteBlack, 0, 0.56, -2.78);
+    for (const s of [-1, 1]) {
+      // Iconic tall vertical Transit rear taillights
+      carMesh(visual, buildRoundedRectGeo(0.15, 0.68, 0.12, 0.03, 0.008), mats.matteBlack, s * 0.91, 1.02, -2.72, 0, -s * 0.16, 0);
+      carMesh(visual, new THREE.BoxGeometry(0.11, 0.28, 0.05), mats.tail, s * 0.91, 1.18, -2.765, 0, -s * 0.16, 0, false);
+      carMesh(visual, new THREE.BoxGeometry(0.11, 0.22, 0.05), mats.brake, s * 0.91, 0.96, -2.765, 0, -s * 0.16, 0, false);
+      carMesh(visual, new THREE.BoxGeometry(0.10, 0.10, 0.05), mats.amber, s * 0.91, 0.81, -2.765, 0, -s * 0.16, 0, false);
+      carMesh(visual, new THREE.BoxGeometry(0.09, 0.08, 0.05), mats.reverse, s * 0.91, 0.72, -2.765, 0, -s * 0.16, 0, false);
+    }
+
+    // License plates & Cab Interior (with 12" SYNC 4 center display!)
+    addPlate(visual, 'WE FT 2025', 0.58, 2.79, true);
+    addPlate(visual, 'WE FT 2025', 0.78, -2.77, false);
+    addInteriorCabin(visual, { w: 1.72, l: 1.25, floorY: 0.72, dashY: 1.38, dashZ: 1.66, seatX: 0.45, frontSeatZ: 1.02 }, mats);
+    // 12" SYNC 4 infotainment tablet screen on dashboard
+    carMesh(visual, new THREE.BoxGeometry(0.32, 0.20, 0.03), mats.glossBlack, 0, 1.50, 1.62, -0.18, 0, 0, false);
+
+    // Wheel wells + rugged commercial wheels
+    const tx = def.dimensions.track * 0.5;
+    const fz = def.dimensions.wheelbase * 0.5;
+    for (const [corner, wx, wz] of [['fl', tx, fz], ['fr', -tx, fz], ['rl', tx, -fz], ['rr', -tx, -fz]]) {
+      addWheelWell(visual, wx, wz, def.wheelRadius, 0.245, mats, mats.cladding);
+      visual.add(buildDetailedWheel(def, corner, wx, wz, 'ford_van', mats, badgeMat));
+    }
+    return visual;
+  }
+
+  // =========================================================================
+  // 4. VW T3 CALIFORNIA CAMPER (1989) — 4.570 x 1.850 x 2.045 m
+  // =========================================================================
+  function buildVwT3California(def) {
+    const visual = new THREE.Group();
+    visual.name = 'WeimarVehicleVisual_' + def.id;
+    const mats = createSharedPalette(def.bodyColor, {
+      metalness: 0.12,
+      roughness: 0.28,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.10,
+      flakeAlpha: 0.0,
+      grilleMode: 'slat',
+      caliperColor: 0x3b3f47,
+      interiorColor: 0x2b2926,
+      seatColor: 0x6b6256
+    });
+    const badgeMat = new THREE.MeshStandardMaterial({
+      map: vMakeBrandBadgeTex('vw'),
+      transparent: true,
+      roughness: 0.22,
+      metalness: 0.6
+    });
+    const caliDecalMat = new THREE.MeshStandardMaterial({
+      map: vMakeCaliforniaDecalTex(),
+      transparent: true,
+      roughness: 0.4,
+      metalness: 0.05
+    });
+    const stripeMat = new THREE.MeshStandardMaterial({
+      color: 0xe3962e,
+      roughness: 0.45,
+      metalness: 0.05
+    });
+
+    // Iconic boxy cab-over VW T3 body with gentle vintage bevels (4.570 x 1.850 m)
+    const bodyGeo = buildSculptedLoft([
+      { z: -2.235, pts: [[0, 0.34], [0.80, 0.35], [0.90, 0.56], [0.91, 1.18], [0.86, 1.66], [0.76, 1.88], [0, 1.92]] },
+      { z: -2.08,  pts: [[0, 0.30], [0.84, 0.31], [0.92, 0.56], [0.925, 1.18], [0.87, 1.72], [0.78, 1.92], [0, 1.96]] },
+      { z: -1.23,  pts: [[0, 0.30], [0.72, 0.31], [0.82, 0.72], [0.925, 1.18], [0.87, 1.72], [0.78, 1.92], [0, 1.96]] },
+      { z: -0.75,  pts: [[0, 0.30], [0.84, 0.31], [0.92, 0.56], [0.925, 1.18], [0.87, 1.72], [0.78, 1.92], [0, 1.96]] },
+      { z:  0.80,  pts: [[0, 0.30], [0.84, 0.31], [0.92, 0.56], [0.925, 1.18], [0.87, 1.72], [0.78, 1.92], [0, 1.96]] },
+      { z:  1.23,  pts: [[0, 0.30], [0.72, 0.31], [0.82, 0.72], [0.925, 1.18], [0.87, 1.72], [0.78, 1.92], [0, 1.96]] },
+      { z:  1.72,  pts: [[0, 0.30], [0.84, 0.31], [0.92, 0.56], [0.92, 1.18], [0.84, 1.70], [0.76, 1.88], [0, 1.92]] },
+      { z:  2.08,  pts: [[0, 0.32], [0.84, 0.33], [0.91, 0.56], [0.91, 1.16], [0.84, 1.32], [0.76, 1.35], [0, 1.36]] },
+      { z:  2.22,  pts: [[0, 0.34], [0.76, 0.35], [0.86, 0.56], [0.86, 1.08], [0.80, 1.18], [0.70, 1.20], [0, 1.21]] }
+    ], true);
+    carMesh(visual, bodyGeo, mats.paint);
+
+    // SIGNATURE WESTFALIA POP-UP CAMPER ROOF (front luggage pod + main hinged camper roof shell!)
+    const popRoofGeo = buildSculptedLoft([
+      { z: -2.06, pts: [[0, 1.91], [0.78, 1.91], [0.76, 2.02], [0.64, 2.055], [0, 2.065]] },
+      { z: -1.85, pts: [[0, 1.92], [0.80, 1.92], [0.78, 2.04], [0.66, 2.08], [0, 2.09]] },
+      { z:  0.86, pts: [[0, 1.92], [0.80, 1.92], [0.78, 2.04], [0.66, 2.08], [0, 2.09]] },
+      { z:  1.02, pts: [[0, 1.91], [0.78, 1.91], [0.74, 2.00], [0.62, 2.02], [0, 2.03]] }
+    ], true);
+    carMesh(visual, popRoofGeo, mats.paint);
+    // Front Westfalia aerodynamic luggage pod above cab
+    const frontPodGeo = buildSculptedLoft([
+      { z: 1.05, pts: [[0, 1.91], [0.77, 1.91], [0.74, 2.01], [0.62, 2.03], [0, 2.04]] },
+      { z: 1.58, pts: [[0, 1.90], [0.76, 1.90], [0.70, 1.98], [0.58, 2.00], [0, 2.01]] },
+      { z: 1.76, pts: [[0, 1.88], [0.70, 1.88], [0.64, 1.92], [0.52, 1.93], [0, 1.94]] }
+    ], true);
+    carMesh(visual, frontPodGeo, mats.paint);
+    // Black rubber gasket seal line under pop-up roof
+    carMesh(visual, new THREE.BoxGeometry(1.62, 0.024, 3.82), mats.matteBlack, 0, 1.915, -0.16, 0, 0, 0, false);
+
+    // Upright big panoramic T3 front windshield + rubber seal + dual wipers
+    const wsLen = Math.hypot(2.14 - 1.72, 1.86 - 1.24);
+    const wsAng = Math.atan2(1.86 - 1.24, 2.14 - 1.72);
+    carMesh(visual, buildRoundedRectGeo(1.56, 0.035, wsLen, 0.06, 0.005), mats.matteBlack, 0, 1.55, 1.93, wsAng, 0, 0, false);
+    carMesh(visual, new THREE.BoxGeometry(1.48, 0.04, wsLen - 0.08), mats.glass, 0, 1.55, 1.935, wsAng, 0, 0, false);
+    // Dual black wipers
+    carMesh(visual, new THREE.BoxGeometry(0.52, 0.022, 0.024), mats.matteBlack, 0.34, 1.28, 2.12, 0, 0.08, 0, false);
+    carMesh(visual, new THREE.BoxGeometry(0.52, 0.022, 0.024), mats.matteBlack, -0.34, 1.28, 2.12, 0, 0.08, 0, false);
+
+    // Retro "CALIFORNIA" decal below windshield (matching image_b881c451.png!)
+    carMesh(visual, new THREE.PlaneGeometry(0.68, 0.15), caliDecalMat, -0.18, 1.14, 2.212, -0.12, 0, 0, false);
+
+    // ICONIC T3 FRONT FACE: Wide black upper grille + twin square headlamps + VW emblem + lower radiator grille
+    carMesh(visual, buildRoundedRectGeo(1.68, 0.22, 0.08, 0.025, 0.008), mats.matteBlack, 0, 0.91, 2.21);
+    carMesh(visual, new THREE.BoxGeometry(1.62, 0.18, 0.09), mats.grille, 0, 0.91, 2.215);
+    // Silver VW center roundel
+    carMesh(visual, new THREE.CircleGeometry(0.085, 22), badgeMat, 0, 0.91, 2.264, 0, 0, 0, false);
+    // Twin rectangular headlamps per side (outer warm-white main + inner square spot)
+    for (const s of [-1, 1]) {
+      carMesh(visual, new THREE.BoxGeometry(0.20, 0.135, 0.04), mats.head, s * 0.68, 0.91, 2.248, 0, 0, 0, false);
+      carMesh(visual, new THREE.BoxGeometry(0.11, 0.115, 0.04), mats.drl, s * 0.49, 0.91, 2.248, 0, 0, 0, false);
+      carMesh(visual, new THREE.BoxGeometry(0.36, 0.15, 0.02), mats.lensGlass, s * 0.61, 0.91, 2.265, 0, 0, 0, false);
+      // Iconic amber rectangular front corner turn signals
+      carMesh(visual, new THREE.BoxGeometry(0.11, 0.09, 0.06), mats.amber, s * 0.82, 0.68, 2.215, 0, s * 0.22, 0, false);
+    }
+    // Lower black radiator vent grille
+    carMesh(visual, buildRoundedRectGeo(1.12, 0.14, 0.06, 0.015, 0.006), mats.grille, 0, 0.68, 2.22);
+
+    // Chunky wrap-around matte-black front & rear bumpers + lower spoiler lip
+    carMesh(visual, buildRoundedRectGeo(1.88, 0.16, 0.18, 0.03, 0.015), mats.cladding, 0, 0.50, 2.215);
+    carMesh(visual, new THREE.BoxGeometry(1.70, 0.08, 0.12), mats.matteBlack, 0, 0.36, 2.18);
+    carMesh(visual, buildRoundedRectGeo(1.88, 0.16, 0.18, 0.03, 0.015), mats.cladding, 0, 0.50, -2.215);
+
+    // Side windows, sliding camper window, D-pillar engine air vents, pinstripe, rocker cladding, mirrors
+    for (const s of [-1, 1]) {
+      // Dark charcoal lower rocker cladding plank
+      carMesh(visual, new THREE.BoxGeometry(0.04, 0.24, 3.92), mats.cladding, s * 0.915, 0.44, 0.0);
+      // Warm orange/gold California side pinstripe along waist crease
+      carMesh(visual, new THREE.BoxGeometry(0.016, 0.022, 3.85), stripeMat, s * 0.928, 1.07, -0.08, 0, 0, 0, false);
+      // Cab front door window (with vertical quarter-glass divider)
+      carMesh(visual, new THREE.BoxGeometry(0.03, 0.52, 0.80), mats.matteBlack, s * 0.905, 1.52, 1.30, 0, 0, 0, false);
+      carMesh(visual, new THREE.BoxGeometry(0.036, 0.46, 0.72), mats.glass, s * 0.906, 1.52, 1.30, 0, 0, 0, false);
+      // Middle sliding camper window
+      carMesh(visual, new THREE.BoxGeometry(0.03, 0.52, 1.12), mats.matteBlack, s * 0.905, 1.52, 0.18, 0, 0, 0, false);
+      carMesh(visual, new THREE.BoxGeometry(0.036, 0.46, 1.04), mats.glass, s * 0.906, 1.52, 0.18, 0, 0, 0, false);
+      carMesh(visual, new THREE.BoxGeometry(0.04, 0.48, 0.035), mats.matteBlack, s * 0.91, 1.52, 0.18, 0, 0, 0, false);
+      // Rear camper quarter window
+      carMesh(visual, new THREE.BoxGeometry(0.03, 0.52, 1.08), mats.matteBlack, s * 0.905, 1.52, -1.06, 0, 0, 0, false);
+      carMesh(visual, new THREE.BoxGeometry(0.036, 0.46, 1.00), mats.glass, s * 0.906, 1.52, -1.06, 0, 0, 0, false);
+      // Iconic T3 D-pillar black slatted rear-engine air intake vents!
+      carMesh(visual, new THREE.BoxGeometry(0.036, 0.46, 0.22), mats.grille, s * 0.895, 1.52, -1.86, 0, 0, 0, false);
+      // Classic rectangular black wing mirrors on angled stalks
+      carMesh(visual, new THREE.BoxGeometry(0.18, 0.025, 0.025), mats.matteBlack, s * 0.98, 1.24, 1.62, 0, 0, s * 0.32);
+      carMesh(visual, buildRoundedRectGeo(0.08, 0.20, 0.13, 0.02, 0.008), mats.matteBlack, s * 1.07, 1.36, 1.60);
+      // Classic black door handle
+      carMesh(visual, new THREE.BoxGeometry(0.036, 0.038, 0.15), mats.matteBlack, s * 0.928, 1.15, 0.98, 0, 0, 0, false);
+    }
+
+    // Rear tailgate window, VW badge, horizontal rectangular segmented taillights, exhaust
+    carMesh(visual, buildRoundedRectGeo(1.42, 0.48, 0.04, 0.04, 0.006), mats.matteBlack, 0, 1.52, -2.205, -0.06, 0, 0, false);
+    carMesh(visual, new THREE.BoxGeometry(1.34, 0.42, 0.046), mats.glass, 0, 1.52, -2.21, -0.06, 0, 0, false);
+    carMesh(visual, new THREE.CircleGeometry(0.068, 20), badgeMat, 0, 1.12, -2.24, 0, Math.PI, 0, false);
+    for (const s of [-1, 1]) {
+      carMesh(visual, new THREE.BoxGeometry(0.36, 0.14, 0.05), mats.matteBlack, s * 0.68, 0.78, -2.235);
+      carMesh(visual, new THREE.BoxGeometry(0.32, 0.04, 0.055), mats.amber, s * 0.68, 0.82, -2.24, 0, 0, 0, false);
+      carMesh(visual, new THREE.BoxGeometry(0.22, 0.05, 0.055), mats.tail, s * 0.72, 0.76, -2.24, 0, 0, 0, false);
+      carMesh(visual, new THREE.BoxGeometry(0.18, 0.045, 0.055), mats.brake, s * 0.72, 0.75, -2.245, 0, 0, 0, false);
+      carMesh(visual, new THREE.BoxGeometry(0.10, 0.05, 0.055), mats.reverse, s * 0.56, 0.76, -2.24, 0, 0, 0, false);
+    }
+    // Tailpipe on left rear
+    carMesh(visual, new THREE.CylinderGeometry(0.028, 0.028, 0.22, 10), mats.satinAlu, 0.52, 0.30, -2.24, Math.PI / 2, 0, 0, false);
+
+    // Plates (`H NV 435` matching classic California photo) & Cab + Camper Interior
+    addPlate(visual, 'H NV 435', 0.44, 2.312, true);
+    addPlate(visual, 'H NV 435', 0.76, -2.245, false);
+    addInteriorCabin(visual, { w: 1.54, l: 1.30, floorY: 0.62, dashY: 1.18, dashZ: 1.84, seatX: 0.44, frontSeatZ: 1.24, rearSeatZ: -0.62 }, mats);
+    // Retro camper kitchenette cabinet silhouette on left wall behind driver
+    carMesh(visual, new THREE.BoxGeometry(0.42, 0.72, 1.85), mats.seatAccent, 0.58, 0.92, -0.35, 0, 0, 0, false);
+
+    // Wheel wells + classic steel wheels with domed hubcaps
+    const tx = def.dimensions.track * 0.5;
+    const fz = def.dimensions.wheelbase * 0.5;
+    for (const [corner, wx, wz] of [['fl', tx, fz], ['fr', -tx, fz], ['rl', tx, -fz], ['rr', -tx, -fz]]) {
+      addWheelWell(visual, wx, wz, def.wheelRadius, 0.215, mats, null);
+      visual.add(buildDetailedWheel(def, corner, wx, wz, 'vw_t3_steel', mats, badgeMat));
+    }
+    return visual;
+  }
+
+  // =========================================================================
+  // 5. VOLKSWAGEN GOLF V — 4.204 x 1.759 x 1.485 m
+  // =========================================================================
+  function buildGolfMk5(def) {
+    const visual = new THREE.Group();
+    visual.name = 'WeimarVehicleVisual_' + def.id;
+    const mats = createSharedPalette(def.bodyColor, {
+      metalness: 0.66,
+      roughness: 0.22,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.07,
+      flakeAlpha: 0.16,
+      grilleMode: 'honeycomb',
+      caliperColor: 0xb82424,
+      interiorColor: 0x1c1e24,
+      seatColor: 0x2a2e36
+    });
+    const badgeMat = new THREE.MeshStandardMaterial({
+      map: vMakeBrandBadgeTex('vw'),
+      transparent: true,
+      roughness: 0.2,
+      metalness: 0.6
+    });
+
+    // Sculpted 5-door Mk5 hatchback body (4.204 x 1.759 x 1.485 m)
+    const bodyGeo = buildSculptedLoft([
+      { z: -2.102, pts: [[0, 0.24], [0.66, 0.25], [0.80, 0.44], [0.82, 0.82], [0.74, 1.04], [0, 1.06]] },
+      { z: -1.92,  pts: [[0, 0.19], [0.76, 0.20], [0.86, 0.46], [0.875, 0.88], [0.77, 1.08], [0, 1.10]] },
+      { z: -1.289, pts: [[0, 0.18], [0.68, 0.19], [0.80, 0.60], [0.879, 0.88], [0.77, 1.08], [0, 1.10]] },
+      { z: -0.75,  pts: [[0, 0.17], [0.78, 0.18], [0.87, 0.46], [0.875, 0.86], [0.76, 1.04], [0, 1.06]] },
+      { z:  0.40,  pts: [[0, 0.17], [0.78, 0.18], [0.87, 0.46], [0.87, 0.84], [0.76, 1.01], [0, 1.03]] },
+      { z:  0.90,  pts: [[0, 0.17], [0.78, 0.18], [0.87, 0.46], [0.875, 0.84], [0.76, 1.01], [0, 1.03]] },
+      { z:  1.289, pts: [[0, 0.18], [0.68, 0.19], [0.80, 0.60], [0.875, 0.82], [0.74, 0.98], [0, 1.00]] },
+      { z:  1.72,  pts: [[0, 0.18], [0.74, 0.19], [0.84, 0.42], [0.83, 0.74], [0.68, 0.88], [0, 0.90]] },
+      { z:  1.98,  pts: [[0, 0.20], [0.66, 0.21], [0.76, 0.40], [0.74, 0.64], [0.58, 0.76], [0, 0.78]] },
+      { z:  2.102, pts: [[0, 0.22], [0.44, 0.23], [0.56, 0.38], [0.54, 0.56], [0.40, 0.67], [0, 0.69]] }
+    ], true);
+    carMesh(visual, bodyGeo, mats.paint);
+
+    // Classic Golf V curved hatchback greenhouse
+    const cabinGeo = buildSculptedLoft([
+      { z: -1.94, pts: [[0, 1.05], [0.74, 1.05], [0.68, 1.24], [0.58, 1.40], [0, 1.43]] },
+      { z: -1.42, pts: [[0, 1.06], [0.76, 1.06], [0.69, 1.28], [0.59, 1.45], [0, 1.475]] },
+      { z: -0.35, pts: [[0, 1.03], [0.75, 1.03], [0.68, 1.28], [0.58, 1.46], [0, 1.485]] },
+      { z:  0.48, pts: [[0, 1.01], [0.75, 1.01], [0.68, 1.24], [0.58, 1.42], [0, 1.445]] },
+      { z:  1.12, pts: [[0, 1.01], [0.74, 1.01], [0.71, 1.05], [0.60, 1.07], [0, 1.08]] }
+    ], true);
+    carMesh(visual, cabinGeo, mats.glass, 0, 0, 0, 0, 0, 0, false);
+
+    // Painted roof skin + subtle hatchback roof spoiler
+    const roofCap = buildSculptedLoft([
+      { z: -1.55, pts: [[0, 1.44], [0.58, 1.435], [0.59, 1.46], [0, 1.475]] },
+      { z: -0.35, pts: [[0, 1.46], [0.58, 1.455], [0.59, 1.475], [0, 1.488]] },
+      { z:  0.48, pts: [[0, 1.42], [0.58, 1.415], [0.59, 1.438], [0, 1.45]] }
+    ], true);
+    carMesh(visual, roofCap, mats.paint);
+    carMesh(visual, new THREE.BoxGeometry(1.18, 0.055, 0.24), mats.paint, 0, 1.45, -1.70, -0.06, 0, 0);
+
+    // Pillars, signature thick Golf C-pillar, door handles, mirrors
+    for (const s of [-1, 1]) {
+      carMesh(visual, new THREE.BoxGeometry(0.06, 0.05, 0.78), mats.paint, s * 0.67, 1.24, 0.80, 0.50, -s * 0.09, s * 0.24);
+      carMesh(visual, new THREE.BoxGeometry(0.04, 0.42, 0.12), mats.glossBlack, s * 0.71, 1.24, -0.02, 0, 0, s * 0.26, false);
+      // Iconic thick painted Golf V C-pillar
+      carMesh(visual, new THREE.BoxGeometry(0.10, 0.42, 0.40), mats.paint, s * 0.68, 1.25, -1.52, -0.35, s * 0.06, s * 0.24);
+      carMesh(visual, new THREE.BoxGeometry(0.024, 0.028, 0.16), mats.paint, s * 0.875, 0.86, 0.20, 0, 0, 0, false);
+      carMesh(visual, new THREE.BoxGeometry(0.024, 0.028, 0.16), mats.paint, s * 0.875, 0.87, -0.66, 0, 0, 0, false);
+      // Side mirrors with slim turn signal
+      carMesh(visual, new THREE.BoxGeometry(0.14, 0.032, 0.055), mats.paint, s * 0.82, 1.03, 0.68, 0, 0, s * 0.16);
+      carMesh(visual, buildRoundedRectGeo(0.16, 0.10, 0.12, 0.035, 0.012), mats.paint, s * 0.92, 1.07, 0.65, 0, -s * 0.16, 0);
+      carMesh(visual, new THREE.BoxGeometry(0.12, 0.014, 0.02), mats.amber, s * 0.93, 1.07, 0.71, 0, -s * 0.16, 0, false);
+    }
+
+    // Iconic Golf V black-out shield front grille + VW roundel + teardrop dual-projector headlights
+    carMesh(visual, buildRoundedRectGeo(0.76, 0.42, 0.12, 0.07, 0.014), mats.glossBlack, 0, 0.50, 2.045);
+    carMesh(visual, buildRoundedRectGeo(0.68, 0.36, 0.13, 0.05, 0.008), mats.grille, 0, 0.50, 2.055);
+    carMesh(visual, new THREE.CircleGeometry(0.072, 22), badgeMat, 0, 0.64, 2.12, 0, 0, 0, false);
+    for (const s of [-1, 1]) {
+      carMesh(visual, buildRoundedRectGeo(0.36, 0.16, 0.16, 0.05, 0.012), mats.glossBlack, s * 0.58, 0.66, 1.94, 0.08, s * 0.34, -s * 0.06);
+      carMesh(visual, new THREE.CylinderGeometry(0.055, 0.055, 0.04, 16), mats.head, s * 0.52, 0.66, 2.01, Math.PI / 2, 0, -s * 0.34, false);
+      carMesh(visual, new THREE.CylinderGeometry(0.042, 0.042, 0.04, 16), mats.drl, s * 0.66, 0.67, 1.97, Math.PI / 2, 0, -s * 0.34, false);
+      carMesh(visual, buildRoundedRectGeo(0.38, 0.17, 0.03, 0.05, 0.008), mats.lensGlass, s * 0.59, 0.66, 2.02, 0.08, s * 0.34, -s * 0.06, false);
+      // Lower bumper intake grilles + round fog lamps
+      carMesh(visual, new THREE.BoxGeometry(0.36, 0.12, 0.10), mats.grille, s * 0.56, 0.34, 1.99, 0, s * 0.28, 0);
+      carMesh(visual, new THREE.CylinderGeometry(0.036, 0.036, 0.04, 14), mats.head, s * 0.62, 0.34, 2.03, Math.PI / 2, 0, -s * 0.28, false);
+    }
+
+    // Iconic Golf V twin-ring circular taillights + VW tailgate emblem + twin left exhaust tips
+    carMesh(visual, new THREE.CircleGeometry(0.062, 20), badgeMat, 0, 0.88, -2.095, 0, Math.PI, 0, false);
+    carMesh(visual, new THREE.BoxGeometry(1.42, 0.14, 0.08), mats.cladding, 0, 0.28, -2.06);
+    for (const ex of [0.46, 0.56]) {
+      carMesh(visual, new THREE.CylinderGeometry(0.032, 0.032, 0.14, 12), mats.chrome, ex, 0.26, -2.10, Math.PI / 2, 0, 0, false);
+    }
+    for (const s of [-1, 1]) {
+      carMesh(visual, buildRoundedRectGeo(0.46, 0.16, 0.10, 0.045, 0.008), mats.tail, s * 0.56, 0.86, -2.055, 0, -s * 0.14, 0, false);
+      carMesh(visual, new THREE.TorusGeometry(0.044, 0.014, 8, 18), mats.brake, s * 0.64, 0.86, -2.102, 0, -s * 0.14, 0, false);
+      carMesh(visual, new THREE.TorusGeometry(0.038, 0.012, 8, 18), mats.brake, s * 0.48, 0.86, -2.102, 0, -s * 0.10, 0, false);
+      carMesh(visual, new THREE.CircleGeometry(0.024, 14), mats.reverse, s * 0.48, 0.86, -2.105, 0, Math.PI - s * 0.10, 0, false);
+    }
+
+    // Plates & Cabin
+    addPlate(visual, 'WE VW 500', 0.36, 2.11, true);
+    addPlate(visual, 'WE VW 500', 0.46, -2.10, false);
+    addInteriorCabin(visual, { w: 1.38, l: 1.95, floorY: 0.34, dashY: 0.88, dashZ: 0.72, seatX: 0.35, frontSeatZ: 0.06, rearSeatZ: -0.72 }, mats);
+
+    // Wheel wells + 5-spoke alloys
+    const tx = def.dimensions.track * 0.5;
+    const fz = def.dimensions.wheelbase * 0.5;
+    for (const [corner, wx, wz] of [['fl', tx, fz], ['fr', -tx, fz], ['rl', tx, -fz], ['rr', -tx, -fz]]) {
+      addWheelWell(visual, wx, wz, def.wheelRadius, 0.23, mats, null);
+      visual.add(buildDetailedWheel(def, corner, wx, wz, 'vw_golf_5spoke', mats, badgeMat));
+    }
+    return visual;
+  }
+
+  function buildCarModel(def) {
+    if (def.id === 'mercedes_s_w223') return buildMercedesW223(def);
+    if (def.id === 'bmw_x5_e53') return buildBmwX5(def);
+    if (def.id === 'ford_transit_2020') return buildFordTransit2025(def);
+    if (def.id === 'vw_t3_california') return buildVwT3California(def);
+    if (def.id === 'golf_mk5') return buildGolfMk5(def);
+    // Fallback for custom vehicles
+    return buildGolfMk5(def);
+  }
+
+  // =========================================================================
+  // Fleet Controller (100 % kompatible API fuer Weimar 3D)
+  // =========================================================================
   function createWeimarVehicleFleet(options) {
     if (!options || !options.THREE || !options.scene) {
       throw new Error('Vehicle fleet needs THREE and scene.');
@@ -1287,6 +2702,7 @@ function createWeimarLamborghini(input) {
     const cars = [];
     let active = null;
     let lastPromptId = '';
+    const sharedContactShadowTex = vMakeContactShadowTex();
 
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
     const smooth = (a, b, t) => a + (b - a) * (1 - Math.exp(-t));
@@ -1297,7 +2713,6 @@ function createWeimarLamborghini(input) {
     }
 
     function orientedRectOverlap(a, b) {
-      // Conservative circle test is fast and avoids parked vehicles interpenetrating.
       const ar = Math.hypot(a.length * 0.5, a.width * 0.5);
       const br = Math.hypot(b.length * 0.5, b.width * 0.5);
       return Math.hypot(a.x - b.x, a.z - b.z) < (ar + br) * 0.78;
@@ -1341,27 +2756,88 @@ function createWeimarLamborghini(input) {
       visual.position.z -= centre.z;
       visual.updateMatrixWorld(true);
 
-      // Leucht-Materialien sind prozedural benannt (headlight/taillight/
-      // brakelight/reverselight) und werden direkt von updateVisuals erfasst.
+      // Soft contact shadow grounded under each vehicle
+      const d = def.dimensions;
+      const shadowMat = new THREE.MeshBasicMaterial({
+        map: sharedContactShadowTex,
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1
+      });
+      const shadowMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(d.width * 1.24, d.length * 1.08),
+        shadowMat
+      );
+      shadowMesh.rotation.x = -Math.PI / 2;
+      shadowMesh.position.y = 0.022;
+      shadowMesh.receiveShadow = false;
+      shadowMesh.castShadow = false;
+      body.add(shadowMesh);
+
+      // Night headlight SpotLights (activated only when nightFactor > 0.08)
+      const headLightY = Math.min(d.height * 0.48, 0.96);
+      const headLightZ = d.length * 0.47;
+      const headLightX = d.width * 0.34;
+      const headSpotL = new THREE.SpotLight(0xfff4dc, 0, 55, 0.52, 0.55, 1.4);
+      headSpotL.position.set(headLightX, headLightY, headLightZ);
+      const headTargetL = new THREE.Object3D();
+      headTargetL.position.set(headLightX * 0.8, 0.15, headLightZ + 16);
+      body.add(headSpotL, headTargetL);
+      headSpotL.target = headTargetL;
+
+      const headSpotR = new THREE.SpotLight(0xfff4dc, 0, 55, 0.52, 0.55, 1.4);
+      headSpotR.position.set(-headLightX, headLightY, headLightZ);
+      const headTargetR = new THREE.Object3D();
+      headTargetR.position.set(-headLightX * 0.8, 0.15, headLightZ + 16);
+      body.add(headSpotR, headTargetR);
+      headSpotR.target = headTargetR;
+
+      // Pre-cache emissive lighting materials for zero-allocation per-frame updates
+      const lightRefs = { head: [], drl: [], tail: [], brake: [], reverse: [], amber: [] };
+      const seenMats = new Set();
+      visual.traverse(node => {
+        if (!node.isMesh) return;
+        const mList = Array.isArray(node.material) ? node.material : [node.material];
+        for (const m of mList) {
+          if (!m || !m.emissive || seenMats.has(m)) continue;
+          seenMats.add(m);
+          const n = `${node.name || ''} ${m.name || ''}`;
+          if (/(head.?light|head.?lamp|scheinwerfer)/i.test(n)) lightRefs.head.push(m);
+          else if (/(drl.?light)/i.test(n)) lightRefs.drl.push(m);
+          else if (/(brake.?light)/i.test(n)) lightRefs.brake.push(m);
+          else if (/(tail.?light|r[uü]cklicht)/i.test(n)) lightRefs.tail.push(m);
+          else if (/(reverse.?light|r[uü]ckfahrlicht)/i.test(n)) lightRefs.reverse.push(m);
+          else if (/(amber.?light)/i.test(n)) lightRefs.amber.push(m);
+        }
+      });
 
       const wheels = [];
       const wheelDefs = def.wheelNodes || {};
       for (const [corner, names] of Object.entries(wheelDefs)) {
         const node = findNode(visual, names);
         if (node) {
+          let spinNode = node;
+          for (const ch of node.children) {
+            if (ch.userData && ch.userData.isWheelSpin) {
+              spinNode = ch;
+              break;
+            }
+          }
           wheels.push({
             node,
+            spinNode,
             front: corner === 'fl' || corner === 'fr',
             spinAxis: (def.wheelSpinAxis || 'x'),
             steerAxis: (def.wheelSteerAxis || 'y'),
-            baseSpin: node.rotation[def.wheelSpinAxis || 'x'],
-            spin: node.rotation[def.wheelSpinAxis || 'x'],
+            baseSpin: spinNode.rotation[def.wheelSpinAxis || 'x'],
+            spin: spinNode.rotation[def.wheelSpinAxis || 'x'],
             baseSteer: node.rotation[def.wheelSteerAxis || 'y']
           });
         }
       }
 
-      const d = def.dimensions;
       const p = def.physics;
       const car = {
         id: def.id,
@@ -1395,20 +2871,21 @@ function createWeimarLamborghini(input) {
           for (const w of wheels) {
             if (w.front) w.node.rotation[w.steerAxis] = w.baseSteer + car.steerAngle;
             w.spin += car.speed * cdt / wheelRadius;
-            w.node.rotation[w.spinAxis] = w.spin;
+            w.spinNode.rotation[w.spinAxis] = w.spin;
           }
           const nf = clamp(nightFactor || 0, 0, 1);
-          visual.traverse(node => {
-            if (!node.isMesh) return;
-            const mats = Array.isArray(node.material) ? node.material : [node.material];
-            for (const m of mats) {
-              if (!m || !m.emissive) continue;
-              const n = `${node.name || ''} ${m.name || ''}`;
-              if (/(head.?light|head.?lamp|scheinwerfer)/i.test(n)) m.emissiveIntensity = nf > 0.08 ? 1.8 * nf : 0;
-              if (/(tail.?light|brake.?light|r[uü]cklicht)/i.test(n)) m.emissiveIntensity = braking ? 3.2 : (nf > 0.08 ? 0.8 * nf : 0.15);
-              if (reversing && /(reverse.?light|r[uü]ckfahrlicht)/i.test(n)) m.emissiveIntensity = 2.2;
-            }
-          });
+          const lightsOn = nf > 0.08;
+          car.headlightsOn = lightsOn;
+          const beamIntensity = lightsOn ? 42 * nf : 0;
+          headSpotL.intensity = beamIntensity;
+          headSpotR.intensity = beamIntensity;
+
+          for (const m of lightRefs.head) m.emissiveIntensity = lightsOn ? 2.6 * nf : 0.18;
+          for (const m of lightRefs.drl) m.emissiveIntensity = 1.35 + nf * 1.45;
+          for (const m of lightRefs.tail) m.emissiveIntensity = braking ? 3.2 : (lightsOn ? 1.45 * nf : 0.45);
+          for (const m of lightRefs.brake) m.emissiveIntensity = braking ? 4.8 : (lightsOn ? 0.35 * nf : 0);
+          for (const m of lightRefs.reverse) m.emissiveIntensity = reversing ? 2.8 : 0;
+          for (const m of lightRefs.amber) m.emissiveIntensity = lightsOn ? 1.1 * nf : 0.28;
         }
       };
       return car;
@@ -1474,7 +2951,6 @@ function createWeimarLamborghini(input) {
     }
 
     function parkNear(anchorX, anchorZ, anchorYaw, customOffsets) {
-      // Hide the current fleet first so a reload/rebuild does not collide with its old positions.
       for (const car of cars) car.root.visible = false;
       const ring = [
         [-7.0, 0], [7.0, 0], [0, 7.0], [0, -7.0],
@@ -1482,7 +2958,6 @@ function createWeimarLamborghini(input) {
         [-18.0, 0], [18.0, 0], [0, 13.0], [0, -13.0],
         [-5.0, 12.0], [5.0, 12.0], [-5.0, -12.0], [5.0, -12.0]
       ];
-      // Optional: explicit side-by-side row (e.g. street parking); ring as fallback.
       const row = Array.isArray(customOffsets) && customOffsets.length ? customOffsets : null;
       const offsets = row || ring;
       let parked = 0;
@@ -1508,7 +2983,7 @@ function createWeimarLamborghini(input) {
         }
         if (!placed) {
           car.root.visible = false;
-          console.warn(`[Weimar vehicles] No clear spawn location found for ${car.name}. Adjust spawnOffset in weimar_vehicle_addons.js.`);
+          console.warn(`[Weimar vehicles] No clear spawn location found for ${car.name}.`);
         }
       }
       return parked;
@@ -1623,7 +3098,6 @@ function createWeimarLamborghini(input) {
       }
       if (typeof options.updateStreetBar === 'function') options.updateStreetBar(car.x, car.z);
       const kmh = Math.round(Math.abs(v) * 3.6);
-      const kph = Math.round(P.maxSpeed * 3.6);
       if (typeof options.setPrompt === 'function') {
         const crashTxt = crash ? ' · Hindernis' : '';
         options.setPrompt(`${car.name} · ${kmh} km/h${crashTxt} · WASD fahren · Space Bremse · E aussteigen`);
