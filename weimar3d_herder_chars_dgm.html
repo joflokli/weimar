@@ -256,15 +256,13 @@ body.in-menu #ui,body.in-menu #compass,body.in-menu #mini,body.in-menu #streetba
 <div id="osm">Gebäude/Straßen © OSM (ODbL) · Höhen/Wehre: Stat. Jahrbuch Weimar &amp; TLUBN</div>
 <script src="weimar_dgm_data.js"></script>
 <script src="weimar_wohnpalais.js"></script>
-<script src="weimar_lambo.js"></script>
-<script src="weimar_vehicle_addons.js"></script>
+<script src="cars.js"></script>
 <script src="weimar_bauhaus_campus.js"></script>
 <script src="weimar_bauhaus_interiors.js"></script>
 <script src="weimar_historischer_friedhof.js"></script>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <script type="module">
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const LAT = 50.9795, LON = 11.3297;          // Start: Marktplatz
 const MX = 111320 * Math.cos(LAT * Math.PI / 180), MZ = 111320;
@@ -11085,7 +11083,6 @@ async function initializeStreetVehicleFleet() {
   if (!streetVehicleFleet) {
     streetVehicleFleet = window.createWeimarVehicleFleet({
     THREE,
-    GLTFLoader,
     scene,
     camera,
     getGroundY: (x, z, refY) => lamboSurfaceHeight(x, z, refY),
