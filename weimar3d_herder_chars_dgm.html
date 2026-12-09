@@ -4880,15 +4880,14 @@ function buildJobcenter(group, b, spec, fh) {
 function buildWeimarAtrium(group, b, spec, fh) {
   const M = schlossMaterials();
   const shape = shapeFromBuilding(b);
-  { // Parkreihe "Zusatzfahrzeuge" an der Suedfassade (Friedensstrasse) erfassen
-    const o = footprintOrientation(b.outer);
+  { // Parkreihe "Zusatzfahrzeuge": Welt-AABB des Atriums fuer Rundum-Scan erfassen
+    const bb = boundsOf(b.outer);
     atriumParkingAnchor = {
-      x: o.cx,
-      z: o.cz + o.dy * 0.5 + 4.0,   // Suedkante + 4 m (Friedensstrasse suedlich)
-      yaw: -o.angle,                 // Kopfzeile entlang der laengsten Fassade
-      extent: Math.max(o.dx, o.dy)
+      x: (bb.minX + bb.maxX) * 0.5,
+      z: (-bb.maxY + -bb.minY) * 0.5,
+      minX: bb.minX, maxX: bb.maxX, minZ: -bb.maxY, maxZ: -bb.minY,
+      w: bb.maxX - bb.minX, d: bb.maxY - bb.minY
     };
-    console.log('[Weimar vehicles] Atrium-Parkreihe: anchor x=' + o.cx.toFixed(1) + ' z=' + (o.cz + o.dy * 0.5 + 4.0).toFixed(1) + ' yaw=' + (-o.angle).toFixed(2));
   }
   const h = b.height || 16.5;
   const plinthDepth = Math.max(1.8, fh.avgY - fh.minY + 1.8);
@@ -11165,21 +11164,37 @@ async function initializeStreetVehicleFleet() {
   let parked = 0;
   if (atriumParkingAnchor) {
     const a = atriumParkingAnchor;
-    // Kandidaten: Reihe 4 m vor der Suedfassade, seitlich entlang der Fassade
-    // versetzt (6.5 m Raster); bei Blockierung zusaetzlich 3 m-Schritte nach
-    // Sueden (bis +24 m) und zuletzt der Ausweich-Ring des Addons.
-    const sv = Math.sin(a.yaw), cv = Math.cos(a.yaw);
-    const halfExt = Math.max(12, (a.extent || 48) * 0.5 - 6);
-    const alongs = [0];
-    for (let k = 1; k * 6.5 <= halfExt; k++) alongs.push(k * 6.5, -k * 6.5);
-    const cands = [];
-    for (let d = 0; d <= 24.01; d += 3) {
-      for (const along of alongs) {
-        const wx = sv * along, wz = cv * along + d;   // d = extra nach Sueden (+z)
-        cands.push([wx * cv - wz * sv, wx * sv + wz * cv]);
+    // Rundum-Scan: je Gebaeudeseite eine Reihe 7 m vor der Fassade im 6.5 m-
+    // Raster; die Seite mit den meisten freien Plaetzen gewinnt (hoffentlich
+    // die mit der Friedensstrasse). Kriterien wie Spieler-Kollision.
+    const freeAt = (x, z) => !blocked(x, z, terrainHeight(x, z), 1.1);
+    const cx2 = (a.minX + a.maxX) * 0.5, cz2 = (a.minZ + a.maxZ) * 0.5;
+    const sides = [
+      { name: 'Sued', yaw: Math.PI * 0.5, x: cx2, z: a.maxZ + 7, half: Math.max(0, a.w * 0.5 - 5) },
+      { name: 'Nord', yaw: Math.PI * 0.5, x: cx2, z: a.minZ - 7, half: Math.max(0, a.w * 0.5 - 5) },
+      { name: 'Ost',  yaw: 0,             x: a.maxX + 7, z: cz2, half: Math.max(0, a.d * 0.5 - 5) },
+      { name: 'West', yaw: 0,             x: a.minX - 7, z: cz2, half: Math.max(0, a.d * 0.5 - 5) }
+    ];
+    let best = null, bestSpots = null, bestCount = -1;
+    for (const sd of sides) {
+      const spots = [];
+      for (let k = 0; k * 6.5 <= sd.half + 0.01; k++) {
+        for (const sgn of (k === 0 ? [1] : [1, -1])) {
+          const along = sgn * k * 6.5;
+          const sx = sd.yaw ? sd.x + along : sd.x;
+          const sz = sd.yaw ? sd.z : sd.z + along;
+          if (freeAt(sx, sz)) spots.push({ along, sx, sz });
+        }
       }
+      if (spots.length > bestCount) { bestCount = spots.length; best = sd; bestSpots = spots; }
     }
-    parked = streetVehicleFleet.parkNear(a.x, a.z, a.yaw, cands);
+    const sv = Math.sin(best.yaw), cv = Math.cos(best.yaw);
+    const cands = bestSpots.map(sp => {
+      const wx = sp.sx - a.x, wz = sp.sz - a.z;
+      return [wx * cv - wz * sv, wx * sv + wz * cv];
+    });
+    console.log('[Weimar vehicles] Atrium-Parkreihe: Seite ' + best.name + ', freie Spots: ' + bestCount + ', anchor x=' + a.x.toFixed(1) + ' z=' + a.z.toFixed(1));
+    parked = streetVehicleFleet.parkNear(a.x, a.z, best.yaw, cands.length ? cands : null);
     console.log('[Weimar vehicles] geparkt:', parked, 'von', streetVehicleFleet.cars.length);
   } else if (lambo) {
     parked = streetVehicleFleet.parkNear(lambo.x, lambo.z, lambo.yaw);
