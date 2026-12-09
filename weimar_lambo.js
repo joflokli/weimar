@@ -435,6 +435,14 @@ function createWeimarLamborghini(input) {
       roughness: 0.12
     })
   );
+  const brakeLightMat = reg(
+    new THREE.MeshStandardMaterial({
+      color: 9371648,
+      emissive: 16720852,
+      emissiveIntensity: 0,
+      roughness: 0.15
+    })
+  );
   const headLensMat = reg(glassMat.clone());
   headLensMat.emissive = new THREE.Color(0xfff2cf);
   headLensMat.emissiveIntensity = 0;
@@ -627,7 +635,11 @@ function createWeimarLamborghini(input) {
       addMesh(bodyTilt, new THREE.BoxGeometry(0.08, 0.022, 0.045), tailLightMat, cx, 0.7, -2.355, 0, 0, -s * 0.55, false);
     }
     addMesh(bodyTilt, new THREE.BoxGeometry(0.14, 0.024, 0.04), reverseLightMat, s * 0.28, 0.67, -2.355, 0, 0, 0, false);
+    addMesh(bodyTilt, new THREE.BoxGeometry(0.4, 0.075, 0.045), brakeLightMat, s * 0.6, 0.63, -2.36, 0, -s * 0.12, 0, false);
   }
+  const brakeGlow = reg(new THREE.PointLight(0xff2414, 0, 14, 2));
+  brakeGlow.position.set(0, 0.72, -2.65);
+  bodyTilt.add(brakeGlow);
   addMesh(bodyTilt, new THREE.BoxGeometry(0.46, 0.115, 0.02), plateMat, 0, 0.57, -2.37, 0, Math.PI, 0, false);
   addMesh(bodyTilt, new THREE.BoxGeometry(1.72, 0.24, 0.24), carbonMat, 0, 0.26, -2.29, 0.18, 0, 0);
   for (const fx of [-0.62, -0.36, 0.36, 0.62]) {
@@ -933,7 +945,9 @@ function createWeimarLamborghini(input) {
     setLights(nightFactor, braking, reversing) {
       const nf = Math.max(0, Math.min(1, nightFactor));
       drlMat.emissiveIntensity = 1.4 + nf * 1.4;
-      tailLightMat.emissiveIntensity = braking ? 3.8 : 1 + nf * 1.1;
+      tailLightMat.emissiveIntensity = braking ? 4.2 : 1 + nf * 1.1;
+      brakeLightMat.emissiveIntensity = braking ? 5.5 : 0;
+      brakeGlow.intensity = braking ? 10 : 3.2 * nf;
       reverseLightMat.emissiveIntensity = reversing ? 2.6 : 0;
       const lightsOn = nf > 0.08;
       const beam = lightsOn ? 85 * nf : 0;

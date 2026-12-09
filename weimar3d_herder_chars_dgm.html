@@ -10975,7 +10975,7 @@ function updateBus(dt) {
         const doorTxt = linienbus.doorsOpen ? 'Türen schließen' : 'Türen öffnen';
         promptEl.textContent = `E · Linienbus (Fahrer / Fahrgast) · R · ${doorTxt} · G · Rampe · T · Bus-Reset`;
         promptEl.style.display = 'block';
-      } else {
+      } else if (!inLambo && !(lambo && !freeCam && lambo.isNearPlayer(player.x, player.z))) {
         promptEl.style.display = 'none';
       }
     }
@@ -10985,10 +10985,11 @@ function updateBus(dt) {
 const LAMBO_PHYS = {
   mass: 1575, powerW: 515000 * 0.85, rho: 1.225, cdA: 0.76, rollRes: 0.15, engineBrake: 0.7,
   traction: 9.8, tractionCorsa: 10.4, stradaThrottle: 0.7,
-  brake: 11.5, handbrake: 13.0, reverseAccel: 3.4, reverseMax: 7.0,
+  brake: 16.5, handbrake: 18.5, reverseAccel: 3.4, reverseMax: 7.0,
   latGrip: 10.5, latGripCorsa: 11.5, maxLock: 0.56, steerRate: 2.9, steerReturn: 4.2
 };
 let lamboCrashCd = 0;
+let lamboAccelSm = 0, lamboLastV = 0;
 
 function lamboSurfaceHeight(wx, wz, refY) {
   const gy = groundY(wx, wz, refY);
@@ -11056,6 +11057,7 @@ function placeLamboAtWohnpalais() {
   const surf = sampleLamboTerrain(lx, lz, lyaw);
   lambo.speed = 0;
   lambo.steerAngle = 0;
+  lamboAccelSm = 0; lamboLastV = 0;
   lambo.setDoorsOpen(false);
   lambo.setDriverVisible(false);
   lambo.setPose(lx, surf.y, lz, lyaw, surf.pitch, surf.roll);
@@ -11179,6 +11181,11 @@ function updateLambo(dt) {
       }
     }
     lambo.speed = v;
+    {
+      const instAcc = dt > 0 ? (v - lamboLastV) / dt : 0;
+      lamboAccelSm += (instAcc - lamboAccelSm) * (1 - Math.exp(-6 * dt));
+      lamboLastV = v;
+    }
     lamboCrashCd = Math.max(0, lamboCrashCd - dt);
     if (crashSpeed > 9 && lamboCrashCd <= 0) { status(`Aufprall mit ${Math.round(crashSpeed * 3.6)} km/h!`); lamboCrashCd = 1.5; }
 
@@ -11202,7 +11209,8 @@ function updateLambo(dt) {
     updateStreetBar(lambo.x, lambo.z);
     if (promptEl) {
       const kmh = Math.round(Math.abs(lambo.speed) * 3.6);
-      promptEl.textContent = `Aventador LP700-4 (${boost ? 'CORSA' : 'STRADA'}) · ${kmh} km/h · Gang ${lambo.gear} · ${Math.round(lambo.rpm)} U/min · ${lambo.doorsOpen ? 'Flügeltüren auf' : 'Flügeltüren zu'} · R Türen · V Ansicht · Shift+T Reset · E aussteigen`;
+      const accTxt = `${lamboAccelSm >= 0 ? '+' : ''}${lamboAccelSm.toFixed(1)} m/s²`;
+      promptEl.textContent = `Aventador LP700-4 (${boost ? 'CORSA' : 'STRADA'}) · ${kmh} km/h · ${accTxt} · Gang ${lambo.gear} · ${Math.round(lambo.rpm)} U/min · ${lambo.doorsOpen ? 'Flügeltüren auf' : 'Flügeltüren zu'} · WASD Fahren · Shift CORSA · Space Bremse · R Türen · V Ansicht · Shift+T Reset · E aussteigen`;
       promptEl.style.display = 'block';
     }
   } else {
@@ -12515,7 +12523,7 @@ function animate() {
 
   if (bauhausCampus) {
     bauhausLastState = bauhausCampus.update(dt, player, currentChar.wheelchair, flying);
-    if (!inBus && bauhausLastState && bauhausLastState.promptText) {
+    if (!inBus && !inLambo && bauhausLastState && bauhausLastState.promptText) {
       const bp = $('busPrompt');
       if (bp) { bp.textContent = bauhausLastState.promptText; bp.style.display = 'block'; }
     }
@@ -12528,7 +12536,7 @@ function animate() {
 
   if (historischerFriedhof) {
     friedhofLastState = historischerFriedhof.update(dt, player);
-    if (!inBus && friedhofLastState && friedhofLastState.promptText) {
+    if (!inBus && !inLambo && friedhofLastState && friedhofLastState.promptText) {
       const bp = $('busPrompt');
       if (bp) { bp.textContent = friedhofLastState.promptText; bp.style.display = 'block'; }
     }
@@ -12544,7 +12552,7 @@ function animate() {
   if (wohnpalaisRuntime) {
     wohnpalaisState = wohnpalaisRuntime.update(dt, player, !!(currentChar && currentChar.wheelchair), flying);
     const promptEl = $('busPrompt');
-    if (promptEl && !inBus && !freeCam && !busModalOpen && !(linienbus && linienbus.isNearPlayer(player.x, player.z))) {
+    if (promptEl && !inBus && !inLambo && !freeCam && !busModalOpen && !(linienbus && linienbus.isNearPlayer(player.x, player.z))) {
       if (wohnpalaisState.promptText) {
         promptEl.textContent = wohnpalaisState.promptText;
         promptEl.style.display = 'block';
