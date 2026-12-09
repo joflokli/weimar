@@ -10981,6 +10981,15 @@ function updateBus(dt) {
     }
   }
 }
+// Aventador LP700-4: 515 kW, 1575 kg, 0-100 km/h ~2.9 s, top speed ~350 km/h
+const LAMBO_PHYS = {
+  mass: 1575, powerW: 515000 * 0.85, rho: 1.225, cdA: 0.76, rollRes: 0.15, engineBrake: 0.7,
+  traction: 9.8, tractionCorsa: 10.4, stradaThrottle: 0.7,
+  brake: 11.5, handbrake: 13.0, reverseAccel: 3.4, reverseMax: 7.0,
+  latGrip: 10.5, latGripCorsa: 11.5, maxLock: 0.56, steerRate: 2.9, steerReturn: 4.2
+};
+let lamboCrashCd = 0;
+
 function lamboSurfaceHeight(wx, wz, refY) {
   const gy = groundY(wx, wz, refY);
   const by = busSurfaceHeight(wx, wz, refY);
@@ -11069,8 +11078,10 @@ function enterLambo() {
   status('Lamborghini Aventador LP700-4 · WASD fahren · Shift Boost · Space Bremse · R Flügeltüren · V Kamera · E aussteigen');
 }
 
-function exitLambo() {
+function exitLambo(force = false) {
   if (!inLambo || !lambo) return;
+  if (!force && Math.abs(lambo.speed) > 6) { status('Zum Aussteigen zuerst anhalten (Space = Bremse)'); return; }
+  lambo.speed = 0;
   inLambo = false;
   lambo.stopAudio();
   lambo.setDriverVisible(false);
@@ -11091,66 +11102,85 @@ function updateLambo(dt) {
   const promptEl = $('busPrompt');
   if (inLambo && !freeCam) {
     const accelIn = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0);
-    const boost = !!(keys['ShiftLeft'] || keys['ShiftRight']);
+    const boost = !!(keys['ShiftLeft'] || keys['ShiftRight']);   // CORSA: full power + more grip
     const handbrake = !!keys['Space'];
     const steerIn = (keys['KeyA'] ? 1 : 0) - (keys['KeyD'] ? 1 : 0);
-    const maxFwd = boost ? 66.7 : 48.0;
-    const accelRate = boost ? 22.0 : 15.5;
+    const P = LAMBO_PHYS;
+    const wb = window.LAMBO_WHEELBASE || 2.7;
+    let v = lambo.speed;
     let braking = handbrake;
 
+    // ---- longitudinal: power-limited / traction-limited acceleration, drag, brakes ----
+    const av = Math.abs(v);
+    const resist = (0.5 * P.rho * P.cdA * av * av) / P.mass + (av > 0.02 ? P.rollRes : 0) + (accelIn === 0 ? P.engineBrake : 0);
+    let acc = 0;
     if (handbrake) {
-      const decel = 30.0 * dt;
-      lambo.speed = Math.abs(lambo.speed) <= decel ? 0 : lambo.speed - Math.sign(lambo.speed) * decel;
+      acc = v === 0 ? 0 : -Math.sign(v) * P.handbrake;
     } else if (accelIn > 0) {
-      if (lambo.speed < -0.1) { lambo.speed = Math.min(0, lambo.speed + 26.0 * dt); braking = true; }
+      if (v < -0.3) { acc = P.brake; braking = true; }
       else {
-        const drag = 1 - Math.min(0.65, Math.abs(lambo.speed) / (maxFwd * 1.15));
-        lambo.speed = Math.min(maxFwd, lambo.speed + accelRate * Math.max(0.28, drag) * dt);
+        const thr = boost ? 1 : P.stradaThrottle;
+        acc = Math.min(boost ? P.tractionCorsa : P.traction, (P.powerW * thr) / (P.mass * Math.max(av, 1.5)));
       }
     } else if (accelIn < 0) {
-      if (lambo.speed > 0.25) { lambo.speed = Math.max(0, lambo.speed - 28.0 * dt); braking = true; }
-      else { lambo.speed = Math.max(-13.5, lambo.speed - 11.0 * dt); }
-    } else {
-      const coast = (4.2 + Math.abs(lambo.speed) * 0.14) * dt;
-      lambo.speed = Math.abs(lambo.speed) <= coast ? 0 : lambo.speed - Math.sign(lambo.speed) * coast;
+      if (v > 0.3) { acc = -P.brake; braking = true; }
+      else acc = -P.reverseAccel;
+    }
+    {
+      const sgn = Math.sign(v);
+      let nv = v + acc * dt - (sgn !== 0 ? sgn * resist * dt : 0);
+      const slowing = handbrake || braking || accelIn === 0;
+      if (sgn !== 0 && slowing && Math.sign(nv) !== sgn) nv = 0;       // brakes/drag never reverse the car
+      if (accelIn === 0 && !handbrake && Math.abs(nv) < 0.15) nv = 0;
+      v = Math.max(-P.reverseMax, Math.min(100, nv));
     }
     lamboBraking = braking;
 
-    const speedFactor = 1 / (1 + Math.abs(lambo.speed) * 0.048);
-    const maxSteer = 0.56 * Math.max(0.28, speedFactor);
-    if (steerIn !== 0) lambo.steerAngle = Math.max(-maxSteer, Math.min(maxSteer, lambo.steerAngle + steerIn * 2.9 * dt));
-    else { const rec = 4.2 * dt; lambo.steerAngle = Math.abs(lambo.steerAngle) <= rec ? 0 : lambo.steerAngle - Math.sign(lambo.steerAngle) * rec; }
+    // ---- steering: lateral-grip limited, so high speed means tiny steering angles (v^2/R <= grip) ----
+    const grip = boost ? P.latGripCorsa : P.latGrip;
+    const maxSteer = Math.atan(Math.min(Math.tan(P.maxLock), grip * wb / Math.max(v * v, 1)));
+    if (steerIn !== 0) lambo.steerAngle = Math.max(-maxSteer, Math.min(maxSteer, lambo.steerAngle + steerIn * P.steerRate * dt));
+    else { const rec = P.steerReturn * dt; lambo.steerAngle = Math.abs(lambo.steerAngle) <= rec ? 0 : lambo.steerAngle - Math.sign(lambo.steerAngle) * rec; }
+    if (Math.abs(lambo.steerAngle) > maxSteer) lambo.steerAngle = Math.sign(lambo.steerAngle) * maxSteer;
 
-    const wb = window.LAMBO_WHEELBASE || 2.7;
-    const dYaw = (lambo.speed / wb) * Math.tan(lambo.steerAngle) * dt;
-    const candYaw = lambo.yaw + dYaw;
-    const stepX = Math.sin(candYaw) * lambo.speed * dt;
-    const stepZ = Math.cos(candYaw) * lambo.speed * dt;
-    const nx = lambo.x + stepX, nz = lambo.z + stepZ;
-
-    const currProbe = countLamboBlockedProbes(lambo.x, lambo.z, lambo.yaw, lambo.y);
-    const nextProbe = countLamboBlockedProbes(nx, nz, candYaw, lambo.y);
-    if (nextProbe.hits === 0 || (currProbe.hits > 0 && nextProbe.hits < currProbe.hits)) {
-      lambo.x = nx; lambo.z = nz; lambo.yaw = candYaw;
-      if (Math.abs(lambo.speed) > 0.2) lamboMovedByPlayer = true;
-    } else {
-      const pushDir = nextProbe.leftHits > nextProbe.rightHits ? -1 : (nextProbe.rightHits > nextProbe.leftHits ? 1 : 0);
-      const sy = Math.sin(lambo.yaw), cy = Math.cos(lambo.yaw);
-      const slides = [
-        ...(pushDir !== 0 ? [[lambo.x + stepX * 0.65 + pushDir * cy * 0.22, lambo.z + stepZ * 0.65 - pushDir * sy * 0.22, lambo.yaw, 0.72]] : []),
-        [nx, lambo.z, lambo.yaw, 0.6],
-        [lambo.x, nz, lambo.yaw, 0.6],
-      ];
-      let slid = false;
-      for (const [cx2, cz2, cyaw2, dampSpd] of slides) {
-        const p = countLamboBlockedProbes(cx2, cz2, cyaw2, lambo.y);
-        if (p.hits === 0 || (currProbe.hits > 0 && p.hits < currProbe.hits)) {
-          lambo.x = cx2; lambo.z = cz2; lambo.yaw = cyaw2; lambo.speed *= dampSpd;
-          slid = true; break;
+    // ---- integrate in sub-steps so a 300+ km/h car cannot tunnel through walls ----
+    const steps = Math.max(1, Math.min(14, Math.ceil(Math.abs(v) * dt / 0.45)));
+    const sdt = dt / steps;
+    let currProbe = countLamboBlockedProbes(lambo.x, lambo.z, lambo.yaw, lambo.y);
+    let crashSpeed = 0;
+    for (let i = 0; i < steps; i++) {
+      const candYaw = lambo.yaw + (v / wb) * Math.tan(lambo.steerAngle) * sdt;
+      const stepX = Math.sin(candYaw) * v * sdt;
+      const stepZ = Math.cos(candYaw) * v * sdt;
+      const nx = lambo.x + stepX, nz = lambo.z + stepZ;
+      const nextProbe = countLamboBlockedProbes(nx, nz, candYaw, lambo.y);
+      if (nextProbe.hits === 0 || (currProbe.hits > 0 && nextProbe.hits < currProbe.hits)) {
+        lambo.x = nx; lambo.z = nz; lambo.yaw = candYaw;
+        currProbe = nextProbe;
+        if (Math.abs(v) > 0.2) lamboMovedByPlayer = true;
+      } else {
+        const pushDir = nextProbe.leftHits > nextProbe.rightHits ? -1 : (nextProbe.rightHits > nextProbe.leftHits ? 1 : 0);
+        const sy = Math.sin(lambo.yaw), cy = Math.cos(lambo.yaw);
+        const slides = [
+          ...(pushDir !== 0 ? [[lambo.x + stepX * 0.65 + pushDir * cy * 0.22, lambo.z + stepZ * 0.65 - pushDir * sy * 0.22, lambo.yaw, 0.72]] : []),
+          [nx, lambo.z, lambo.yaw, 0.6],
+          [lambo.x, nz, lambo.yaw, 0.6],
+        ];
+        let slid = false;
+        for (const [cx2, cz2, cyaw2, dampSpd] of slides) {
+          const p = countLamboBlockedProbes(cx2, cz2, cyaw2, lambo.y);
+          if (p.hits === 0 || (currProbe.hits > 0 && p.hits < currProbe.hits)) {
+            lambo.x = cx2; lambo.z = cz2; lambo.yaw = cyaw2;
+            v *= Math.pow(dampSpd, sdt * 60);
+            currProbe = p; slid = true; break;
+          }
         }
+        if (!slid) { crashSpeed = Math.max(crashSpeed, Math.abs(v)); v *= 0.1; }
       }
-      if (!slid) lambo.speed *= -0.15;
     }
+    lambo.speed = v;
+    lamboCrashCd = Math.max(0, lamboCrashCd - dt);
+    if (crashSpeed > 9 && lamboCrashCd <= 0) { status(`Aufprall mit ${Math.round(crashSpeed * 3.6)} km/h!`); lamboCrashCd = 1.5; }
 
     const lim = 19000;
     lambo.x = Math.max(-lim, Math.min(lim, lambo.x));
@@ -11207,7 +11237,7 @@ function syncCamera() {
   }
 
   if (inLambo && lambo) {
-    const speedRatio = Math.min(1, Math.abs(lambo.speed) / 55);
+    const speedRatio = Math.min(1, Math.abs(lambo.speed) / 95);
     const targetFov = thirdPerson ? 66 + speedRatio * 14 : 68 + speedRatio * 8;
     if (Math.abs(camera.fov - targetFov) > 0.1) { camera.fov += (targetFov - camera.fov) * 0.12; camera.updateProjectionMatrix(); }
     if (thirdPerson) {
@@ -11430,7 +11460,7 @@ window.addEventListener('keydown', e => {
     resetBusToStreetStart();
     return;
   }
-  if (lambo && (inLambo || lambo.isNearPlayer(player.x, player.z))) { const opened = lambo.toggleDoors(); status(opened ? 'Lamborghini Flügeltüren geöffnet (R)' : 'Lamborghini Flügeltüren geschlossen (R)'); return; }
+  if (e.code === 'KeyR' && !e.repeat && lambo && (inLambo || lambo.isNearPlayer(player.x, player.z))) { const opened = lambo.toggleDoors(); status(opened ? 'Lamborghini Flügeltüren geöffnet (R)' : 'Lamborghini Flügeltüren geschlossen (R)'); return; }
   if (e.code === 'KeyR' && !e.repeat && linienbus) {
     if (inBus || linienbus.isNearPlayer(player.x, player.z)) {
       if (driverAssistState !== 'seated') {
@@ -11521,7 +11551,7 @@ function toggleFastTravel(force) {
 
 function fastTravelTo(place, plz) {
   if (inBus) exitBus();
-  if (inLambo) exitLambo();
+  if (inLambo) exitLambo(true);
   let tx = (place.lon - LON) * MX;
   let tz = -(place.lat - LAT) * MZ;
   let lookX = tx, lookZ = tz;
@@ -12125,7 +12155,7 @@ if ($('lampTeleport')) $('lampTeleport').onclick = () => {
   const sel = streetLamps.find(l => l.id === lampSelectedId);
   if (!sel) return;
   if (inBus) exitBus();
-  if (inLambo) exitLambo();
+  if (inLambo) exitLambo(true);
   if (freeCam) freeCam = false;
   setLampEditorMode(false); toggleWorldMap(false);
   player.x = sel.x + 2.8; player.z = sel.z + 2.8; player.y = groundY(player.x, player.z);

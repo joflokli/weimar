@@ -435,6 +435,9 @@ function createWeimarLamborghini(input) {
       roughness: 0.12
     })
   );
+  const headLensMat = reg(glassMat.clone());
+  headLensMat.emissive = new THREE.Color(0xfff2cf);
+  headLensMat.emissiveIntensity = 0;
   const reverseLightMat = reg(
     new THREE.MeshStandardMaterial({
       color: 16777215,
@@ -651,21 +654,36 @@ function createWeimarLamborghini(input) {
     addMesh(bodyTilt, new THREE.BoxGeometry(0.035, 0.025, 0.32), drlMat, s * 0.64, 0.575, 1.98, 0.36, s * 0.24, 0, false);
     addMesh(bodyTilt, new THREE.BoxGeometry(0.18, 0.024, 0.035), drlMat, s * 0.72, 0.615, 1.82, 0.36, s * 0.58, 0, false);
     addMesh(bodyTilt, new THREE.BoxGeometry(0.16, 0.024, 0.035), drlMat, s * 0.6, 0.55, 2.08, 0.36, -s * 0.32, 0, false);
-    const lens = addMesh(bodyTilt, new THREE.BoxGeometry(0.34, 0.02, 0.54), glassMat, s * 0.68, 0.59, 1.92, 0.36, s * 0.24, -s * 0.16, false);
+    const lens = addMesh(bodyTilt, new THREE.BoxGeometry(0.34, 0.02, 0.54), headLensMat, s * 0.68, 0.59, 1.92, 0.36, s * 0.24, -s * 0.16, false);
     lens.renderOrder = 3;
   }
-  const headLightL = new THREE.SpotLight(16774628, 0, 58, 0.52, 0.45, 1.35);
+  const headLightL = new THREE.SpotLight(16774628, 0, 95, 0.46, 0.5, 1.25);
   headLightL.position.set(0.66, 0.56, 2.15);
   const headTargetL = new THREE.Object3D();
   headTargetL.position.set(0.5, 0.12, 18);
   bodyTilt.add(headLightL, headTargetL);
   headLightL.target = headTargetL;
-  const headLightR = new THREE.SpotLight(16774628, 0, 58, 0.52, 0.45, 1.35);
+  const headLightR = new THREE.SpotLight(16774628, 0, 95, 0.46, 0.5, 1.25);
   headLightR.position.set(-0.66, 0.56, 2.15);
   const headTargetR = new THREE.Object3D();
   headTargetR.position.set(-0.5, 0.12, 18);
   bodyTilt.add(headLightR, headTargetR);
   headLightR.target = headTargetR;
+  const headBeamMat = reg(new THREE.MeshBasicMaterial({
+    color: 0xfff1cc, transparent: true, opacity: 0, depthWrite: false,
+    blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false
+  }));
+  const headBeams = [];
+  for (const s of [-1, 1]) {
+    const bg = new THREE.ConeGeometry(1.7, 17, 18, 1, true);
+    bg.translate(0, -8.5, 0);
+    bg.rotateX(-Math.PI / 2);
+    const beam = addMesh(bodyTilt, bg, headBeamMat, s * 0.66, 0.56, 2.2, 0.03, 0, 0, false);
+    beam.visible = false;
+    beam.frustumCulled = false;
+    beam.renderOrder = 4;
+    headBeams.push(beam);
+  }
   const buildScissorDoor = (side) => {
     const pivot = new THREE.Group();
     pivot.position.set(side * 0.9, 0.56, 0.76);
@@ -917,9 +935,14 @@ function createWeimarLamborghini(input) {
       drlMat.emissiveIntensity = 1.4 + nf * 1.4;
       tailLightMat.emissiveIntensity = braking ? 3.8 : 1 + nf * 1.1;
       reverseLightMat.emissiveIntensity = reversing ? 2.6 : 0;
-      const beam = nf * 18;
+      const lightsOn = nf > 0.08;
+      const beam = lightsOn ? 85 * nf : 0;
       headLightL.intensity = beam;
       headLightR.intensity = beam;
+      headLensMat.emissiveIntensity = lightsOn ? 2.2 * nf : 0;
+      headLensMat.opacity = 0.42 + 0.45 * nf;
+      headBeamMat.opacity = 0.075 * nf;
+      for (const b of headBeams) b.visible = lightsOn;
     },
     updateVisuals(dt, braking = false, throttle = 0, activeDriving = false) {
       const cdt = Math.min(dt, 0.05);
@@ -948,7 +971,7 @@ function createWeimarLamborghini(input) {
         state.gear = "R";
         state.rpm = 1400 + Math.min(4500, kmh * 110);
       } else {
-        const gearTops = [58, 96, 138, 178, 215, 250, 310];
+        const gearTops = [75, 120, 165, 210, 255, 305, 355];
         let g = 1;
         for (let i = 0; i < gearTops.length; i++) {
           if (kmh > gearTops[i]) g = i + 2;
