@@ -4881,14 +4881,14 @@ function buildWeimarAtrium(group, b, spec, fh) {
   const M = schlossMaterials();
   const shape = shapeFromBuilding(b);
   { // Parkreihe "Zusatzfahrzeuge" an der Suedfassade (Friedensstrasse) erfassen
-    const bd = boundsOf(b.outer);
-    const longX = bd.dx >= bd.dy;
+    const o = footprintOrientation(b.outer);
     atriumParkingAnchor = {
-      x: bd.cx,
-      z: -bd.cy + bd.dy * 0.5 + 4.5,
-      yaw: longX ? Math.PI * 0.5 : 0,
-      longX
+      x: o.cx,
+      z: o.cz + o.dy * 0.5 + 4.0,   // Suedkante + 4 m (Friedensstrasse suedlich)
+      yaw: -o.angle,                 // Kopfzeile entlang der laengsten Fassade
+      extent: Math.max(o.dx, o.dy)
     };
+    console.log('[Weimar vehicles] Atrium-Parkreihe: anchor x=' + o.cx.toFixed(1) + ' z=' + (o.cz + o.dy * 0.5 + 4.0).toFixed(1) + ' yaw=' + (-o.angle).toFixed(2));
   }
   const h = b.height || 16.5;
   const plinthDepth = Math.max(1.8, fh.avgY - fh.minY + 1.8);
@@ -11165,9 +11165,22 @@ async function initializeStreetVehicleFleet() {
   let parked = 0;
   if (atriumParkingAnchor) {
     const a = atriumParkingAnchor;
-    // Nebeneinander in einer Reihe entlang der Strasse (6.5 m Abstand), Ring als Fallback
-    const row = [[0, -9.75], [0, -3.25], [0, 3.25], [0, 9.75]];
-    parked = streetVehicleFleet.parkNear(a.x, a.z, a.yaw, row);
+    // Kandidaten: Reihe 4 m vor der Suedfassade, seitlich entlang der Fassade
+    // versetzt (6.5 m Raster); bei Blockierung zusaetzlich 3 m-Schritte nach
+    // Sueden (bis +24 m) und zuletzt der Ausweich-Ring des Addons.
+    const sv = Math.sin(a.yaw), cv = Math.cos(a.yaw);
+    const halfExt = Math.max(12, (a.extent || 48) * 0.5 - 6);
+    const alongs = [0];
+    for (let k = 1; k * 6.5 <= halfExt; k++) alongs.push(k * 6.5, -k * 6.5);
+    const cands = [];
+    for (let d = 0; d <= 24.01; d += 3) {
+      for (const along of alongs) {
+        const wx = sv * along, wz = cv * along + d;   // d = extra nach Sueden (+z)
+        cands.push([wx * cv - wz * sv, wx * sv + wz * cv]);
+      }
+    }
+    parked = streetVehicleFleet.parkNear(a.x, a.z, a.yaw, cands);
+    console.log('[Weimar vehicles] geparkt:', parked, 'von', streetVehicleFleet.cars.length);
   } else if (lambo) {
     parked = streetVehicleFleet.parkNear(lambo.x, lambo.z, lambo.yaw);
   }
