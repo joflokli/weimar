@@ -101,11 +101,11 @@
       street: 'Geschwister-Scholl-Straße',
       hnrs: ['8', '8a', '8b'],
       lat: 50.974551, lon: 11.329194,
-      fallbackW: 93.0, fallbackD: 26.5, fallbackRot: -2.6404,
+      fallbackW: 93.0, fallbackD: 26.5, fallbackRot: 0.5012,
       archetype: 'unescoHaupt',
-      wallColor: '#dfd1b0', trimColor: '#f3ead3', roofType: 'barrelVault', roofColor: '#524943',
+      wallColor: '#ebd9a8', trimColor: '#f5ebd0', roofType: 'barrelVault', roofColor: '#b84d35',
       floors: ['KG', 'EG', '1.OG', '2.ZG', '2.OG'],
-      aboveGroundLevels: 3.5, floorH: 3.9,
+      aboveGroundLevels: 3.5, floorH: 4.1,
       hasWalkableInterior: true,
       accessibility: { ramp: true, elevators: 1, accessibleWC: ['EG', '1.OG', '2.OG'], aed: true, restRoom: true, parking: 2, assemblyPoint: true }
     },
@@ -1397,9 +1397,9 @@
 
     // 1. Bauhaus Address Plaque right beside main street-facing side
     const signGroup = new THREE.Group();
-    const sPos = toWorld(0, hv + 0.55);
+    const sPos = spec.id === 'gs8' ? toWorld(-3.2, -hv - 2.2) : toWorld(0, hv + 0.55);
     signGroup.position.set(sPos.wx, baseY, sPos.wz);
-    signGroup.rotation.y = orient.angle;
+    signGroup.rotation.y = spec.id === 'gs8' ? orient.angle + Math.PI : orient.angle;
 
     const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.95, 8), matPool.shared.darkSteel);
     postL.position.set(-0.72, 0.975, 0);
@@ -1559,6 +1559,13 @@
         (osmBldg.id === primaryOsmId || !interiorFlagshipsMounted.has(spec.id))
       );
 
+      // Canonicalize Hauptgebäude (gs8) orientation so local +X ALWAYS points East-Northeast
+      // along Geschwister-Scholl-Straße (cos(angle) > 0, ~+0.5012 rad), local -Z points North
+      // (Main Portal + 5 Curved Atelier Roof Bays), and local +Z points South (Cylindrical Rotunda + L-Wing).
+      if (spec.id === 'gs8' && Math.cos(orient.angle) < 0) {
+        orient.angle = Math.atan2(-Math.sin(orient.angle), -Math.cos(orient.angle));
+      }
+
       if (spec.hasWalkableInterior && isPrimaryWing && !interiorFlagshipsMounted.has(spec.id) &&
           global.WeimarBauhausInteriors && typeof global.WeimarBauhausInteriors.createFlagshipInterior === 'function') {
         interiorFlagshipsMounted.add(spec.id);
@@ -1572,6 +1579,7 @@
           spanU: orient.spanU,
           spanV: orient.spanV,
           height,
+          outer,
           maxAnisotropy: maxAnisotropy || 4,
           registerWalkableQuad,
           registerInteriorCollider
