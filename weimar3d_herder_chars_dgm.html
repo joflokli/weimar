@@ -259,6 +259,7 @@ body.in-menu #ui,body.in-menu #compass,body.in-menu #mini,body.in-menu #streetba
 <script src="weimar_lambo.js"></script>
 <script src="weimar_bauhaus_campus.js"></script>
 <script src="weimar_bauhaus_interiors.js"></script>
+<script src="weimar_historischer_friedhof.js"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <script type="module">
 import * as THREE from 'three';
@@ -1608,6 +1609,10 @@ const FAST_TRAVEL = [
 ];
 if (window.WeimarBauhausCampus && typeof window.WeimarBauhausCampus.getFastTravelGroup === 'function') {
   FAST_TRAVEL.push(window.WeimarBauhausCampus.getFastTravelGroup());
+  FAST_TRAVEL.push(window.WeimarBauhausCampus.getFastTravelGroup());
+if (window.WeimarHistorischerFriedhof && typeof window.WeimarHistorischerFriedhof.getFastTravelGroup === 'function') {
+  FAST_TRAVEL.push(window.WeimarHistorischerFriedhof.getFastTravelGroup());
+}
 }
 
 function pixelCanvasTexture(kind, spec) {
@@ -7264,9 +7269,11 @@ function clearWorld() {
   schlossTowerPos = null;
   sternbrueckeAxis = null;
   if (bauhausCampus) { bauhausCampus.dispose(); bauhausCampus = null; }
+  if (historischerFriedhof) { historischerFriedhof.dispose(); historischerFriedhof = null; }
   bauhausWalkableSurfaces = [];
   bauhausInteriorColliders = [];
   bauhausLastState = null;
+  friedhofLastState = null;
   for (const o of worldObjects) {
     scene.remove(o);
     if (genericMats && genericMats.includes(o.material)) o.geometry.dispose();
@@ -7340,6 +7347,7 @@ function llToXZ(lat, lon) {
 
 function canPlantTree(x, z) {
   const N = -z;
+  if (historischerFriedhof && historischerFriedhof.containsXZ(x, z)) return false;
   if (ilmClosest(x, z).dist <= 12.0) return false;
   for (const [dx, dz] of [[0, 0], [2.2, 0], [-2.2, 0], [0, 2.2], [0, -2.2]]) {
     if (buildingAt(x + dx, z + dz)) return false;
@@ -8054,9 +8062,11 @@ function blockedByLambo(wx, wz, feet, radius = 0.35) {
 
 
 let bauhausCampus = null;
+let historischerFriedhof = null;
 let bauhausWalkableSurfaces = [];
 let bauhausInteriorColliders = [];
 let bauhausLastState = null;
+let friedhofLastState = null;
 
 function sampleBauhausWalkable(x, z, curY, isWheelchair) {
   let bestY = -Infinity;
@@ -8089,6 +8099,7 @@ function blockedByBauhausInterior(x, z, feet, radius = 0.35) {
   for (const c of bauhausInteriorColliders) {
     if (feet + 1.65 <= c.yMin || feet >= c.yMax - 0.12) continue;
     if (bauhausCampus && bauhausCampus.isColliderPassable(c)) continue;
+    if (historischerFriedhof && historischerFriedhof.isColliderPassable(c)) continue;
     const dx = x - c.cx, dz = z - c.cz;
     const u = dx * c.ux + dz * c.uz;
     const v = dx * c.vx + dz * c.vz;
@@ -8279,6 +8290,19 @@ async function build(data) {
   }
 
 
+  if (window.WeimarHistorischerFriedhof && typeof window.WeimarHistorischerFriedhof.createHistorischerFriedhofManager === 'function') {
+    historischerFriedhof = window.WeimarHistorischerFriedhof.createHistorischerFriedhofManager({
+      THREE,
+      scene,
+      groundY: terrainHeight,
+      llToXZ,
+      maxAnisotropy: renderer.capabilities.getMaxAnisotropy(),
+      registerWalkableQuad: q => bauhausWalkableSurfaces.push(q),
+      registerInteriorCollider: c => bauhausInteriorColliders.push(c)
+    });
+  }
+
+
   let count = 0, seen = 0, landmarkCount = 0;
   for (const w of list) {
     if (w.skip) continue;
@@ -8293,6 +8317,7 @@ async function build(data) {
 
     try {
       const buwSpec = bauhausCampus ? bauhausCampus.matchOsmBuilding(id, tags, outer) : null;
+      const hfSpec = (!buwSpec && historischerFriedhof) ? historischerFriedhof.matchOsmBuilding(id, tags, outer) : null;
       let skipOuterAabb = !!(spec && spec.noAabb);
       let effectiveHeight = height;
       if (buwSpec) {
@@ -8302,6 +8327,13 @@ async function build(data) {
           if (res.skipOuterCollider) skipOuterAabb = true;
         }
         landmarkCount++;
+      } else if (hfSpec) {
+        const res = historischerFriedhof.mountOsmBuilding(b, hfSpec);
+        if (res) {
+          effectiveHeight = res.height || height;
+          if (res.skipOuterCollider) skipOuterAabb = true;
+        }
+        landmarkCount++
       } else if (isLandmark) {
         worldObjects.push(addLandmarkBuilding(b, spec));
         landmarkCount++;
@@ -8331,6 +8363,7 @@ async function build(data) {
   setMenuProgress(88, 'Erzeuge Straßen, Brücken & Bäume …', `${roadWays.length.toLocaleString('de-DE')} Straßenabschnitte · ${osmTrees.length.toLocaleString('de-DE')} Bäume`);
   await new Promise(r => setTimeout(r, 0));
   if (bauhausCampus) bauhausCampus.mountMissingFallbacks();
+  if (historischerFriedhof) historischerFriedhof.mountMissingFallbacks();
   flushTiles();
   if (!wohnpalaisRuntime && typeof window.createWohnpalaisRathenauplatz === 'function') {
     const [wpX, wpZ] = llToXZ(50.986242, 11.325337);
@@ -11427,11 +11460,13 @@ window.addEventListener('keydown', e => {
     if (inLambo) { exitLambo(); return; }
     else if (!inBus && lambo && lambo.isNearPlayer(player.x, player.z)) { enterLambo(); return; }
     if (inBus) exitBus();
-    else if (bauhausCampus) {
-      const msg = bauhausCampus.handleInteractKey(player);
-      if (msg) { status(msg); return; }
+    else {
+      const msgBuw = bauhausCampus ? bauhausCampus.handleInteractKey(player) : null;
+      if (msgBuw) { status(msgBuw); return; }
+      const msgHf = historischerFriedhof ? historischerFriedhof.handleInteractKey(player) : null;
+      if (msgHf) { status(msgHf); return; }
       if (linienbus && linienbus.isNearPlayer(player.x, player.z)) toggleBusModal(true);
-    } else if (linienbus && linienbus.isNearPlayer(player.x, player.z)) toggleBusModal(true);
+    }
     else if (wohnpalaisRuntime && (wohnpalaisState.nearElevator || wohnpalaisState.inElevator)) {
       const ly = player.y - wohnpalaisRuntime.baseY;
       let pFloor = 1, bestD = Infinity;
@@ -12458,6 +12493,19 @@ function animate() {
     if (bauhausLastState && bauhausLastState.inBuilding && bauhausLastState.floorLabel) {
       const sn = $('streetName');
       if (sn) sn.textContent = bauhausLastState.floorLabel;
+    }
+  }
+
+
+  if (historischerFriedhof) {
+    friedhofLastState = historischerFriedhof.update(dt, player);
+    if (!inBus && friedhofLastState && friedhofLastState.promptText) {
+      const bp = $('busPrompt');
+      if (bp) { bp.textContent = friedhofLastState.promptText; bp.style.display = 'block'; }
+    }
+    if (friedhofLastState && friedhofLastState.inBuilding && friedhofLastState.floorLabel) {
+      const sn = $('streetName');
+      if (sn) sn.textContent = friedhofLastState.floorLabel;
     }
   }
 
