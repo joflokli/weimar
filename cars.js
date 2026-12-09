@@ -3183,6 +3183,23 @@ function createWeimarLamborghini(input) {
     };
   }
 
+  // Standalone-Modellbau fuer statisch geparkte Fahrzeuge (z. B. Tiefgarage
+  // im Wohnpalais): liefert { visual, def }; visual = THREE.Group, Front +Z,
+  // Ursprung auf Bodenmitte. threeRef erlaubt Injektion bevor die Flotte
+  // erstellt wird (Three kommt als ES-Modul, kein globales THREE).
+  global.createWeimarVehicleModel = function (id, threeRef) {
+    if (threeRef) THREE = threeRef;
+    if (!THREE) return null;
+    const def = DEFAULT_VEHICLES.find(d => d.id === id);
+    if (!def) return null;
+    try {
+      return { visual: buildCarModel(def), def };
+    } catch (error) {
+      console.error('[Weimar vehicles] Could not build model for ' + id, error);
+      return null;
+    }
+  };
+
   global.WEIMAR_VEHICLE_DEFAULTS = DEFAULT_VEHICLES;
   global.createWeimarVehicleFleet = createWeimarVehicleFleet;
 })(typeof window !== 'undefined' ? window : globalThis);
