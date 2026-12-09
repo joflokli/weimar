@@ -11460,13 +11460,6 @@ window.addEventListener('keydown', e => {
     if (inLambo) { exitLambo(); return; }
     else if (!inBus && lambo && lambo.isNearPlayer(player.x, player.z)) { enterLambo(); return; }
     if (inBus) exitBus();
-    else {
-      const msgBuw = bauhausCampus ? bauhausCampus.handleInteractKey(player) : null;
-      if (msgBuw) { status(msgBuw); return; }
-      const msgHf = historischerFriedhof ? historischerFriedhof.handleInteractKey(player) : null;
-      if (msgHf) { status(msgHf); return; }
-      if (linienbus && linienbus.isNearPlayer(player.x, player.z)) toggleBusModal(true);
-    }
     else if (wohnpalaisRuntime && (wohnpalaisState.nearElevator || wohnpalaisState.inElevator)) {
       const ly = player.y - wohnpalaisRuntime.baseY;
       let pFloor = 1, bestD = Infinity;
@@ -11481,6 +11474,12 @@ window.addEventListener('keydown', e => {
     } else if (wohnpalaisRuntime && wohnpalaisState.inBuilding) {
       const msg = wohnpalaisRuntime.toggleNearestDoor(player.x, player.y, player.z);
       if (msg) status(msg);
+    } else {
+      const msgBuw = bauhausCampus ? bauhausCampus.handleInteractKey(player) : null;
+      if (msgBuw) { status(msgBuw); return; }
+      const msgHf = historischerFriedhof ? historischerFriedhof.handleInteractKey(player) : null;
+      if (msgHf) { status(msgHf); return; }
+      if (linienbus && linienbus.isNearPlayer(player.x, player.z)) toggleBusModal(true);
     }
   }
   if (!e.repeat && !freeCam && !inBus && wohnpalaisRuntime && (wohnpalaisState.inElevator || wohnpalaisState.nearElevator)) {
