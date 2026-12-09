@@ -257,12 +257,14 @@ body.in-menu #ui,body.in-menu #compass,body.in-menu #mini,body.in-menu #streetba
 <script src="weimar_dgm_data.js"></script>
 <script src="weimar_wohnpalais.js"></script>
 <script src="weimar_lambo.js"></script>
+<script src="weimar_vehicle_addons.js"></script>
 <script src="weimar_bauhaus_campus.js"></script>
 <script src="weimar_bauhaus_interiors.js"></script>
 <script src="weimar_historischer_friedhof.js"></script>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const LAT = 50.9795, LON = 11.3297;          // Start: Marktplatz
 const MX = 111320 * Math.cos(LAT * Math.PI / 180), MZ = 111320;
@@ -459,6 +461,7 @@ let linienbus = null;
 let inBus = false;
 let busMovedByPlayer = false;
 let lambo = null;
+let streetVehicleFleet = null;
 let inLambo = false;
 let lamboMovedByPlayer = false;
 let lamboBraking = false;
@@ -8380,6 +8383,7 @@ async function build(data) {
   buildBusStopsAndNPCs();
   if (!busMovedByPlayer) placeBusAtGoetheplatz();
   if (!lamboMovedByPlayer) placeLamboAtWohnpalais();
+  await initializeStreetVehicleFleet();
   ensureStreetLampsInitialized();
   rebuildCustomStreetLamps();
   if (busMode === 'passenger') syncAutopilotToNearestPoint(false);
@@ -11064,6 +11068,94 @@ function placeLamboAtWohnpalais() {
   lambo.setLights(busNightFactor, false, false);
 }
 
+let streetVehicleLoadCount = 0;
+
+async function initializeStreetVehicleFleet() {
+  if (!streetVehicleFleet) {
+    streetVehicleFleet = window.createWeimarVehicleFleet({
+    THREE,
+    GLTFLoader,
+    scene,
+    camera,
+    getGroundY: (x, z, refY) => lamboSurfaceHeight(x, z, refY),
+    getPlayer: () => player,
+    setPlayer: p => {
+      player.x = p.x;
+      player.y = p.y;
+      player.z = p.z;
+      player.yaw = p.yaw;
+      player.pitch = p.pitch || 0;
+      velocityY = 0;
+    },
+    setPlayerVisible: visible => {
+      if (playerRoot) playerRoot.visible = !!visible && thirdPerson;
+    },
+    canEnter: () => gameState === 'playing' && hasSelectedCharacter &&
+      !inBus && !inLambo && !freeCam,
+    isThirdPerson: () => thirdPerson,
+    getNightFactor: () => busNightFactor,
+    updateStreetBar,
+    updateCelestialTargets,
+    onStatus: status,
+    onEnter: () => {
+      flying = false;
+      freeCam = false;
+      velocityY = 0;
+      syncCamera();
+    },
+    onExit: () => syncCamera(),
+    setPrompt: message => {
+      const el = $('busPrompt');
+      if (el) {
+        el.textContent = message;
+        el.style.display = 'block';
+      }
+    },
+    clearPrompt: () => {
+      const el = $('busPrompt');
+      if (el && el.textContent.startsWith('E ·') && el.textContent.includes(' fahren ·')) {
+        el.style.display = 'none';
+      }
+    },
+    isExternallyBlocked: (x, z, baseFeet, radius, self) => {
+      const surfY = lamboSurfaceHeight(x, z, baseFeet);
+      if (busPointBlocked(x, z, Math.max(baseFeet, surfY), radius)) return true;
+      if (typeof blockedByInteriorWalls === 'function' &&
+          blockedByInteriorWalls(x, z, surfY, radius)) return true;
+
+      const selfRadius = Math.hypot(self.dimensions.length * 0.5, self.dimensions.width * 0.5);
+      if (linienbus) {
+        const busRadius = Math.hypot(BUS_LENGTH * 0.5, BUS_WIDTH * 0.5);
+        if (Math.hypot(x - linienbus.x, z - linienbus.z) < (selfRadius + busRadius) * 0.78) return true;
+      }
+      if (lambo) {
+        const lamboRadius = Math.hypot(
+          (window.LAMBO_HALF_L || 2.39),
+          (window.LAMBO_HALF_W || 1.015)
+        );
+        if (Math.hypot(x - lambo.x, z - lambo.z) < (selfRadius + lamboRadius) * 0.78) return true;
+      }
+      return false;
+    }
+    });
+    // Adaptation: fehlende GLB-Modelle duerfen build() nicht abwuerfen
+    let result = { loaded: 0 };
+    try {
+      result = await streetVehicleFleet.load();
+    } catch (err) {
+      console.warn('[Weimar vehicles]', err && err.message ? err.message : err);
+      status('Zusatzfahrzeuge: keine GLB-Modelle gefunden (models/vehicles/)');
+      return;
+    }
+    streetVehicleLoadCount = result.loaded;
+  }
+
+  const parked = lambo
+    ? streetVehicleFleet.parkNear(lambo.x, lambo.z, lambo.yaw)
+    : 0;
+  status(`Zusatzfahrzeuge geladen: ${streetVehicleLoadCount} · geparkt: ${parked}`);
+}
+
 function enterLambo() {
   if (!lambo) return;
   if (inBus) exitBus();
@@ -11241,6 +11333,12 @@ function syncCamera() {
     }
     if (linienbus) linienbus.setDriverVisible(true);
     updateCelestialTargets(camPos.x, camPos.y, camPos.z);
+    return;
+  }
+
+  if (streetVehicleFleet && streetVehicleFleet.inVehicle) {
+    streetVehicleFleet.syncCamera();
+    if (playerRoot) playerRoot.visible = false;
     return;
   }
 
@@ -11495,8 +11593,13 @@ window.addEventListener('keydown', e => {
   }
 
   if (e.code === 'KeyE' && !e.repeat && !freeCam) {
+    if (streetVehicleFleet && streetVehicleFleet.inVehicle) {
+      streetVehicleFleet.exit();
+      return;
+    }
     if (inLambo) { exitLambo(); return; }
     else if (!inBus && lambo && lambo.isNearPlayer(player.x, player.z)) { enterLambo(); return; }
+    else if (!inBus && streetVehicleFleet && streetVehicleFleet.enterNearest(player.x, player.z)) { return; }
     if (inBus) exitBus();
     else if (wohnpalaisRuntime && (wohnpalaisState.nearElevator || wohnpalaisState.inElevator)) {
       const ly = player.y - wohnpalaisRuntime.baseY;
@@ -12469,6 +12572,8 @@ function animate() {
       camPos.y += (vy / len3) * fcSpeed * dt;
       camPos.z += (vz / len3) * fcSpeed * dt;
     }
+  } else if (streetVehicleFleet && streetVehicleFleet.inVehicle) {
+    // Skip on-foot movement; the fleet controller updates the car later this frame.
   } else if (inLambo) {
     updateLambo(dt);
   } else if (inBus) {
@@ -12565,6 +12670,8 @@ function animate() {
       if (stEl) stEl.textContent = `Wohnpalais Rathenauplatz 2+2a · ${wohnpalaisState.floorLabel}`;
     }
   }
+
+  if (streetVehicleFleet) streetVehicleFleet.update(dt, keys);
 
   const lim = 19000;
   player.x = Math.max(-lim, Math.min(lim, player.x));
