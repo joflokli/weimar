@@ -1066,6 +1066,9 @@ function createWeimarLamborghini(input) {
 (function (global) {
   'use strict';
 
+  // Three.js kommt als ES-Modul (kein globales THREE): die Factory injiziert es.
+  let THREE = global.THREE;
+
   const DEFAULT_VEHICLES = [
     {
       id: 'golf_mk5',
@@ -1278,7 +1281,7 @@ function createWeimarLamborghini(input) {
     if (!options || !options.THREE || !options.scene) {
       throw new Error('Vehicle fleet needs THREE and scene.');
     }
-    const THREE = options.THREE;
+    if (options.THREE) THREE = options.THREE;
     const scene = options.scene;
     const defs = options.vehicles || DEFAULT_VEHICLES;
     const cars = [];
@@ -1338,9 +1341,8 @@ function createWeimarLamborghini(input) {
       visual.position.z -= centre.z;
       visual.updateMatrixWorld(true);
 
-      // Mark headlamp and tail-lamp materials for night/braking glow when present.
-      setPartEmissive(visual, /(head.?light|head.?lamp|scheinwerfer)/i, 0xfff1d0, 0);
-      setPartEmissive(visual, /(tail.?light|brake.?light|r[uü]cklicht)/i, 0xff1717, 0.15);
+      // Leucht-Materialien sind prozedural benannt (headlight/taillight/
+      // brakelight/reverselight) und werden direkt von updateVisuals erfasst.
 
       const wheels = [];
       const wheelDefs = def.wheelNodes || {};
