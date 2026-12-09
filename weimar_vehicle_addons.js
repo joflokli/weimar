@@ -319,21 +319,25 @@
       return { y, pitch, roll };
     }
 
-    function parkNear(anchorX, anchorZ, anchorYaw) {
+    function parkNear(anchorX, anchorZ, anchorYaw, customOffsets) {
       // Hide the current fleet first so a reload/rebuild does not collide with its old positions.
       for (const car of cars) car.root.visible = false;
-      const offsets = [
+      const ring = [
         [-7.0, 0], [7.0, 0], [0, 7.0], [0, -7.0],
         [-12.0, 5.0], [12.0, 5.0], [-12.0, -5.0], [12.0, -5.0],
         [-18.0, 0], [18.0, 0], [0, 13.0], [0, -13.0],
         [-5.0, 12.0], [5.0, 12.0], [-5.0, -12.0], [5.0, -12.0]
       ];
+      // Optional: explicit side-by-side row (e.g. street parking); ring as fallback.
+      const row = Array.isArray(customOffsets) && customOffsets.length ? customOffsets : null;
+      const offsets = row || ring;
       let parked = 0;
       const s = Math.sin(anchorYaw), c = Math.cos(anchorYaw);
       for (let i = 0; i < cars.length; i++) {
         const car = cars[i];
         const preferred = car.def.spawnOffset || offsets[i % offsets.length];
-        const tries = [preferred, ...offsets.filter(o => o !== preferred)];
+        const tries = [preferred, ...offsets.filter(o => o !== preferred),
+          ...(row ? ring.filter(o => o !== preferred) : [])];
         let placed = false;
         for (const [dx, dz] of tries) {
           const x = anchorX + dx * c + dz * s;

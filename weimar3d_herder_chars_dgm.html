@@ -462,6 +462,7 @@ let inBus = false;
 let busMovedByPlayer = false;
 let lambo = null;
 let streetVehicleFleet = null;
+let atriumParkingAnchor = null;   // Parkreihe am Weimar Atrium (Friedensstrasse)
 let inLambo = false;
 let lamboMovedByPlayer = false;
 let lamboBraking = false;
@@ -4879,6 +4880,16 @@ function buildJobcenter(group, b, spec, fh) {
 function buildWeimarAtrium(group, b, spec, fh) {
   const M = schlossMaterials();
   const shape = shapeFromBuilding(b);
+  { // Parkreihe "Zusatzfahrzeuge" an der Suedfassade (Friedensstrasse) erfassen
+    const bd = boundsOf(b.outer);
+    const longX = bd.dx >= bd.dy;
+    atriumParkingAnchor = {
+      x: bd.cx,
+      z: -bd.cy + bd.dy * 0.5 + 4.5,
+      yaw: longX ? Math.PI * 0.5 : 0,
+      longX
+    };
+  }
   const h = b.height || 16.5;
   const plinthDepth = Math.max(1.8, fh.avgY - fh.minY + 1.8);
 
@@ -7271,6 +7282,7 @@ function clearWorld() {
   schlossEastGate = null;
   schlossTowerPos = null;
   sternbrueckeAxis = null;
+  atriumParkingAnchor = null;
   if (bauhausCampus) { bauhausCampus.dispose(); bauhausCampus = null; }
   if (historischerFriedhof) { historischerFriedhof.dispose(); historischerFriedhof = null; }
   bauhausWalkableSurfaces = [];
@@ -11150,10 +11162,16 @@ async function initializeStreetVehicleFleet() {
     streetVehicleLoadCount = result.loaded;
   }
 
-  const parked = lambo
-    ? streetVehicleFleet.parkNear(lambo.x, lambo.z, lambo.yaw)
-    : 0;
-  status(`Zusatzfahrzeuge geladen: ${streetVehicleLoadCount} · geparkt: ${parked}`);
+  let parked = 0;
+  if (atriumParkingAnchor) {
+    const a = atriumParkingAnchor;
+    // Nebeneinander in einer Reihe entlang der Strasse (6.5 m Abstand), Ring als Fallback
+    const row = [[0, -9.75], [0, -3.25], [0, 3.25], [0, 9.75]];
+    parked = streetVehicleFleet.parkNear(a.x, a.z, a.yaw, row);
+  } else if (lambo) {
+    parked = streetVehicleFleet.parkNear(lambo.x, lambo.z, lambo.yaw);
+  }
+  status(`Zusatzfahrzeuge geladen: ${streetVehicleLoadCount} · geparkt: ${parked}${atriumParkingAnchor ? ' · Parkreihe: Weimar Atrium' : ''}`);
 }
 
 function enterLambo() {
