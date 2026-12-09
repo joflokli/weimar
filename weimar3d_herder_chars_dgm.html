@@ -2382,6 +2382,7 @@ function drawPixelWindow(ctx, x, y, w, h, opts = {}) {
 let schlossMats = null;
 let schlossEastGate = null;
 let schlossTowerPos = null;
+let sternbrueckeAxis = null;
 
 function schlossMaterials() {
   if (schlossMats) return schlossMats;
@@ -4521,23 +4522,70 @@ function buildGerber3(group, b, spec, fh) {
 // True 60 m bank-level limestone bridge over the Ilm, ~30 m of flat park forecourt
 // in front of the East Wing, and the 2 sandstone sphere pillars right at the East bank
 // where it meets Über dem Kegeltor / Leibnizallee.
-function buildSternbruecke() {
-  const M = schlossMaterials();
+// Official OSM Sternbrücke axis (WAY 227399968 / WAY 414564282):
+// Dynamically snaps to the loaded OSM bridge way, with exact official OSM GPS fallback.
+function resolveSternbrueckeAxis(roadWays) {
+  let [wX, wZ] = llToXZ(50.9804071, 11.3332417); // OSM West abutment
+  let [eX, eZ] = llToXZ(50.9801260, 11.3350239); // OSM East end (Leibnizallee / Über dem Kegeltor)
+  const [appX, appZ] = llToXZ(50.980464, 11.332910); // Stadtschloss East terrace wall (WAY 13310153)
 
-  // Straight ray directly out of the Stadtschloss East Wing Ionic Loggia center across the Ilm
-  const gate = schlossEastGate || { x: 205, z: -108, ux: Math.cos(-0.22), uz: -Math.sin(-0.22) };
-  const ux = gate.ux, uz = gate.uz;
+  if (Array.isArray(roadWays)) {
+    let bestWay = null, bestScore = Infinity;
+    for (const w of roadWays) {
+      const t = w.tags || {};
+      const pts = w.pts;
+      if (!pts || pts.length < 2) continue;
+      const isNamed = t.name === 'Sternbrücke';
+      const isBridge = !!(t.bridge && t.bridge !== 'no');
+      if (!isNamed && !isBridge) continue;
+      const a = pts[0], b = pts[pts.length - 1];
+      const ax = a.x, az = -a.y, bx = b.x, bz = -b.y;
+      const segLen = Math.hypot(bx - ax, bz - az);
+      if (segLen < 25) continue;
+      // Check proximity of OSM bridge centerline to the real Sternbrücke Ilm crossing (~270, -95.5)
+      const d2 = distToSegmentSq(270.1, -95.5, ax, az, bx, bz);
+      if (d2 < 22 * 22 && d2 < bestScore) {
+        bestScore = d2;
+        bestWay = { ax, az, bx, bz };
+      }
+    }
+    if (bestWay) {
+      if (bestWay.bx >= bestWay.ax) {
+        wX = bestWay.ax; wZ = bestWay.az; eX = bestWay.bx; eZ = bestWay.bz;
+      } else {
+        wX = bestWay.bx; wZ = bestWay.bz; eX = bestWay.ax; eZ = bestWay.az;
+      }
+    }
+  }
+
+  const dx = eX - wX, dz = eZ - wZ;
+  const osmLen = Math.hypot(dx, dz) || 1;
+  const ux = dx / osmLen, uz = dz / osmLen;
   const yaw = -Math.atan2(uz, ux);
 
-  // Intersect ray with the Ilm centerline
-  let tRiver = 62;
-  for (let t = 25; t < 110; t += 0.5) {
-    const px = gate.x + ux * t, pz = gate.z + uz * t;
-    if (ilmClosest(px, pz).dist < 1.5) { tRiver = t; break; }
+  // Intersect exact OSM Sternbrücke centerline with the Ilm river centerline
+  let tRiver = 22.5, bestRiverDist = Infinity;
+  for (let t = -15; t <= osmLen; t += 0.25) {
+    const px = wX + ux * t, pz = wZ + uz * t;
+    const d = ilmClosest(px, pz).dist;
+    if (d < bestRiverDist) { bestRiverDist = d; tRiver = t; }
   }
-  const cx = gate.x + ux * tRiver, cz = gate.z + uz * tRiver;
-
+  const cx = wX + ux * tRiver, cz = wZ + uz * tRiver;
   const bridgeHalf = 29; // 58 m stone bridge centered over the Ilm & riverbanks
+  const uWestStart = Math.min(-bridgeHalf - 4, (appX - cx) * ux + (appZ - cz) * uz);
+  const uEastEnd = Math.max(bridgeHalf + 34, osmLen - tRiver);
+
+  return { cx, cz, ux, uz, yaw, wX, wZ, eX, eZ, bridgeHalf, uWestStart, uEastEnd };
+}
+
+function buildSternbruecke(roadWays) {
+  const M = schlossMaterials();
+
+  // Align directly to the official OSM Sternbrücke centerline (instead of Stadtschloss bbox center)
+  const axis = resolveSternbrueckeAxis(roadWays);
+  sternbrueckeAxis = axis;
+  const { cx, cz, ux, uz, yaw, bridgeHalf, uWestStart, uEastEnd } = axis;
+
   const wHalf = 3.5;     // 7.0 m wide
   const wx = cx - ux * bridgeHalf, wz = cz - uz * bridgeHalf;
   const ex = cx + ux * bridgeHalf, ez = cz + uz * bridgeHalf;
@@ -4642,9 +4690,9 @@ function buildSternbruecke() {
   };
 
   // West cobblestone park forecourt path: from Stadtschloss East Wing Portal -> West Bridge Abutment
-  terrainPath(-tRiver + 0.5, -bridgeHalf, 'west');
+  terrainPath(uWestStart, -bridgeHalf, 'west');
   // East cobblestone road: from East Bridge Pillars -> straight onto Über dem Kegeltor / Leibnizallee
-  terrainPath(bridgeHalf, bridgeHalf + 34, 'east');
+  terrainPath(bridgeHalf, uEastEnd, 'east');
 
   // 5. Easter Egg: 楨敏旬 (Yang Minjing, Google-Maps-Contributor) - schwarzes Polo,
   //    schwarze Haare, Brille, Rucksack, Kamera in beiden Handen, Blick richtung Altstadt
@@ -7209,6 +7257,7 @@ function clearWorld() {
   schlossMats = null;
   schlossEastGate = null;
   schlossTowerPos = null;
+  sternbrueckeAxis = null;
   for (const o of worldObjects) {
     scene.remove(o);
     if (genericMats && genericMats.includes(o.material)) o.geometry.dispose();
@@ -7469,7 +7518,10 @@ function buildRoads(roadWays) {
     if (Math.hypot(midX - 170, midZ + 115) < 42 || Math.hypot(midX - 132, midZ + 79) < 16) continue;
 
     const isBridge = !!(t.bridge && t.bridge !== 'no');
-    if (isBridge && Math.hypot(midX - 273, midZ + 96) < 25) continue;
+    if (isBridge && (
+      Math.hypot(midX - 273, midZ + 96) < 25 ||
+      (sternbrueckeAxis && distToSegmentSq(midX, midZ, sternbrueckeAxis.wX, sternbrueckeAxis.wZ, sternbrueckeAxis.eX, sternbrueckeAxis.eZ) < 8 * 8)
+    )) continue;
 
     const sampled = [];
     for (let i = 0; i < pts.length - 1; i++) {
@@ -7856,12 +7908,18 @@ function detectCurrentStreet(x, z) {
   const py = -z;
   const cx = Math.floor(x / SCELL), cy = Math.floor(py / SCELL);
 
-  // 0. Exact Sternbrücke deck corridor & Leibnizallee East approach
-  const gEast = schlossEastGate || { x: 205, z: -108, ux: Math.cos(-0.22), uz: -Math.sin(-0.22) };
-  const sbX0 = gEast.x + gEast.ux * 32, sbZ0 = gEast.z + gEast.uz * 32;
-  const sbX1 = gEast.x + gEast.ux * 92, sbZ1 = gEast.z + gEast.uz * 92;
-  if (distToSegmentSq(x, z, sbX0, sbZ0, sbX1, sbZ1) < 6 * 6) return 'Sternbrücke';
-  if (x >= sbX1 && x <= 780 && distToSegmentSq(x, z, sbX1, sbZ1, sbX1 + gEast.ux * 450, sbZ1 + gEast.uz * 450) < 22 * 22) return 'Leibnizallee';
+  // 0. Exact Sternbrücke deck corridor & Leibnizallee East approach (aligned to OSM Sternbrücke)
+  const sb = sternbrueckeAxis;
+  if (sb) {
+    if (distToSegmentSq(x, z, sb.wX, sb.wZ, sb.eX, sb.eZ) < 6 * 6) return 'Sternbrücke';
+    if (x >= sb.eX && x <= 780 && distToSegmentSq(x, z, sb.eX, sb.eZ, sb.eX + sb.ux * 450, sb.eZ + sb.uz * 450) < 22 * 22) return 'Leibnizallee';
+  } else {
+    const gEast = schlossEastGate || { x: 205, z: -108, ux: Math.cos(-0.22), uz: -Math.sin(-0.22) };
+    const sbX0 = gEast.x + gEast.ux * 32, sbZ0 = gEast.z + gEast.uz * 32;
+    const sbX1 = gEast.x + gEast.ux * 92, sbZ1 = gEast.z + gEast.uz * 92;
+    if (distToSegmentSq(x, z, sbX0, sbZ0, sbX1, sbZ1) < 6 * 6) return 'Sternbrücke';
+    if (x >= sbX1 && x <= 780 && distToSegmentSq(x, z, sbX1, sbZ1, sbX1 + gEast.ux * 450, sbZ1 + gEast.uz * 450) < 22 * 22) return 'Leibnizallee';
+  }
 
   // 1. Named plaza/bridge zones right under the player (Burgplatz, Sternbrücke, Marktplatz...)
   for (const wz of WEIMAR_ZONES) {
@@ -8202,7 +8260,7 @@ async function build(data) {
   } else if (typeof window.createWohnpalaisRathenauplatz !== 'function') {
     console.warn('weimar_wohnpalais.js nicht geladen (muss im selben Ordner wie die HTML liegen!)');
   }
-  buildSternbruecke();
+  buildSternbruecke(roadWays);
   buildRoads(roadWays);
   buildTrees(osmTrees);
   setMenuProgress(95, 'Initialisiere Linienbus & Haltestellen …', 'Linie 2 (Goetheplatz – Shakespearestraße – Bodelschwinghstraße)');
