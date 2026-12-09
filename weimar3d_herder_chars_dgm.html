@@ -257,6 +257,8 @@ body.in-menu #ui,body.in-menu #compass,body.in-menu #mini,body.in-menu #streetba
 <script src="weimar_dgm_data.js"></script>
 <script src="weimar_wohnpalais.js"></script>
 <script src="weimar_lambo.js"></script>
+<script src="weimar_bauhaus_campus.js"></script>
+<script src="weimar_bauhaus_interiors.js"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <script type="module">
 import * as THREE from 'three';
@@ -1604,6 +1606,9 @@ const FAST_TRAVEL = [
     ]
   }
 ];
+if (window.WeimarBauhausCampus && typeof window.WeimarBauhausCampus.getFastTravelGroup === 'function') {
+  FAST_TRAVEL.push(window.WeimarBauhausCampus.getFastTravelGroup());
+}
 
 function pixelCanvasTexture(kind, spec) {
   const canvas = document.createElement('canvas');
@@ -7258,6 +7263,10 @@ function clearWorld() {
   schlossEastGate = null;
   schlossTowerPos = null;
   sternbrueckeAxis = null;
+  if (bauhausCampus) { bauhausCampus.dispose(); bauhausCampus = null; }
+  bauhausWalkableSurfaces = [];
+  bauhausInteriorColliders = [];
+  bauhausLastState = null;
   for (const o of worldObjects) {
     scene.remove(o);
     if (genericMats && genericMats.includes(o.material)) o.geometry.dispose();
@@ -8044,8 +8053,54 @@ function blockedByLambo(wx, wz, feet, radius = 0.35) {
 }
 
 
+let bauhausCampus = null;
+let bauhausWalkableSurfaces = [];
+let bauhausInteriorColliders = [];
+let bauhausLastState = null;
+
+function sampleBauhausWalkable(x, z, curY, isWheelchair) {
+  let bestY = -Infinity;
+  let allowBelow = false;
+  for (const q of bauhausWalkableSurfaces) {
+    if (isWheelchair && !q.wheelchairAllowed) continue;
+    const dx = x - q.cx, dz = z - q.cz;
+    const u = dx * q.ux + dz * q.uz;
+    const v = dx * q.vx + dz * q.vz;
+    if (Math.abs(u) > q.halfU || Math.abs(v) > q.halfV) continue;
+    let y = q.y0;
+    if (q.slopeAxis === 'u') {
+      const t = Math.max(0, Math.min(1, (u + q.halfU) / Math.max(1e-4, q.halfU * 2)));
+      y = q.y0 + (q.y1 - q.y0) * t;
+    } else if (q.slopeAxis === 'v') {
+      const t = Math.max(0, Math.min(1, (v + q.halfV) / Math.max(1e-4, q.halfV * 2)));
+      y = q.y0 + (q.y1 - q.y0) * t;
+    }
+    if (q.multiStory && y > curY + 0.95) continue;
+    if (y > bestY) {
+      bestY = y;
+      allowBelow = !!q.allowBelowTerrain;
+    }
+  }
+  return { y: bestY, allowBelow };
+}
+
+function blockedByBauhausInterior(x, z, feet, radius = 0.35) {
+  if (!bauhausInteriorColliders.length || flying) return false;
+  for (const c of bauhausInteriorColliders) {
+    if (feet + 1.65 <= c.yMin || feet >= c.yMax - 0.12) continue;
+    if (bauhausCampus && bauhausCampus.isColliderPassable(c)) continue;
+    const dx = x - c.cx, dz = z - c.cz;
+    const u = dx * c.ux + dz * c.uz;
+    const v = dx * c.vx + dz * c.vz;
+    if (Math.abs(u) < c.halfU + radius && Math.abs(v) < c.halfV + radius) return true;
+  }
+  return false;
+}
+
+
 function blocked(x, z, feet = player.y, radius = 0.35) {
   if (blockedByBus(x, z, feet, radius)) return true;
+  if (blockedByBauhausInterior(x, z, feet, radius)) return true;
   if (blockedByWalkableSurfaces(x, z, feet, radius)) return true;
   if (blockedByInteriorWalls(x, z, feet, Math.min(radius, 0.26))) return true;
   if (blockedByLambo(x, z, feet, radius)) return true;
@@ -8211,6 +8266,19 @@ async function build(data) {
       }
     }
   }
+  if (window.WeimarBauhausCampus && typeof window.WeimarBauhausCampus.createBauhausCampusManager === 'function') {
+    bauhausCampus = window.WeimarBauhausCampus.createBauhausCampusManager({
+      THREE,
+      scene,
+      groundY: terrainHeight,
+      llToXZ,
+      maxAnisotropy: renderer.capabilities.getMaxAnisotropy(),
+      registerWalkableQuad: q => bauhausWalkableSurfaces.push(q),
+      registerInteriorCollider: c => bauhausInteriorColliders.push(c)
+    });
+  }
+
+
   let count = 0, seen = 0, landmarkCount = 0;
   for (const w of list) {
     if (w.skip) continue;
@@ -8224,15 +8292,25 @@ async function build(data) {
     const b = { id, outer, holes, height, tags, spec };
 
     try {
-      if (isLandmark) {
+      const buwSpec = bauhausCampus ? bauhausCampus.matchOsmBuilding(id, tags, outer) : null;
+      let skipOuterAabb = !!(spec && spec.noAabb);
+      let effectiveHeight = height;
+      if (buwSpec) {
+        const res = bauhausCampus.mountOsmBuilding(b, buwSpec);
+        if (res) {
+          effectiveHeight = res.height || height;
+          if (res.skipOuterCollider) skipOuterAabb = true;
+        }
+        landmarkCount++;
+      } else if (isLandmark) {
         worldObjects.push(addLandmarkBuilding(b, spec));
         landmarkCount++;
       } else {
         addGenericBuilding(b);
       }
-      if (!(spec && spec.noAabb)) {
+      if (!skipOuterAabb) {
         const bb = boundsOf(outer);
-        const obj = { userData: { bb: { minX: bb.minX, maxX: bb.maxX, minZ: -bb.maxY, maxZ: -bb.minY }, height, outer, holes, top: footprintHeights(b).avgY + height } };
+        const obj = { userData: { bb: { minX: bb.minX, maxX: bb.maxX, minZ: -bb.maxY, maxZ: -bb.minY }, height: effectiveHeight, outer, holes, top: footprintHeights(b).avgY + effectiveHeight } };
         addToGrid(obj, bb.minX, bb.maxX, -bb.maxY, -bb.minY);
       }
       buildings.push(b);
@@ -8252,6 +8330,7 @@ async function build(data) {
   }
   setMenuProgress(88, 'Erzeuge Straßen, Brücken & Bäume …', `${roadWays.length.toLocaleString('de-DE')} Straßenabschnitte · ${osmTrees.length.toLocaleString('de-DE')} Bäume`);
   await new Promise(r => setTimeout(r, 0));
+  if (bauhausCampus) bauhausCampus.mountMissingFallbacks();
   flushTiles();
   if (!wohnpalaisRuntime && typeof window.createWohnpalaisRathenauplatz === 'function') {
     const [wpX, wpZ] = llToXZ(50.986242, 11.325337);
@@ -11335,11 +11414,24 @@ window.addEventListener('keydown', e => {
       else { linienbus.setDoorsOpen(true); driverAssistManual = true; status('Fahrer klappt Rollstuhlrampe an Tür 2 aus (G)'); }
     }
   }
+  if (e.code === 'KeyB' && !e.repeat && bauhausCampus) {
+    const on = bauhausCampus.toggleAccessibilityOverlay();
+    status(`Bauhaus-Campus Barrierefreiheits-Overlay: ${on ? 'AN (B)' : 'AUS (B)'}`);
+  }
+  if (/^Digit[0-4]$/.test(e.code) && !e.repeat && !inBus && bauhausCampus) {
+    const msg = bauhausCampus.handleFloorDigit(parseInt(e.code.slice(5), 10));
+    if (msg) { status(msg); return; }
+  }
+
   if (e.code === 'KeyE' && !e.repeat && !freeCam) {
     if (inLambo) { exitLambo(); return; }
     else if (!inBus && lambo && lambo.isNearPlayer(player.x, player.z)) { enterLambo(); return; }
     if (inBus) exitBus();
-    else if (linienbus && linienbus.isNearPlayer(player.x, player.z)) toggleBusModal(true);
+    else if (bauhausCampus) {
+      const msg = bauhausCampus.handleInteractKey(player);
+      if (msg) { status(msg); return; }
+      if (linienbus && linienbus.isNearPlayer(player.x, player.z)) toggleBusModal(true);
+    } else if (linienbus && linienbus.isNearPlayer(player.x, player.z)) toggleBusModal(true);
     else if (wohnpalaisRuntime && (wohnpalaisState.nearElevator || wohnpalaisState.inElevator)) {
       const ly = player.y - wohnpalaisRuntime.baseY;
       let pFloor = 1, bestD = Infinity;
@@ -12327,6 +12419,7 @@ function animate() {
     }
     movedDist = Math.hypot(player.x - prevX, player.z - prevZ);
 
+    const buwFloor = sampleBauhausWalkable(player.x, player.z, player.y, currentChar.wheelchair);
     const roof = buildingAt(player.x, player.z);
     let busRoofY = -Infinity;
     if (linienbus && !inBus) {
@@ -12336,7 +12429,8 @@ function animate() {
         if (player.y >= linienbus.y + BUS_HEIGHT - 0.35) busRoofY = linienbus.y + BUS_HEIGHT;
       }
     }
-    const gy = Math.max(groundY(player.x, player.z, player.y),
+    const baseTerrain = buwFloor.allowBelow ? -Infinity : groundY(player.x, player.z, player.y);
+    const gy = Math.max(baseTerrain, buwFloor.y,
       roof && player.y >= roof.userData.top - 0.35 ? roof.userData.top : -Infinity,
       busRoofY);
     if (flying) {
@@ -12354,6 +12448,19 @@ function animate() {
       }
     }
   }
+
+  if (bauhausCampus) {
+    bauhausLastState = bauhausCampus.update(dt, player, currentChar.wheelchair, flying);
+    if (!inBus && bauhausLastState && bauhausLastState.promptText) {
+      const bp = $('busPrompt');
+      if (bp) { bp.textContent = bauhausLastState.promptText; bp.style.display = 'block'; }
+    }
+    if (bauhausLastState && bauhausLastState.inBuilding && bauhausLastState.floorLabel) {
+      const sn = $('streetName');
+      if (sn) sn.textContent = bauhausLastState.floorLabel;
+    }
+  }
+
 
   if (!inBus || freeCam) updateBus(dt);
   if (!inLambo || freeCam) updateLambo(dt);
