@@ -741,39 +741,18 @@ function createWohnpalaisRathenauplatz(input) {
       batch.addBox(mats.ledGlow, lx - 0.75, lx + 0.75, Y_EG - SLAB_T - 0.08, Y_EG - SLAB_T - 0.02, lz - 0.1, lz + 0.1);
     }
   }
-  const addParkedCar = (cx, cz, bodyMat, carId, yaw) => {
-    // Echte Prozeduralmodelle aus cars.js (createWeimarVehicleModel),
-    // Fallback: bisheriges Kistenauto aus Batch-Boxen.
-    let placed = false;
-    if (carId) {
-      const g = typeof window !== "undefined" ? window : globalThis;
-      if (typeof g.createWeimarVehicleModel === "function") {
-        const made = g.createWeimarVehicleModel(carId, THREE);
-        if (made && made.visual) {
-          made.visual.position.set(cx, Y_TG, cz);
-          if (yaw) made.visual.rotation.y = yaw;
-          group.add(made.visual);
-          placed = true;
-        }
-      }
-    }
-    if (!placed) {
-      batch.addBox(bodyMat, cx - 0.9, cx + 0.9, Y_TG + 0.34, Y_TG + 0.92, cz - 2.15, cz + 2.15);
-      batch.addBox(bodyMat, cx - 0.78, cx + 0.78, Y_TG + 0.92, Y_TG + 1.42, cz - 1.05, cz + 1.15);
-      batch.addBox(mats.glass, cx - 0.74, cx + 0.74, Y_TG + 0.95, Y_TG + 1.38, cz - 1.12, cz + 1.22);
-      for (const wx of [-0.88, 0.88]) {
-        for (const wz of [-1.35, 1.35]) {
-          batch.addBox(mats.darkMetal, cx + wx - 0.14, cx + wx + 0.14, Y_TG, Y_TG + 0.56, cz + wz - 0.28, cz + wz + 0.28);
-        }
-      }
-    }
-    regWallCollider(cx - 0.95, cx + 0.95, Y_TG, Y_TG + 1.5, cz - 2.2, cz + 2.2);
-  };
-  // Stellplaetze: vordere Reihe (Nordwand, Bug zur Wand), hintere Reihe (Suedwand)
-  addParkedCar(-5.2, Z_7 + 3, mats.carBodyA, "bmw_x5_e53", Math.PI);
-  addParkedCar(8.4, Z_7 + 3, mats.carBodyC, "ford_transit_2020", Math.PI);
-  addParkedCar(-12.2, Z_1 - 3.1, mats.carBodyB, "mercedes_s_w223", 0);
-  addParkedCar(11.6, Z_1 - 3.1, mats.carBodyA, "golf_mk5", 0);
+  // Tiefgarage: 4 Stellplaetze als fahrbare Fleet-Autos (cars.js), die im
+  // Hauptscript per fleet.setPose hier hingeparkt werden. Weltkoordinaten
+  // inkl. Bodenhoehe (baseY + Y_TG), Front +Z, Bug zur jeweiligen Wand.
+  const garageSpots = [
+    { lx: -5.2, lz: Z_7 + 3, lyaw: Math.PI },
+    { lx: 8.4, lz: Z_7 + 3, lyaw: Math.PI },
+    { lx: -12.2, lz: Z_1 - 3.1, lyaw: 0 },
+    { lx: 11.6, lz: Z_1 - 3.1, lyaw: 0 }
+  ].map(s => {
+    const w = toWorld(s.lx, s.lz);
+    return { x: w.wx, y: baseY + Y_TG, z: w.wz, yaw: s.lyaw + rotY };
+  });
   addSegmentedWall("x", 4.05, -5.2, 4.1, Y_TG, Y_EG - SLAB_T, 0.22, mats.garageWall, [
     { c: 0.9, w: 1.05, door: true, doorMat: mats.doorFire, doorLabel: "T30-RS Tiefgarage -> Treppenhaus" }
   ]);
@@ -1699,6 +1678,7 @@ batch.addBox(mats.extPlinth, X_F, X_D, Y_EG - SLAB_T, Y_EG - 0.02, Z_7, Z_2);
     worldMaxX,
     worldMinZ,
     worldMaxZ,
+    garageSpots,
     doors,
     elevator,
     isDoorOpen,

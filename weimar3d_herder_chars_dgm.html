@@ -11197,7 +11197,19 @@ async function initializeStreetVehicleFleet() {
     console.log('[Weimar vehicles] Kein Atrium-Anker im Kartendatenstz - Parkreihe stattdessen am Lamborghini (Rathenauplatz).');
     parked = streetVehicleFleet.parkNear(lambo.x, lambo.z, lambo.yaw);
   }
-  status(`Zusatzfahrzeuge geladen: ${streetVehicleLoadCount} · geparkt: ${parked}${atriumParkingAnchor ? ' · Parkreihe: Weimar Atrium' : ''}`);
+  // Fahrbarer Fuhrpark in die Tiefgarage des Wohnpalais umziehen lassen
+  // (dieselben Autos wie die Atrium-Reihe - nur andere Stellplaetze;
+  //  fehlt das Wohnpalais, bleiben alle in der Atrium-Parkreihe).
+  let garageParked = 0;
+  if (wohnpalaisRuntime && Array.isArray(wohnpalaisRuntime.garageSpots)) {
+    const garageIds = ['bmw_x5_e53', 'ford_transit_2020', 'mercedes_s_w223', 'golf_mk5'];
+    wohnpalaisRuntime.garageSpots.forEach((sp, i) => {
+      const id = garageIds[i];
+      if (id && streetVehicleFleet.setPose(id, sp.x, sp.y, sp.z, sp.yaw)) garageParked++;
+    });
+    console.log('[Weimar vehicles] Tiefgarage Wohnpalais: ' + garageParked + ' von ' + wohnpalaisRuntime.garageSpots.length + ' geparkt.');
+  }
+  status(`Zusatzfahrzeuge geladen: ${streetVehicleLoadCount} · geparkt: ${parked}${atriumParkingAnchor ? ' · Parkreihe: Weimar Atrium' : ''}${garageParked ? ' · Tiefgarage Wohnpalais: ' + garageParked : ''}`);
 }
 
 function enterLambo() {
