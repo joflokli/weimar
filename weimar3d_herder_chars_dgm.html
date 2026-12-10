@@ -257,6 +257,7 @@ body.in-menu #ui,body.in-menu #compass,body.in-menu #mini,body.in-menu #streetba
 <script src="weimar_dgm_data.js"></script>
 <script src="weimar_wohnpalais.js"></script>
 <script src="cars.js"></script>
+<script src="weimar_carriages.js"></script>
 <script src="weimar_bauhaus_campus.js"></script>
 <script src="weimar_bauhaus_interiors.js"></script>
 <script src="weimar_historischer_friedhof.js"></script>
@@ -304,8 +305,12 @@ function isTimeFrozen() {
   return gameState !== 'playing' || !hasSelectedCharacter || conOpen || isCharModalOpen() || isPauseMenuOpen();
 }
 
+function isCarriageModalOpen() {
+  return streetVehicleFleet?.isModalOpen?.() ?? false;
+}
+
 function isSimFrozen() {
-  return gameState !== 'playing' || !hasSelectedCharacter || conOpen || isCharModalOpen() || isPauseMenuOpen();
+  return isTimeFrozen() || isCarriageModalOpen();
 }
 
 function setMenuProgress(pct, text, sub) {
@@ -1629,7 +1634,10 @@ const FAST_TRAVEL = [
       { id:'dnt', name:'Deutsches Nationaltheater', lat:50.9795, lon:11.3245, landmarkId:22719769 },
       { id:'schloss', name:'Stadtschloss & Herderkirche', lat:50.9806, lon:11.3316, landmarkId:1535311 },
       { id:'wohnpalais', name:'Wohnpalais (Rathenauplatz 2+2a)', lat:50.98611, lon:11.32536 },
-      { id:'goethe', name:'Goethes Wohnhaus (Frauenplan)', lat:50.9776, lon:11.3287, landmarkId:3145143 }
+      { id:'goethe', name:'Goethes Wohnhaus (Frauenplan)', lat:50.9776, lon:11.3287, landmarkId:3145143 },
+      { id:'eisfeld', name:'Eisfeld 12 (Sächsischer Hof · E-Kutsche)', lat:50.980635, lon:11.328712 },
+      { id:'anna_amalia', name:'Anna Amalia Bibliothek (Platz d. Demokratie)', lat:50.9788, lon:11.3320, landmarkId:54149561 },
+      { id:'gartenhaus_ft', name:'Goethes Gartenhaus (Ilmpark)', lat:50.9761, lon:11.3369, landmarkId:29463016 }
     ]
   },
   {
@@ -11363,8 +11371,7 @@ async function initializeStreetVehicleFleet() {
     setPlayerVisible: visible => {
       if (playerRoot) playerRoot.visible = !!visible && thirdPerson;
     },
-    canEnter: () => gameState === 'playing' && hasSelectedCharacter &&
-      !inBus && !inLambo && !freeCam,
+    canEnter: () => !isSimFrozen() && !inBus && !inLambo && !freeCam && !mapOpen && !busModalOpen,
     isThirdPerson: () => thirdPerson,
     getNightFactor: () => busNightFactor,
     updateStreetBar,
@@ -11386,7 +11393,8 @@ async function initializeStreetVehicleFleet() {
     },
     clearPrompt: () => {
       const el = $('busPrompt');
-      if (el && el.textContent.startsWith('E ·') && el.textContent.includes(' fahren ·')) {
+      if (el && el.textContent.startsWith('E ·') &&
+          (el.textContent.includes(' fahren ·') || el.textContent.endsWith('(Kutscher / Fahrgast / Modus)'))) {
         el.style.display = 'none';
       }
     },
@@ -11524,6 +11532,7 @@ async function initializeStreetVehicleFleet() {
     });
     console.log('[Weimar vehicles] Tiefgarage Wohnpalais: ' + garageParked + ' von ' + wohnpalaisRuntime.garageSpots.length + ' geparkt.');
   }
+  streetVehicleFleet.parkCarriages?.(llToXZ);
   status(`Zusatzfahrzeuge geladen: ${streetVehicleLoadCount} · geparkt: ${parked}${atriumParkingAnchor ? ' · Parkreihe: Weimar Atrium' : ''}${garageParked ? ' · Tiefgarage Wohnpalais: ' + garageParked : ''}`);
 }
 
@@ -11808,7 +11817,7 @@ const canvas = renderer.domElement;
 canvas.tabIndex = 0;
 
 function requestCanvasPointerLock() {
-  if (gameState !== 'playing' || !hasSelectedCharacter || conOpen || mapOpen || busModalOpen || isCharModalOpen() || isPauseMenuOpen()) return;
+  if (gameState !== 'playing' || !hasSelectedCharacter || conOpen || mapOpen || busModalOpen || isCharModalOpen() || isPauseMenuOpen() || isCarriageModalOpen()) return;
   try {
     canvas.focus({ preventScroll: true });
     const req = canvas.requestPointerLock && canvas.requestPointerLock();
@@ -11817,7 +11826,7 @@ function requestCanvasPointerLock() {
 }
 
 canvas.addEventListener('click', () => {
-  if (gameState !== 'playing' || !hasSelectedCharacter || isCharModalOpen() || busModalOpen || mapOpen || conOpen || isPauseMenuOpen()) return;
+  if (gameState !== 'playing' || !hasSelectedCharacter || isCharModalOpen() || busModalOpen || mapOpen || conOpen || isPauseMenuOpen() || isCarriageModalOpen()) return;
   resumePointerLockPending = false;
   requestCanvasPointerLock();
 });
@@ -11827,7 +11836,7 @@ document.addEventListener('pointerlockchange', () => {
     resumePointerLockPending = false;
   } else if (wasPointerLocked && viewController && gameState === 'playing' &&
       hasSelectedCharacter && !conOpen && !mapOpen && !busModalOpen &&
-      !isCharModalOpen() && !isPauseMenuOpen() && !viewController.isIntentionalUnlockActive()) {
+      !isCharModalOpen() && !isPauseMenuOpen() && !isCarriageModalOpen() && !viewController.isIntentionalUnlockActive()) {
     viewController.openPauseMenu('menu', false);
   }
   wasPointerLocked = locked;
@@ -11885,6 +11894,7 @@ window.addEventListener('keydown', e => {
     if (gameState !== 'playing' || !hasSelectedCharacter) return;
     e.preventDefault();
     if (isPauseMenuOpen()) viewController.closePauseMenu(false);
+    streetVehicleFleet?.closeModal?.();
     toggleConsole();
     return;
   }
@@ -11901,6 +11911,18 @@ window.addEventListener('keydown', e => {
       e.preventDefault();
       viewController.closePauseMenu(true);
     }
+    return;
+  }
+  if (isCarriageModalOpen()) {
+    if (!e.repeat) {
+      if (e.code === 'KeyE') streetVehicleFleet.closeModal();
+      else if (streetVehicleFleet.handleKeyDown(e)) e.preventDefault();
+    }
+    return;
+  }
+  if (!e.repeat && !mapOpen && !busModalOpen && !isCharModalOpen() &&
+      streetVehicleFleet?.activeVehicle?.isCarriage && streetVehicleFleet.handleKeyDown?.(e)) {
+    e.preventDefault();
     return;
   }
   if (e.code === 'Tab') {
@@ -11996,7 +12018,12 @@ window.addEventListener('keydown', e => {
     }
     if (inLambo) { exitLambo(); return; }
     else if (!inBus && lambo && lambo.isNearPlayer(player.x, player.z)) { enterLambo(); return; }
-    else if (!inBus && streetVehicleFleet && streetVehicleFleet.enterNearest(player.x, player.z)) { return; }
+    else if (!inBus && streetVehicleFleet && streetVehicleFleet.enterNearest(player.x, player.z)) {
+      if (isCarriageModalOpen()) {
+        for (const k in keys) keys[k] = false;
+      }
+      return;
+    }
     if (inBus) exitBus();
     else if (wohnpalaisRuntime && (wohnpalaisState.nearElevator || wohnpalaisState.inElevator)) {
       const ly = player.y - wohnpalaisRuntime.baseY;
@@ -12044,7 +12071,7 @@ window.addEventListener('keydown', e => {
     $('charInfo').textContent =
       `Charakter: ${currentChar.title} · Sicht: ${Math.round(currentChar.vision * 100)} % · ${thirdPerson ? '3. Person' : '1. Person'}`;
   }
-  if (e.code === 'KeyF' && !e.repeat && !inBus && !inLambo) flying = !flying;
+  if (e.code === 'KeyF' && !e.repeat && !inBus && !inLambo && !streetVehicleFleet?.inVehicle) flying = !flying;
   if (e.code === 'Space') e.preventDefault();
 });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
@@ -12071,6 +12098,7 @@ function toggleFastTravel(force) {
 }
 
 function fastTravelTo(place, plz) {
+  if (streetVehicleFleet?.inVehicle && !streetVehicleFleet.exit()) return;
   if (inBus) exitBus();
   if (inLambo) exitLambo(true);
   let tx = (place.lon - LON) * MX;
@@ -13208,13 +13236,13 @@ if (viewController) {
       toggleWorldMap(true);
     },
     onReturnToStartMenu: () => {
+      if (streetVehicleFleet?.inVehicle && !streetVehicleFleet.exit()) return;
       exitPointerLockQuiet();
       toggleBusModal(false);
       toggleWorldMap(false);
       closePlayerFigurenkammer();
       if (inBus) exitBus();
       if (inLambo) exitLambo();
-      if (streetVehicleFleet?.inVehicle) streetVehicleFleet.exit();
       gameState = 'menu';
       document.body.classList.add('in-menu');
       const mm = $('mainMenu');
@@ -13303,7 +13331,13 @@ function run(line) {
       }
     }
   }
-  else if (c === 'help') out = 'tm · tcl · tfc · set time day|morning|night|<0-24> · set timescale <n> · tp <Ort|PLZ|list> · char · help';
+  else if (c === 'kutschen') {
+    const carriages = streetVehicleFleet?.carriages ?? [];
+    out = carriages.length
+      ? carriages.map(car => `${car.def.locationName || car.name}: ${car.getDisplayName()}`).join('\n')
+      : 'Noch keine Kutschen geladen.';
+  }
+  else if (c === 'help') out = 'tm · tcl · tfc · set time day|morning|night|<0-24> · set timescale <n> · tp <Ort|PLZ|list> · char · kutschen · help';
   else out = 'Unbekannter Befehl: ' + c;
   $('log').textContent += '\n> ' + c + '\n' + out;
   $('log').scrollTop = 1e6;

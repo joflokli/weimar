@@ -2680,6 +2680,9 @@ function createWeimarLamborghini(input) {
   }
 
   function buildCarModel(def) {
+    if (def && def.isCarriage && typeof global.buildWeimarCarriageModel === 'function') {
+      return global.buildWeimarCarriageModel(THREE, def);
+    }
     if (def.id === 'mercedes_s_w223') return buildMercedesW223(def);
     if (def.id === 'bmw_x5_e53') return buildBmwX5(def);
     if (def.id === 'ford_transit_2020') return buildFordTransit2025(def);
@@ -2698,10 +2701,21 @@ function createWeimarLamborghini(input) {
     }
     if (options.THREE) THREE = options.THREE;
     const scene = options.scene;
-    const defs = options.vehicles || DEFAULT_VEHICLES;
+    const carriageDefs = (options.includeCarriages !== false && Array.isArray(global.WEIMAR_CARRIAGE_DEFS))
+      ? global.WEIMAR_CARRIAGE_DEFS
+      : [];
+    const defs = options.vehicles
+      ? (options.includeCarriages ? [...options.vehicles, ...carriageDefs] : options.vehicles)
+      : [...DEFAULT_VEHICLES, ...carriageDefs];
     const cars = [];
     let active = null;
     let lastPromptId = '';
+    let lastLlToXZ = typeof options.llToXZ === 'function' ? options.llToXZ : null;
+    let carriageModalCar = null;
+    let carriageModalEl = null;
+    const carriageAudio = typeof global.createWeimarCarriageAudio === 'function'
+      ? global.createWeimarCarriageAudio()
+      : null;
     const sharedContactShadowTex = vMakeContactShadowTex();
 
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -2784,18 +2798,23 @@ function createWeimarLamborghini(input) {
       if (beforeSize.z < 0.1 || beforeSize.x < 0.1 || beforeSize.y < 0.1) {
         throw new Error(`${def.name}: model has invalid dimensions. Check its orientation/export.`);
       }
-      const scale = Number.isFinite(def.modelScale) && def.modelScale > 0
-        ? def.modelScale
-        : def.dimensions.length / beforeSize.z;
-      visual.scale.setScalar(scale);
-      visual.updateMatrixWorld(true);
+      if (!def.isCarriage) {
+        const scale = Number.isFinite(def.modelScale) && def.modelScale > 0
+          ? def.modelScale
+          : def.dimensions.length / beforeSize.z;
+        visual.scale.setScalar(scale);
+        visual.updateMatrixWorld(true);
 
-      const box = new THREE.Box3().setFromObject(visual);
-      const centre = box.getCenter(new THREE.Vector3());
-      visual.position.x -= centre.x;
-      visual.position.y -= box.min.y;
-      visual.position.z -= centre.z;
-      visual.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(visual);
+        const centre = box.getCenter(new THREE.Vector3());
+        visual.position.x -= centre.x;
+        visual.position.y -= box.min.y;
+        visual.position.z -= centre.z;
+        visual.updateMatrixWorld(true);
+      } else {
+        visual.position.y -= Math.min(0, before.min.y);
+        visual.updateMatrixWorld(true);
+      }
 
       // Soft contact shadow grounded under each vehicle
       const d = def.dimensions;
@@ -2870,6 +2889,7 @@ function createWeimarLamborghini(input) {
             node,
             spinNode,
             front: corner === 'fl' || corner === 'fr',
+            wheelRadius: Number(node.userData && node.userData.wheelRadius) || Number(def.wheelRadius || 0.34),
             spinAxis: (def.wheelSpinAxis || 'x'),
             steerAxis: (def.wheelSteerAxis || 'y'),
             baseSpin: spinNode.rotation[def.wheelSpinAxis || 'x'],
@@ -2879,6 +2899,7 @@ function createWeimarLamborghini(input) {
         }
       }
 
+      const carriageRig = (visual.userData && visual.userData.carriageRig) || null;
       const p = def.physics;
       const car = {
         id: def.id,
@@ -2887,6 +2908,13 @@ function createWeimarLamborghini(input) {
         body,
         visual,
         def,
+        isCarriage: !!def.isCarriage,
+        carriageRig,
+        carriageMode: def.carriageMode || 'horse',
+        occupancy: 'parked',
+        manualLights: false,
+        routeIdx: 0,
+        stuckTimer: 0,
         dimensions: d,
         physics: p,
         wheels,
@@ -2895,6 +2923,21 @@ function createWeimarLamborghini(input) {
         speed: 0, steerAngle: 0,
         braking: false,
         headlightsOn: false,
+        setCarriageMode(mode) {
+          if (!carriageRig) return car.carriageMode;
+          const nextMode = carriageRig.setMode(mode);
+          car.carriageMode = nextMode;
+          if (typeof carriageRig.makePhysicsForMode === 'function') {
+            car.physics = carriageRig.makePhysicsForMode(nextMode);
+          }
+          return nextMode;
+        },
+        getDisplayName() {
+          if (!car.isCarriage) return car.name;
+          return car.carriageMode === 'motorized'
+            ? `${car.name} (E-Kutsche · ${def.plate || 'WE'})`
+            : `${car.name} (Zweispänner)`;
+        },
         setPose(x, y, z, yaw, pitch = 0, roll = 0) {
           car.x = x; car.y = y; car.z = z; car.yaw = yaw;
           car.pitch = pitch; car.roll = roll;
@@ -2908,25 +2951,31 @@ function createWeimarLamborghini(input) {
         },
         updateVisuals(dt, nightFactor, braking, reversing) {
           const cdt = Math.min(dt, 0.05);
-          const wheelRadius = Number(def.wheelRadius || 0.34);
           for (const w of wheels) {
             if (w.front) w.node.rotation[w.steerAxis] = w.baseSteer + car.steerAngle;
-            w.spin += car.speed * cdt / wheelRadius;
+            const wr = w.wheelRadius || Number(def.wheelRadius || 0.34);
+            w.spin += car.speed * cdt / wr;
             w.spinNode.rotation[w.spinAxis] = w.spin;
           }
           const nf = clamp(nightFactor || 0, 0, 1);
-          const lightsOn = nf > 0.08;
+          const effectiveLight = car.manualLights ? Math.max(nf, 0.85) : nf;
+          const lightsOn = effectiveLight > 0.08;
           car.headlightsOn = lightsOn;
-          const beamIntensity = lightsOn ? 42 * nf : 0;
+          const beamScale = car.isCarriage && car.carriageMode === 'horse' ? 20 : 42;
+          const beamIntensity = lightsOn ? beamScale * effectiveLight : 0;
           headSpotL.intensity = beamIntensity;
           headSpotR.intensity = beamIntensity;
 
-          for (const m of lightRefs.head) m.emissiveIntensity = lightsOn ? 2.6 * nf : 0.18;
-          for (const m of lightRefs.drl) m.emissiveIntensity = 1.35 + nf * 1.45;
-          for (const m of lightRefs.tail) m.emissiveIntensity = braking ? 3.2 : (lightsOn ? 1.45 * nf : 0.45);
-          for (const m of lightRefs.brake) m.emissiveIntensity = braking ? 4.8 : (lightsOn ? 0.35 * nf : 0);
+          for (const m of lightRefs.head) m.emissiveIntensity = lightsOn ? 2.6 * effectiveLight : 0.18;
+          for (const m of lightRefs.drl) m.emissiveIntensity = 1.35 + effectiveLight * 1.45;
+          for (const m of lightRefs.tail) m.emissiveIntensity = braking ? 3.2 : (lightsOn ? 1.45 * effectiveLight : 0.45);
+          for (const m of lightRefs.brake) m.emissiveIntensity = braking ? 4.8 : (lightsOn ? 0.35 * effectiveLight : 0);
           for (const m of lightRefs.reverse) m.emissiveIntensity = reversing ? 2.8 : 0;
-          for (const m of lightRefs.amber) m.emissiveIntensity = lightsOn ? 1.1 * nf : 0.28;
+          for (const m of lightRefs.amber) m.emissiveIntensity = lightsOn ? 1.1 * effectiveLight : 0.28;
+
+          if (carriageRig) {
+            carriageRig.updateCarriageAnim(cdt, car.speed, car.steerAngle, nf, car.manualLights);
+          }
         }
       };
       return car;
@@ -3065,8 +3114,58 @@ function createWeimarLamborghini(input) {
       return { y, pitch, roll };
     }
 
+    function parkCarriages(llToXZ) {
+      if (typeof llToXZ === 'function') lastLlToXZ = llToXZ;
+      const proj = lastLlToXZ;
+      if (typeof proj !== 'function') return 0;
+      let parked = 0;
+      const radii = [0, 2.5, 5.0, 8.0, 11.5, 15.5, 20.0, 26.0];
+      for (const car of cars) {
+        if (!car.def || !car.def.fixedLocation) continue;
+        const loc = car.def.fixedLocation;
+        const raw = proj(loc.lat, loc.lon);
+        const base = Array.isArray(raw) ? { x: raw[0], z: raw[1] } : raw;
+        if (!base || !Number.isFinite(base.x) || !Number.isFinite(base.z)) continue;
+        const yaw = Number(loc.yaw || 0);
+        let placed = false;
+        for (const r of radii) {
+          const steps = r === 0 ? 1 : 12;
+          for (let k = 0; k < steps; k++) {
+            const ang = (k / steps) * Math.PI * 2;
+            const x = base.x + Math.cos(ang) * r;
+            const z = base.z + Math.sin(ang) * r;
+            const surf = sampleSurface(car, x, z, yaw, undefined);
+            if (blockedByWorld(car, x, z, yaw, surf.y)) continue;
+            car.speed = 0;
+            car.steerAngle = 0;
+            car.occupancy = 'parked';
+            car.setPose(x, surf.y, z, yaw, surf.pitch, surf.roll);
+            car.root.visible = true;
+            if (car.carriageRig) car.carriageRig.setCoachmanVisible(true);
+            parked++;
+            placed = true;
+            break;
+          }
+          if (placed) break;
+        }
+        if (!placed) {
+          const surf = sampleSurface(car, base.x, base.z, yaw, undefined);
+          car.speed = 0;
+          car.steerAngle = 0;
+          car.occupancy = 'parked';
+          car.setPose(base.x, surf.y, base.z, yaw, surf.pitch, surf.roll);
+          car.root.visible = true;
+          if (car.carriageRig) car.carriageRig.setCoachmanVisible(true);
+          parked++;
+        }
+      }
+      return parked;
+    }
+
     function parkNear(anchorX, anchorZ, anchorYaw, customOffsets) {
-      for (const car of cars) car.root.visible = false;
+      for (const car of cars) {
+        if (!car.def || !car.def.fixedLocation) car.root.visible = false;
+      }
       const ring = [
         [-7.0, 0], [7.0, 0], [0, 7.0], [0, -7.0],
         [-12.0, 5.0], [12.0, 5.0], [-12.0, -5.0], [12.0, -5.0],
@@ -3079,6 +3178,7 @@ function createWeimarLamborghini(input) {
       const s = Math.sin(anchorYaw), c = Math.cos(anchorYaw);
       for (let i = 0; i < cars.length; i++) {
         const car = cars[i];
+        if (car.def && car.def.fixedLocation) continue;
         const preferred = car.def.spawnOffset || offsets[i % offsets.length];
         const tries = [preferred, ...offsets.filter(o => o !== preferred),
           ...(row ? ring.filter(o => o !== preferred) : [])];
@@ -3114,12 +3214,127 @@ function createWeimarLamborghini(input) {
       return best;
     }
 
-    function enterNearest(px, pz) {
-      if (active || (typeof options.canEnter === 'function' && !options.canEnter())) return false;
-      const car = nearest(px, pz, 4.8);
-      if (!car) return false;
+    function closeCarriageModal() {
+      carriageModalCar = null;
+      if (carriageModalEl && carriageModalEl.parentNode) {
+        carriageModalEl.parentNode.removeChild(carriageModalEl);
+      }
+      carriageModalEl = null;
+    }
+
+    function boardCarriage(car, role) {
+      closeCarriageModal();
       active = car;
       car.speed = 0;
+      car.stuckTimer = 0;
+      car.occupancy = role === 'passenger' ? 'passenger' : 'driver';
+      if (car.occupancy === 'passenger') {
+        car.routeIdx = findInitialRouteIdx(car);
+      }
+      if (typeof options.setPlayerVisible === 'function') options.setPlayerVisible(false);
+      if (typeof options.onStatus === 'function') {
+        if (car.occupancy === 'passenger') {
+          options.onStatus(`${car.getDisplayName()} · Kutscher-Rundfahrt · V Kamera · H Klingel/Hupe · L Laternen · E aussteigen`);
+        } else {
+          options.onStatus(`${car.getDisplayName()} · WASD fahren · Space bremsen · H Klingel/Hupe · L Laternen · V Kamera · E aussteigen`);
+        }
+      }
+      if (typeof options.onEnter === 'function') options.onEnter(car);
+    }
+
+    function openCarriageModal(car) {
+      closeCarriageModal();
+      carriageModalCar = car;
+      if (typeof document === 'undefined' || !document.body) {
+        boardCarriage(car, 'driver');
+        return;
+      }
+      if (document.pointerLockElement && document.exitPointerLock) {
+        try { document.exitPointerLock(); } catch (_) {}
+      }
+      const overlay = document.createElement('div');
+      overlay.id = 'weimar-carriage-modal';
+      overlay.style.cssText = [
+        'position:fixed', 'inset:0', 'z-index:9500', 'display:flex',
+        'align-items:center', 'justify-content:center',
+        'background:rgba(12,14,18,0.62)', 'backdrop-filter:blur(6px)',
+        'font-family:Georgia, "Times New Roman", serif', 'color:#f3eee3'
+      ].join(';');
+
+      const panel = document.createElement('div');
+      panel.style.cssText = [
+        'width:min(440px, 92vw)', 'background:#16181e',
+        'border:1px solid #b5924c', 'box-shadow:0 24px 60px rgba(0,0,0,0.65)',
+        'padding:24px 26px', 'display:flex', 'flex-direction:column', 'gap:14px'
+      ].join(';');
+
+      const title = document.createElement('div');
+      title.style.cssText = 'font-size:21px;font-weight:700;color:#f5ebd6;letter-spacing:0.2px;';
+      title.textContent = car.name;
+
+      const sub = document.createElement('div');
+      sub.style.cssText = 'font-family:system-ui,sans-serif;font-size:13px;color:#c9b896;line-height:1.45;';
+      const renderSubtitle = () => {
+        const modeTxt = car.carriageMode === 'motorized'
+          ? `Motorisierte E-Kutsche (${car.def.plate || 'WE'})`
+          : 'Zweispänner · Pferdekutsche';
+        const locTxt = car.def.locationName ? `Standort: ${car.def.locationName} · ` : '';
+        sub.textContent = `${locTxt}${modeTxt}`;
+      };
+      renderSubtitle();
+
+      const mkBtn = (label, hotkey, accent, onClick) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.style.cssText = [
+          'display:flex', 'justify-content:space-between', 'align-items:center',
+          'padding:11px 14px', 'cursor:pointer', 'text-align:left',
+          'font-family:system-ui,sans-serif', 'font-size:14px', 'font-weight:600',
+          accent ? 'background:#8e6d2f;color:#fff8e8;border:1px solid #d4b064;'
+                 : 'background:#20242d;color:#ece6d8;border:1px solid #3c4252;'
+        ].join(';');
+        b.innerHTML = `<span>${label}</span><span style="opacity:0.75;font-size:12px;font-family:monospace;">${hotkey}</span>`;
+        b.addEventListener('click', onClick);
+        return b;
+      };
+
+      const btnDrive = mkBtn('Als Kutscher selbst fahren', '1', true, () => boardCarriage(car, 'driver'));
+      const btnPass = mkBtn('Als Fahrgast mitfahren (Weimar-Tour)', '2', false, () => boardCarriage(car, 'passenger'));
+      const btnMode = mkBtn('Antrieb wechseln (Pferde ↔ E-Kutsche)', 'M', false, () => {
+        const next = car.carriageMode === 'horse' ? 'motorized' : 'horse';
+        car.setCarriageMode(next);
+        renderSubtitle();
+      });
+      const btnClose = mkBtn('Abbrechen', 'Esc', false, () => closeCarriageModal());
+
+      const hint = document.createElement('div');
+      hint.style.cssText = 'font-family:system-ui,sans-serif;font-size:12px;color:#9da3b0;padding-top:4px;border-top:1px solid #2b303c;';
+      hint.textContent = 'Unterwegs: V Kamera (1./3. Person) · H Klingel/Hupe · L Laternen · E Aussteigen';
+
+      panel.append(title, sub, btnDrive, btnPass, btnMode, btnClose, hint);
+      overlay.appendChild(panel);
+      overlay.addEventListener('click', (ev) => {
+        if (ev.target === overlay) closeCarriageModal();
+      });
+      document.body.appendChild(overlay);
+      carriageModalEl = overlay;
+    }
+
+    function enterNearest(px, pz) {
+      if (carriageModalCar) {
+        closeCarriageModal();
+        return true;
+      }
+      if (active || (typeof options.canEnter === 'function' && !options.canEnter())) return false;
+      const car = nearest(px, pz, 5.2);
+      if (!car) return false;
+      if (car.isCarriage) {
+        openCarriageModal(car);
+        return true;
+      }
+      active = car;
+      car.speed = 0;
+      car.occupancy = 'driver';
       if (typeof options.setPlayerVisible === 'function') options.setPlayerVisible(false);
       if (typeof options.onStatus === 'function') options.onStatus(`${car.name} · WASD fahren · Space bremsen · E aussteigen · V Kamera`);
       if (typeof options.onEnter === 'function') options.onEnter(car);
@@ -3127,16 +3342,23 @@ function createWeimarLamborghini(input) {
     }
 
     function exit() {
+      if (carriageModalCar) {
+        closeCarriageModal();
+        return true;
+      }
       if (!active) return true;
-      if (Math.abs(active.speed) > 6) {
+      if (active.occupancy !== 'passenger' && Math.abs(active.speed) > 6) {
         if (typeof options.onStatus === 'function') options.onStatus('Zum Aussteigen zuerst anhalten (Space = Bremse).');
         return false;
       }
       const car = active;
       car.speed = 0;
-      let p = car.getWorldPoint(car.dimensions.width * 0.5 + 0.75, 0, 0.15);
+      car.occupancy = 'parked';
+      if (car.carriageRig) car.carriageRig.setCoachmanVisible(true);
+      if (carriageAudio) carriageAudio.stop();
+      let p = car.getWorldPoint(car.dimensions.width * 0.5 + 0.85, 0, -0.15);
       if (typeof options.isExternallyBlocked === 'function' && options.isExternallyBlocked(p.x, p.z, car.y, 0.2, car)) {
-        p = car.getWorldPoint(-car.dimensions.width * 0.5 - 0.75, 0, 0.15);
+        p = car.getWorldPoint(-car.dimensions.width * 0.5 - 0.85, 0, -0.15);
       }
       const playerY = groundAt(p.x, p.z, car.y);
       if (typeof options.setPlayer === 'function') {
@@ -3144,9 +3366,198 @@ function createWeimarLamborghini(input) {
       }
       active = null;
       if (typeof options.setPlayerVisible === 'function') options.setPlayerVisible(true);
-      if (typeof options.onStatus === 'function') options.onStatus(`Aus dem ${car.name} ausgestiegen.`);
+      if (typeof options.onStatus === 'function') options.onStatus(`Aus dem ${car.getDisplayName()} ausgestiegen.`);
       if (typeof options.onExit === 'function') options.onExit(car);
       return true;
+    }
+
+    function getSightseeingWaypoints(car) {
+      if (lastLlToXZ && Array.isArray(global.WEIMAR_SIGHTSEEING_ROUTE) && global.WEIMAR_SIGHTSEEING_ROUTE.length) {
+        const pts = [];
+        for (const wp of global.WEIMAR_SIGHTSEEING_ROUTE) {
+          const raw = lastLlToXZ(wp.lat, wp.lon);
+          const p = Array.isArray(raw) ? { x: raw[0], z: raw[1] } : raw;
+          if (p && Number.isFinite(p.x) && Number.isFinite(p.z)) {
+            pts.push({ name: wp.name, x: p.x, z: p.z });
+          }
+        }
+        if (pts.length >= 3) return pts;
+      }
+      // Fallback local scenic loop around start pose
+      const cx = car.x, cz = car.z;
+      return [
+        { name: 'Runde Nord', x: cx + 18, z: cz + 18 },
+        { name: 'Runde Ost',  x: cx - 18, z: cz + 26 },
+        { name: 'Runde Süd',  x: cx - 24, z: cz - 14 },
+        { name: 'Runde West', x: cx + 12, z: cz - 22 }
+      ];
+    }
+
+    function findInitialRouteIdx(car) {
+      const pts = getSightseeingWaypoints(car);
+      let bestIdx = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < pts.length; i++) {
+        const d = Math.hypot(pts[i].x - car.x, pts[i].z - car.z);
+        if (d > 14 && d < bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
+      }
+      return bestIdx;
+    }
+
+    function updatePassengerRide(dt, car) {
+      const pts = getSightseeingWaypoints(car);
+      if (!pts.length) return;
+      const wp = pts[car.routeIdx % pts.length];
+      const dx = wp.x - car.x;
+      const dz = wp.z - car.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 11.0) {
+        car.routeIdx = (car.routeIdx + 1) % pts.length;
+      }
+
+      const targetYaw = Math.atan2(dx, dz);
+      let yawErr = targetYaw - car.yaw;
+      while (yawErr > Math.PI) yawErr -= Math.PI * 2;
+      while (yawErr < -Math.PI) yawErr += Math.PI * 2;
+
+      // Gentle look-ahead obstacle avoidance for coachman autopilot
+      const probeDist = car.carriageMode === 'horse' ? 5.2 : 4.2;
+      let steerTarget = clamp(yawErr * 0.9, -car.physics.maxSteer, car.physics.maxSteer);
+      const aheadBlocked = blockedByWorld(
+        car,
+        car.x + Math.sin(car.yaw) * probeDist,
+        car.z + Math.cos(car.yaw) * probeDist,
+        car.yaw,
+        car.y
+      );
+      if (aheadBlocked) {
+        const leftBlocked = blockedByWorld(
+          car,
+          car.x + Math.sin(car.yaw + 0.55) * probeDist,
+          car.z + Math.cos(car.yaw + 0.55) * probeDist,
+          car.yaw + 0.55,
+          car.y
+        );
+        const rightBlocked = blockedByWorld(
+          car,
+          car.x + Math.sin(car.yaw - 0.55) * probeDist,
+          car.z + Math.cos(car.yaw - 0.55) * probeDist,
+          car.yaw - 0.55,
+          car.y
+        );
+        if (!leftBlocked) steerTarget = car.physics.maxSteer;
+        else if (!rightBlocked) steerTarget = -car.physics.maxSteer;
+        else steerTarget = yawErr >= 0 ? car.physics.maxSteer : -car.physics.maxSteer;
+      }
+
+      const cruise = car.carriageMode === 'motorized' ? 4.8 : 3.5;
+      const turnSlow = 1 - Math.min(0.45, Math.abs(steerTarget) * 0.7);
+      const targetSpeed = aheadBlocked ? cruise * 0.55 : cruise * turnSlow;
+      car.steerAngle += clamp(steerTarget - car.steerAngle, -car.physics.steerRate * dt, car.physics.steerRate * dt);
+      car.speed += clamp(targetSpeed - car.speed, -2.5 * dt, 1.4 * dt);
+
+      const steps = clamp(Math.ceil(Math.abs(car.speed) * dt / 0.38), 1, 10);
+      const sdt = dt / steps;
+      let blockedStep = false;
+      for (let i = 0; i < steps; i++) {
+        const nextYaw = car.yaw + (car.speed / car.dimensions.wheelbase) * Math.tan(car.steerAngle) * sdt;
+        const nx = car.x + Math.sin(nextYaw) * car.speed * sdt;
+        const nz = car.z + Math.cos(nextYaw) * car.speed * sdt;
+        if (!blockedByWorld(car, nx, nz, nextYaw, car.y)) {
+          car.x = nx; car.z = nz; car.yaw = nextYaw;
+        } else {
+          // Gently pivot towards waypoint so coachman clears tight Weimar corners
+          car.yaw += (steerTarget >= 0 ? 1 : -1) * 0.85 * sdt;
+          car.speed *= 0.45;
+          blockedStep = true;
+          break;
+        }
+      }
+
+      if (blockedStep) {
+        car.stuckTimer += dt;
+        if (car.stuckTimer > 2.2) {
+          car.routeIdx = (car.routeIdx + 1) % pts.length;
+          car.stuckTimer = 0;
+        }
+      } else {
+        car.stuckTimer = Math.max(0, car.stuckTimer - dt);
+      }
+
+      const surf = sampleSurface(car, car.x, car.z, car.yaw, car.y);
+      const damping = 1 - Math.exp(-13 * dt);
+      car.y = smooth(car.y, surf.y, 13 * dt);
+      car.pitch += (surf.pitch - car.pitch) * damping;
+      car.roll += (surf.roll - car.roll) * damping;
+      car.setPose(car.x, car.y, car.z, car.yaw, car.pitch, car.roll);
+      if (car.carriageRig) car.carriageRig.setCoachmanVisible(true);
+      car.updateVisuals(dt, options.getNightFactor ? options.getNightFactor() : 0, false, false);
+      if (carriageAudio && car.carriageRig) {
+        carriageAudio.update(true, car.carriageMode, car.speed, car.carriageRig.getStridePhase());
+      }
+      if (typeof options.setPlayer === 'function') {
+        options.setPlayer({ x: car.x, y: car.y, z: car.z, yaw: car.yaw + Math.PI, pitch: 0 });
+      }
+      if (typeof options.updateStreetBar === 'function') options.updateStreetBar(car.x, car.z);
+      const kmh = Math.round(Math.abs(car.speed) * 3.6);
+      if (typeof options.setPrompt === 'function') {
+        options.setPrompt(`${car.getDisplayName()} · Fahrgast · Ziel: ${wp.name} · ${kmh} km/h · V Kamera · H Klingel/Hupe · L Laternen · E aussteigen`);
+      }
+    }
+
+    function soundHorn() {
+      const car = active;
+      if (!car || !car.isCarriage || !carriageAudio) return false;
+      carriageAudio.playHorn(car.carriageMode);
+      return true;
+    }
+
+    function toggleLights() {
+      const car = active;
+      if (!car) return false;
+      car.manualLights = !car.manualLights;
+      if (typeof options.onStatus === 'function') {
+        options.onStatus(`${car.getDisplayName()} · Laternen/Licht ${car.manualLights ? 'AN' : 'AUTO'}`);
+      }
+      return car.manualLights;
+    }
+
+    function handleKeyDown(e) {
+      if (!e) return false;
+      if (carriageModalCar) {
+        if (e.code === 'Digit1' || e.code === 'Numpad1') {
+          boardCarriage(carriageModalCar, 'driver');
+          return true;
+        }
+        if (e.code === 'Digit2' || e.code === 'Numpad2') {
+          boardCarriage(carriageModalCar, 'passenger');
+          return true;
+        }
+        if (e.code === 'KeyM') {
+          const c = carriageModalCar;
+          c.setCarriageMode(c.carriageMode === 'horse' ? 'motorized' : 'horse');
+          openCarriageModal(c);
+          return true;
+        }
+        if (e.code === 'Escape') {
+          closeCarriageModal();
+          return true;
+        }
+        return false;
+      }
+      if (active) {
+        if (e.code === 'KeyH' && active.isCarriage) {
+          return soundHorn();
+        }
+        if (e.code === 'KeyL') {
+          toggleLights();
+          return true;
+        }
+      }
+      return false;
     }
 
     function updateActive(dt, keys) {
@@ -3245,7 +3656,14 @@ function createWeimarLamborghini(input) {
       car.pitch += (surf.pitch - car.pitch) * damping;
       car.roll += (surf.roll - car.roll) * damping;
       car.setPose(car.x, car.y, car.z, car.yaw, car.pitch, car.roll);
+      if (car.carriageRig) {
+        const isThird = typeof options.isThirdPerson === 'function' ? options.isThirdPerson() : true;
+        car.carriageRig.setCoachmanVisible(isThird);
+      }
       car.updateVisuals(dt, options.getNightFactor ? options.getNightFactor() : 0, braking, v < -0.15);
+      if (car.isCarriage && carriageAudio && car.carriageRig) {
+        carriageAudio.update(true, car.carriageMode, car.speed, car.carriageRig.getStridePhase());
+      }
 
       if (typeof options.setPlayer === 'function') {
         options.setPlayer({ x: car.x, y: car.y, z: car.z, yaw: car.yaw + Math.PI, pitch: 0 });
@@ -3254,25 +3672,37 @@ function createWeimarLamborghini(input) {
       const kmh = Math.round(Math.abs(v) * 3.6);
       if (typeof options.setPrompt === 'function') {
         const crashTxt = crash ? ' · Hindernis' : '';
-        options.setPrompt(`${car.name} · ${kmh} km/h${crashTxt} · WASD fahren · Space Bremse · E aussteigen`);
+        if (car.isCarriage) {
+          options.setPrompt(`${car.getDisplayName()} · ${kmh} km/h${crashTxt} · WASD · Space Bremse · H Klingel/Hupe · L Laternen · E aussteigen`);
+        } else {
+          options.setPrompt(`${car.name} · ${kmh} km/h${crashTxt} · WASD fahren · Space Bremse · E aussteigen`);
+        }
       }
     }
 
     function update(dt, keys) {
       if (active) {
-        updateActive(dt, keys || {});
+        if (active.isCarriage && active.occupancy === 'passenger') {
+          updatePassengerRide(dt, active);
+        } else {
+          updateActive(dt, keys || {});
+        }
         return;
       }
+      if (carriageAudio) carriageAudio.stop();
       for (const car of cars) {
         car.updateVisuals(dt, options.getNightFactor ? options.getNightFactor() : 0, false, false);
       }
+      if (carriageModalCar) return;
       if (typeof options.canEnter === 'function' && !options.canEnter()) return;
       const pl = typeof options.getPlayer === 'function' ? options.getPlayer() : null;
       if (!pl) return;
-      const car = nearest(pl.x, pl.z, 4.8);
+      const car = nearest(pl.x, pl.z, 5.2);
       if (car && typeof options.setPrompt === 'function') {
         const kmh = Math.round(Math.abs(car.speed) * 3.6);
-        const txt = `E · ${car.name} fahren · ${kmh} km/h`;
+        const txt = car.isCarriage
+          ? `E · ${car.getDisplayName()} (Kutscher / Fahrgast / Modus)`
+          : `E · ${car.name} fahren · ${kmh} km/h`;
         options.setPrompt(txt);
         lastPromptId = car.id;
       } else if (lastPromptId && typeof options.clearPrompt === 'function') {
@@ -3293,19 +3723,24 @@ function createWeimarLamborghini(input) {
         camera.updateProjectionMatrix();
       }
       if (third) {
-        const dist = Math.max(6.2, car.dimensions.length * 1.28) + speedRatio * 1.0;
+        const horseExtra = (car.isCarriage && car.carriageMode === 'horse') ? 1.8 : 0;
+        const dist = Math.max(6.2, car.dimensions.length * 1.28) + horseExtra + speedRatio * 1.0;
         const h = dist * Math.cos(-0.09);
         const x = car.x - Math.sin(car.yaw) * h;
         const z = car.z - Math.cos(car.yaw) * h;
-        const y = Math.max(car.y + 1.55 - Math.sin(-0.09) * dist, groundAt(x, z, car.y) + 0.35);
+        const y = Math.max(car.y + (car.isCarriage ? 2.15 : 1.55) - Math.sin(-0.09) * dist, groundAt(x, z, car.y) + 0.35);
         camera.position.set(x, y, z);
-        camera.lookAt(car.x, car.y + car.dimensions.height * 0.48, car.z);
+        const lookZ = (car.isCarriage && car.carriageMode === 'horse') ? 0.9 : 0;
+        const lookPt = car.getWorldPoint(0, car.dimensions.height * 0.56, lookZ);
+        camera.lookAt(lookPt.x, lookPt.y, lookPt.z);
       } else {
-        const seat = car.def.camera || { x: 0.35, y: 1.2, z: 0.25 };
+        const seat = (car.isCarriage && car.occupancy === 'passenger' && car.def.passengerCamera)
+          ? car.def.passengerCamera
+          : (car.def.camera || { x: 0.35, y: 1.2, z: 0.25 });
         const eye = car.getWorldPoint(seat.x, seat.y, seat.z);
         camera.position.set(eye.x, eye.y, eye.z);
         camera.rotation.y = car.yaw + Math.PI;
-        camera.rotation.x = -0.025;
+        camera.rotation.x = car.isCarriage ? -0.045 : -0.025;
       }
       if (typeof options.updateCelestialTargets === 'function') {
         options.updateCelestialTargets(car.x, car.y, car.z);
@@ -3325,13 +3760,20 @@ function createWeimarLamborghini(input) {
     return {
       load,
       parkNear,
+      parkCarriages,
       enterNearest,
       exit,
       update,
       syncCamera,
       setPose,
       nearest,
+      soundHorn,
+      toggleLights,
+      handleKeyDown,
+      closeModal: closeCarriageModal,
+      isModalOpen: () => !!carriageModalCar,
       get cars() { return cars; },
+      get carriages() { return cars.filter(c => c.isCarriage); },
       get activeVehicle() { return active; },
       get inVehicle() { return !!active; }
     };
@@ -3344,7 +3786,10 @@ function createWeimarLamborghini(input) {
   global.createWeimarVehicleModel = function (id, threeRef) {
     if (threeRef) THREE = threeRef;
     if (!THREE) return null;
-    const def = DEFAULT_VEHICLES.find(d => d.id === id);
+    const allDefs = Array.isArray(global.WEIMAR_CARRIAGE_DEFS)
+      ? [...DEFAULT_VEHICLES, ...global.WEIMAR_CARRIAGE_DEFS]
+      : DEFAULT_VEHICLES;
+    const def = allDefs.find(d => d.id === id);
     if (!def) return null;
     try {
       return { visual: buildCarModel(def), def };
