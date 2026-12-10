@@ -11131,17 +11131,19 @@ async function initializeStreetVehicleFleet() {
       if (typeof blockedByInteriorWalls === 'function' &&
           blockedByInteriorWalls(x, z, surfY, radius)) return true;
 
-      const selfRadius = Math.hypot(self.dimensions.length * 0.5, self.dimensions.width * 0.5);
+      // Deflationierte Radien (wie cars.js OBB-Deflation): ohne das kleben
+      // die Wagen schon Meter vor Bus/Lambo an einer unsichtbaren Blase.
+      const selfRadius = Math.hypot((self.dimensions.length - 0.24) * 0.5, (self.dimensions.width - 0.20) * 0.5);
       if (linienbus) {
-        const busRadius = Math.hypot(BUS_LENGTH * 0.5, BUS_WIDTH * 0.5);
-        if (Math.hypot(x - linienbus.x, z - linienbus.z) < (selfRadius + busRadius) * 0.78) return true;
+        const busRadius = Math.hypot((BUS_LENGTH - 0.24) * 0.5, (BUS_WIDTH - 0.20) * 0.5);
+        if (Math.hypot(x - linienbus.x, z - linienbus.z) < (selfRadius + busRadius) * 0.72) return true;
       }
       if (lambo) {
         const lamboRadius = Math.hypot(
-          (window.LAMBO_HALF_L || 2.39),
-          (window.LAMBO_HALF_W || 1.015)
+          (window.LAMBO_HALF_L || 2.39) - 0.12,
+          (window.LAMBO_HALF_W || 1.015) - 0.10
         );
-        if (Math.hypot(x - lambo.x, z - lambo.z) < (selfRadius + lamboRadius) * 0.78) return true;
+        if (Math.hypot(x - lambo.x, z - lambo.z) < (selfRadius + lamboRadius) * 0.72) return true;
       }
       return false;
     },
@@ -11172,17 +11174,17 @@ async function initializeStreetVehicleFleet() {
       if (pen > 0) return pen;
       // Harte Bool-Faelle (Bus, Lambo, Gebaeude) als Pauschaltiefe melden
       if (busPointBlocked(x, z, Math.max(baseFeet, surfY), radius)) return 0.25;
-      const selfRadius = Math.hypot(self.dimensions.length * 0.5, self.dimensions.width * 0.5);
+      const selfRadius = Math.hypot((self.dimensions.length - 0.24) * 0.5, (self.dimensions.width - 0.20) * 0.5);
       if (linienbus) {
-        const busRadius = Math.hypot(BUS_LENGTH * 0.5, BUS_WIDTH * 0.5);
-        if (Math.hypot(x - linienbus.x, z - linienbus.z) < (selfRadius + busRadius) * 0.78) return 0.25;
+        const busRadius = Math.hypot((BUS_LENGTH - 0.24) * 0.5, (BUS_WIDTH - 0.20) * 0.5);
+        if (Math.hypot(x - linienbus.x, z - linienbus.z) < (selfRadius + busRadius) * 0.72) return 0.25;
       }
       if (lambo) {
         const lamboRadius = Math.hypot(
-          (window.LAMBO_HALF_L || 2.39),
-          (window.LAMBO_HALF_W || 1.015)
+          (window.LAMBO_HALF_L || 2.39) - 0.12,
+          (window.LAMBO_HALF_W || 1.015) - 0.10
         );
-        if (Math.hypot(x - lambo.x, z - lambo.z) < (selfRadius + lamboRadius) * 0.78) return 0.25;
+        if (Math.hypot(x - lambo.x, z - lambo.z) < (selfRadius + lamboRadius) * 0.72) return 0.25;
       }
       return 0;
     }

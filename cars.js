@@ -2713,9 +2713,50 @@ function createWeimarLamborghini(input) {
     }
 
     function orientedRectOverlap(a, b) {
-      const ar = Math.hypot(a.length * 0.5, a.width * 0.5);
-      const br = Math.hypot(b.length * 0.5, b.width * 0.5);
-      return Math.hypot(a.x - b.x, a.z - b.z) < (ar + br) * 0.78;
+      // Echter OBB-Test (Separating Axis Theorem) statt der alten radialen
+      // Kreis-Naeherung: Zwei Wagen blockierten sich vorher schon im
+      // Kreis-Abstand (ar+br)*0.78 (~4.4 m bei Transit+X5) - daher das
+      // klebrige Gefühl. Leicht deflationiert (je 0.12/0.10 je Seite),
+      // damit man eng an geparkten Autos vorbeifahren kann, ohne dass
+      // die Karosserien sichtbar ineinander clippen.
+      // Fahrphysik-Konvention: forward = (sin yaw, cos yaw)!
+      const ax = Math.sin(a.yaw || 0), az = Math.cos(a.yaw || 0);
+      const bx = Math.sin(b.yaw || 0), bz = Math.cos(b.yaw || 0);
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const aL = a.length * 0.5 - 0.12, aW = a.width * 0.5 - 0.10;
+      const bL = b.length * 0.5 - 0.12, bW = b.width * 0.5 - 0.10;
+      // Achsen: forward + seitlich von a und b
+      const axes = [[ax, az], [az, -ax], [bx, bz], [bz, -bx]];
+      for (let i = 0; i < 4; i++) {
+        const ux = axes[i][0], uz = axes[i][1];
+        const ra = aL * Math.abs(ux * ax + uz * az) + aW * Math.abs(ux * az - uz * ax);
+        const rb = bL * Math.abs(ux * bx + uz * bz) + bW * Math.abs(ux * bz - uz * bx);
+        if (Math.abs(dx * ux + dz * uz) > ra + rb) return false;
+      }
+      return true;
+    }
+
+    // Eindringtiefe zweier OBBs (0 = getrennt): minimale Schiebe-Distanz
+    // entlang der Achse mit dem geringsten Overlap. Konsistent zum
+    // OBB-Block-Test oben - sonst Zonen, in denen blockiert wird, aber
+    // keine stuck-Erkennung greift (Deadlock ohne Notausstieg).
+    function obbPenetration(a, b) {
+      const ax = Math.sin(a.yaw || 0), az = Math.cos(a.yaw || 0);
+      const bx = Math.sin(b.yaw || 0), bz = Math.cos(b.yaw || 0);
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const aL = a.length * 0.5 - 0.12, aW = a.width * 0.5 - 0.10;
+      const bL = b.length * 0.5 - 0.12, bW = b.width * 0.5 - 0.10;
+      const axes = [[ax, az], [az, -ax], [bx, bz], [bz, -bx]];
+      let pen = Infinity;
+      for (let i = 0; i < 4; i++) {
+        const ux = axes[i][0], uz = axes[i][1];
+        const ra = aL * Math.abs(ux * ax + uz * az) + aW * Math.abs(ux * az - uz * ax);
+        const rb = bL * Math.abs(ux * bx + uz * bz) + bW * Math.abs(ux * bz - uz * bx);
+        const gap = Math.abs(dx * ux + dz * uz);
+        if (gap > ra + rb) return 0;
+        pen = Math.min(pen, ra + rb - gap);
+      }
+      return pen;
     }
 
     function findNode(root, names) {
@@ -2944,20 +2985,21 @@ function createWeimarLamborghini(input) {
         const wx = x + lx * c + lz * s;
         const wz = z - lx * s + lz * c;
         if (typeof options.probePenetration === 'function') {
-          depth = Math.max(depth, Number(options.probePenetration(wx, wz, y, 0.18, car)) || 0);
+          depth = Math.max(depth, Number(options.probePenetration(wx, wz, y, 0.05, car)) || 0);
         } else if (typeof options.isExternallyBlocked === 'function' &&
-                   options.isExternallyBlocked(wx, wz, y, 0.18, car)) {
+                   options.isExternallyBlocked(wx, wz, y, 0.05, car)) {
           depth = Math.max(depth, 1.0);
         }
       }
-      // Fahrzeug-Fahrzeug-Abstand ALS GRADIENT (radial): sonst klemmt ein Wagen
-      // zwischen Hindernis und geparktem Nachbarauto ohne Fluchtrichtung fest
-      // (harte Bool-Pruefung kennt weder stuck noch eine Eindringtiefe).
-      const selfR = Math.hypot(car.dimensions.length * 0.5, car.dimensions.width * 0.5);
+      // Fahrzeug-Fahrzeug-Overlap ALS GRADIENT (OBB-Penetrationstiefe): sonst
+      // klemmt ein Wagen zwischen Hindernis und geparktem Nachbarauto ohne
+      // Fluchtrichtung fest. Konsistent zum OBB-Block-Test in blockedByWorld.
       for (const other of cars) {
         if (other === car || !other.root.visible) continue;
-        const lim = (selfR + Math.hypot(other.dimensions.length * 0.5, other.dimensions.width * 0.5)) * 0.78;
-        depth = Math.max(depth, lim - Math.hypot(x - other.x, z - other.z));
+        depth = Math.max(depth, obbPenetration(
+          { x, z, yaw, length: car.dimensions.length, width: car.dimensions.width },
+          { x: other.x, z: other.z, yaw: other.yaw, length: other.dimensions.length, width: other.dimensions.width }
+        ));
       }
       return depth;
     }
@@ -2975,13 +3017,13 @@ function createWeimarLamborghini(input) {
         const wx = x + lx * c + lz * s;
         const wz = z - lx * s + lz * c;
         if (typeof options.isExternallyBlocked === 'function' &&
-            options.isExternallyBlocked(wx, wz, y, 0.18, car)) return true;
+            options.isExternallyBlocked(wx, wz, y, 0.05, car)) return true;
       }
       for (const other of cars) {
         if (other === car || !other.root.visible) continue;
         if (orientedRectOverlap(
-          { x, z, length: car.dimensions.length, width: car.dimensions.width },
-          { x: other.x, z: other.z, length: other.dimensions.length, width: other.dimensions.width }
+          { x, z, yaw, length: car.dimensions.length, width: car.dimensions.width },
+          { x: other.x, z: other.z, yaw: other.yaw, length: other.dimensions.length, width: other.dimensions.width }
         )) return true;
       }
       return false;
