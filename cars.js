@@ -2913,6 +2913,46 @@ function createWeimarLamborghini(input) {
       return typeof options.getGroundY === 'function' ? options.getGroundY(x, z, refY) : 0;
     }
 
+    function overlapsOtherCar(car, x, z) {
+      for (const other of cars) {
+        if (other === car || !other.root.visible) continue;
+        if (orientedRectOverlap(
+          { x, z, length: car.dimensions.length, width: car.dimensions.width },
+          { x: other.x, z: other.z, length: other.dimensions.length, width: other.dimensions.width }
+        )) return true;
+      }
+      return false;
+    }
+
+    // Maximale Eindringtiefe der Karosserie-Sonden in Kollisionsboxen
+    // (0 = frei). Die Hauptdatei kann optional probePenetration (Zahl in m)
+    // liefern; ohne sie faellt alles auf die harte Bool-Pruefung (1.0)
+    // zurueck. Wird fuer den Verklemmungs-Notausstieg gebraucht: sobald
+    // eine Sonde IN einer Box steckt, waere jede Bewegung strikt blockiert
+    // (klassischer Deadlock an schmalen Hindernissen wie TG-Saeulen).
+    function blockedDepth(car, x, z, yaw, y) {
+      const halfW = car.dimensions.width * 0.5 - 0.10;
+      const halfL = car.dimensions.length * 0.5 - 0.16;
+      const probes = [
+        [halfW, halfL], [-halfW, halfL], [0, halfL],
+        [halfW, 0], [-halfW, 0],
+        [halfW, -halfL], [-halfW, -halfL], [0, -halfL]
+      ];
+      const s = Math.sin(yaw), c = Math.cos(yaw);
+      let depth = 0;
+      for (const [lx, lz] of probes) {
+        const wx = x + lx * c + lz * s;
+        const wz = z - lx * s + lz * c;
+        if (typeof options.probePenetration === 'function') {
+          depth = Math.max(depth, Number(options.probePenetration(wx, wz, y, 0.18, car)) || 0);
+        } else if (typeof options.isExternallyBlocked === 'function' &&
+                   options.isExternallyBlocked(wx, wz, y, 0.18, car)) {
+          depth = Math.max(depth, 1.0);
+        }
+      }
+      return depth;
+    }
+
     function blockedByWorld(car, x, z, yaw, y) {
       const halfW = car.dimensions.width * 0.5 - 0.10;
       const halfL = car.dimensions.length * 0.5 - 0.16;
@@ -3072,11 +3112,21 @@ function createWeimarLamborghini(input) {
       const steps = clamp(Math.ceil(Math.abs(v) * dt / 0.42), 1, 14);
       const sdt = dt / steps;
       let crash = false;
+      // Verklemmungs-Notausstieg: startet die Karosserie bereits UEBERLAPPT
+      // (Sonde in einer Kollisionsbox, z. B. an einer TG-Saeule), sind alle
+      // strikten Bewegungen blockiert und der Wagen waere fuer immer fest.
+      // Erlaubt ist dann nur, was die Eindringtiefe wirklich verringert.
+      const startDepth = blockedDepth(car, car.x, car.z, car.yaw, car.y);
+      const stuck = startDepth > 0;
       for (let i = 0; i < steps; i++) {
         const nextYaw = car.yaw + (v / d.wheelbase) * Math.tan(car.steerAngle) * sdt;
         const nx = car.x + Math.sin(nextYaw) * v * sdt;
         const nz = car.z + Math.cos(nextYaw) * v * sdt;
         if (!blockedByWorld(car, nx, nz, nextYaw, car.y)) {
+          car.x = nx; car.z = nz; car.yaw = nextYaw;
+        } else if (stuck &&
+                   blockedDepth(car, nx, nz, nextYaw, car.y) < startDepth &&
+                   !overlapsOtherCar(car, nx, nz)) {
           car.x = nx; car.z = nz; car.yaw = nextYaw;
         } else {
           v *= 0.12;

@@ -744,11 +744,15 @@ function createWohnpalaisRathenauplatz(input) {
   // Tiefgarage: 4 Stellplaetze als fahrbare Fleet-Autos (cars.js), die im
   // Hauptscript per fleet.setPose hier hingeparkt werden. Weltkoordinaten
   // inkl. Bodenhoehe (baseY + Y_TG), Front +Z, Bug zur jeweiligen Wand.
+  // Platzwahl mit Abflation: nordreihe z = Z_7 + 3.3, damit die vorderen
+  // Sonden des Transit (Probe-Radius 0.18) nicht in der aufgeweiteten
+  // Wandbox (Z_7 + 0.32 + 0.18 = -9.83) starten; Golf auf x = 12.4, damit
+  // die Karosserie die Saeule (10.6, 6.2) nicht schneidet.
   const garageSpots = [
-    { lx: -5.2, lz: Z_7 + 3, lyaw: Math.PI },
-    { lx: 8.4, lz: Z_7 + 3, lyaw: Math.PI },
+    { lx: -5.2, lz: Z_7 + 3.3, lyaw: Math.PI },
+    { lx: 8.4, lz: Z_7 + 3.3, lyaw: Math.PI },
     { lx: -12.2, lz: Z_1 - 3.1, lyaw: 0 },
-    { lx: 11.6, lz: Z_1 - 3.1, lyaw: 0 }
+    { lx: 12.4, lz: Z_1 - 3.1, lyaw: 0 }
   ].map(s => {
     const w = toWorld(s.lx, s.lz);
     return { x: w.wx, y: baseY + Y_TG, z: w.wz, yaw: s.lyaw + rotY };

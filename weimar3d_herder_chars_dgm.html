@@ -11144,6 +11144,47 @@ async function initializeStreetVehicleFleet() {
         if (Math.hypot(x - lambo.x, z - lambo.z) < (selfRadius + lamboRadius) * 0.78) return true;
       }
       return false;
+    },
+    // Eindringtiefe (m) der Fahrzeug-Sonde in Kollisionsboxen, 0 = frei.
+    // Fuer den Verklemmungs-Notausstieg in cars.js: erlaubt das Herausfahren
+    // aus einer bereits ueberlappten Position (z. B. TG-Saeule), waehrend
+    // tiefer Hineinfahren weiter blockiert bleibt.
+    probePenetration: (x, z, baseFeet, radius, self) => {
+      const surfY = lamboSurfaceHeight(x, z, baseFeet);
+      let pen = 0;
+      if (!flying && wohnpalaisRuntime && interiorWallColliders.length &&
+          x >= wohnpalaisRuntime.worldMinX - 1 && x <= wohnpalaisRuntime.worldMaxX + 1 &&
+          z >= wohnpalaisRuntime.worldMinZ - 1 && z <= wohnpalaisRuntime.worldMaxZ + 1) {
+        const headY = baseFeet + 1.68;
+        for (let i = 0; i < interiorWallColliders.length; i++) {
+          const c = interiorWallColliders[i];
+          if (baseFeet >= c.yMax - 0.14 || headY <= c.yMin + 0.14) continue;
+          if (c.doorId && wohnpalaisRuntime.isDoorOpen(c.doorId)) continue;
+          if (c.elevatorDoor && typeof c.elevatorFloorIdx === 'number' && wohnpalaisRuntime.isElevatorDoorOpen(c.elevatorFloorIdx)) continue;
+          const dx = x - c.cx, dz = z - c.cz;
+          const u = dx * c.ux + dz * c.uz;
+          const v = dx * c.vx + dz * c.vz;
+          const ovU = c.halfU + radius - Math.abs(u);
+          const ovV = c.halfV + radius - Math.abs(v);
+          if (ovU > 0 && ovV > 0) pen = Math.max(pen, Math.min(ovU, ovV));
+        }
+      }
+      if (pen > 0) return pen;
+      // Harte Bool-Faelle (Bus, Lambo, Gebaeude) als Pauschaltiefe melden
+      if (busPointBlocked(x, z, Math.max(baseFeet, surfY), radius)) return 0.25;
+      const selfRadius = Math.hypot(self.dimensions.length * 0.5, self.dimensions.width * 0.5);
+      if (linienbus) {
+        const busRadius = Math.hypot(BUS_LENGTH * 0.5, BUS_WIDTH * 0.5);
+        if (Math.hypot(x - linienbus.x, z - linienbus.z) < (selfRadius + busRadius) * 0.78) return 0.25;
+      }
+      if (lambo) {
+        const lamboRadius = Math.hypot(
+          (window.LAMBO_HALF_L || 2.39),
+          (window.LAMBO_HALF_W || 1.015)
+        );
+        if (Math.hypot(x - lambo.x, z - lambo.z) < (selfRadius + lamboRadius) * 0.78) return 0.25;
+      }
+      return 0;
     }
     });
     // Adaptation: fehlende GLB-Modelle duerfen build() nicht abwuerfen
