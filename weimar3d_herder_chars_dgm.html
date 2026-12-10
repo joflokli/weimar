@@ -260,6 +260,7 @@ body.in-menu #ui,body.in-menu #compass,body.in-menu #mini,body.in-menu #streetba
 <script src="weimar_bauhaus_campus.js"></script>
 <script src="weimar_bauhaus_interiors.js"></script>
 <script src="weimar_historischer_friedhof.js"></script>
+<script src="weimar_npcs.js"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <script type="module">
 import * as THREE from 'three';
@@ -7281,6 +7282,7 @@ function clearWorld() {
   sternbrueckeAxis = null;
   atriumParkingAnchor = null;
   if (bauhausCampus) { bauhausCampus.dispose(); bauhausCampus = null; }
+  if (figurenkammer) { figurenkammer.dispose(); figurenkammer = null; }
   if (historischerFriedhof) { historischerFriedhof.dispose(); historischerFriedhof = null; }
   bauhausWalkableSurfaces = [];
   bauhausInteriorColliders = [];
@@ -8074,6 +8076,7 @@ function blockedByLambo(wx, wz, feet, radius = 0.35) {
 
 
 let bauhausCampus = null;
+let figurenkammer = null;
 let historischerFriedhof = null;
 let bauhausWalkableSurfaces = [];
 let bauhausInteriorColliders = [];
@@ -8387,6 +8390,9 @@ async function build(data) {
   buildSternbruecke(roadWays);
   buildRoads(roadWays);
   buildTrees(osmTrees);
+  if (typeof window.spawnFigurenkammerNpcs === 'function') {
+    figurenkammer = window.spawnFigurenkammerNpcs({ THREE, scene, groundY: terrainHeight, llToXZ, blocked });
+  }
   setMenuProgress(95, 'Initialisiere Linienbus & Haltestellen …', 'Linie 2 (Goetheplatz – Shakespearestraße – Bodelschwinghstraße)');
   await new Promise(r => setTimeout(r, 0));
   buildBusStopsAndNPCs();
@@ -11763,6 +11769,8 @@ window.addEventListener('keydown', e => {
       if (msgBuw) { status(msgBuw); return; }
       const msgHf = historischerFriedhof ? historischerFriedhof.handleInteractKey(player) : null;
       if (msgHf) { status(msgHf); return; }
+      const msgNpc = figurenkammer ? figurenkammer.handleInteractKey(player) : null;
+      if (msgNpc) { status(msgNpc); return; }
       if (linienbus && linienbus.isNearPlayer(player.x, player.z)) toggleBusModal(true);
     }
   }
@@ -12794,6 +12802,14 @@ function animate() {
     }
   }
 
+
+  if (figurenkammer) {
+    const figSt = figurenkammer.update(dt, player);
+    if (!inBus && figSt && figSt.promptText) {
+      const bp = $('busPrompt');
+      if (bp) { bp.textContent = figSt.promptText; bp.style.display = 'block'; }
+    }
+  }
 
   if (!inBus || freeCam) updateBus(dt);
   if (!inLambo || freeCam) updateLambo(dt);

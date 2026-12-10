@@ -1,0 +1,1798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Figurenkammer — Weimar 3D Character Atelier</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-paper: #F7F4EE;
+      --surface-panel: #FBF9F5;
+      --surface-subtle: #EFEAE0;
+      --surface-hover: #E9E2D4;
+      --border-hairline: #DDD5C7;
+      --border-strong: #C6BCA9;
+      --ink-primary: #1C1917;
+      --ink-secondary: #4A443D;
+      --ink-muted: #6E675E;
+      --accent-brass: #8C6828;
+      --accent-brass-hover: #70521E;
+      --accent-brass-tint: #F3ECDC;
+      --accent-ghost: #3D6072;
+      --accent-ghost-tint: #E6F0F4;
+      --danger-ink: #8A2C24;
+      --font-display: 'Fraunces', Georgia, serif;
+      --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+      --ease: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg-paper);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+    }
+
+    button, input, select, textarea {
+      font: inherit;
+      color: inherit;
+    }
+
+    button {
+      cursor: pointer;
+      transition: background-color 150ms var(--ease), border-color 150ms var(--ease), color 150ms var(--ease), transform 120ms var(--ease);
+    }
+
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 2px solid var(--accent-brass);
+      outline-offset: 2px;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* TOP BAR — Strict 3-Zone Contract                                   */
+    /* ------------------------------------------------------------------ */
+    .topbar {
+      height: 58px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 32px;
+      padding: 0 24px;
+      background: var(--surface-panel);
+      border-bottom: 1px solid var(--border-hairline);
+      position: relative;
+      z-index: 20;
+    }
+
+    .brand {
+      font-family: var(--font-display);
+      font-size: 22px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--ink-primary);
+      white-space: nowrap;
+      flex-shrink: 0;
+      text-decoration: none;
+    }
+
+    .top-nav {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+
+    .nav-link {
+      background: none;
+      border: none;
+      padding: 6px 2px;
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      white-space: nowrap;
+      flex-shrink: 0;
+      border-bottom: 1px solid transparent;
+    }
+    .nav-link:hover {
+      color: var(--ink-primary);
+      border-bottom-color: var(--accent-brass);
+    }
+
+    .btn-primary {
+      background: var(--accent-brass);
+      color: #FBF9F5;
+      border: 1px solid var(--accent-brass);
+      padding: 9px 18px;
+      border-radius: 6px;
+      font-size: 13.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .btn-primary:hover {
+      background: var(--accent-brass-hover);
+      border-color: var(--accent-brass-hover);
+    }
+
+    .btn-secondary {
+      background: var(--surface-panel);
+      color: var(--ink-primary);
+      border: 1px solid var(--border-strong);
+      padding: 7px 14px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .btn-secondary:hover {
+      background: var(--surface-subtle);
+      border-color: var(--ink-secondary);
+    }
+
+    .btn-ghost-danger {
+      background: transparent;
+      color: var(--danger-ink);
+      border: 1px solid transparent;
+      padding: 7px 12px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .btn-ghost-danger:hover {
+      background: #F6E6E4;
+      border-color: #DFC0BC;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* THREE-COLUMN ATELIER WORKSPACE                                     */
+    /* ------------------------------------------------------------------ */
+    .workspace {
+      display: grid;
+      grid-template-columns: 280px 1fr 448px;
+      height: calc(100vh - 58px);
+      width: 100%;
+    }
+
+    /* LEFT ROSTER RAIL */
+    .roster-pane {
+      display: flex;
+      flex-direction: column;
+      background: var(--surface-panel);
+      border-right: 1px solid var(--border-hairline);
+      min-height: 0;
+    }
+
+    .pane-head {
+      padding: 18px 18px 14px;
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .pane-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 17px;
+      font-weight: 600;
+      color: var(--ink-primary);
+    }
+
+    .pane-count {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    .roster-actions {
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      gap: 8px;
+    }
+
+    .roster-actions .btn-primary {
+      flex: 1;
+      padding: 8px 12px;
+      font-size: 13px;
+    }
+
+    .roster-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px 10px 20px;
+    }
+
+    .roster-item {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      padding: 11px 12px;
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+    .roster-item:hover {
+      background: var(--surface-subtle);
+    }
+    .roster-item.active {
+      background: var(--accent-brass-tint);
+      border-color: var(--accent-brass);
+    }
+
+    .swatch-dot {
+      width: 28px;
+      height: 28px;
+      border-radius: 4px;
+      border: 1px solid rgba(28, 25, 23, 0.18);
+      flex-shrink: 0;
+      position: relative;
+      overflow: hidden;
+    }
+    .swatch-dot-skin {
+      position: absolute;
+      inset: 0 0 55% 0;
+    }
+    .swatch-dot-coat {
+      position: absolute;
+      inset: 45% 0 0 0;
+    }
+
+    .roster-meta {
+      min-width: 0;
+      flex: 1;
+      overflow: hidden;
+    }
+    .roster-name {
+      display: block;
+      font-weight: 600;
+      font-size: 14px;
+      color: var(--ink-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .roster-sub {
+      display: block;
+      font-size: 12px;
+      color: var(--ink-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 2px;
+    }
+
+    .roster-foot {
+      padding: 12px 18px;
+      border-top: 1px solid var(--border-hairline);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface-panel);
+    }
+
+    /* CENTER 3D STAGE */
+    .stage-pane {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      background: radial-gradient(circle at 50% 38%, #F8F4EC 0%, #ECE5D8 68%, #DFD6C5 100%);
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .stage-header {
+      position: absolute;
+      top: 18px;
+      left: 24px;
+      right: 24px;
+      z-index: 10;
+      pointer-events: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+    }
+
+    .stage-figure-title {
+      font-family: var(--font-display);
+      font-size: 26px;
+      font-weight: 600;
+      line-height: 1.15;
+      color: var(--ink-primary);
+      margin: 0;
+    }
+
+    .stage-figure-sub {
+      margin-top: 4px;
+      font-size: 13px;
+      color: var(--ink-secondary);
+    }
+
+    .stage-metrics {
+      text-align: right;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+      color: var(--ink-secondary);
+      line-height: 1.6;
+    }
+
+    #stageCanvasWrap {
+      flex: 1;
+      position: relative;
+      cursor: grab;
+      user-select: none;
+      touch-action: none;
+    }
+    #stageCanvasWrap:active { cursor: grabbing; }
+    #stageCanvasWrap canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Live Sight / 20% Tunnel Vision Preview Overlay */
+    .sight-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 8;
+      opacity: 0;
+      transition: opacity 200ms var(--ease);
+    }
+    .sight-overlay.active { opacity: 1; }
+
+    .sight-caption {
+      position: absolute;
+      bottom: 78px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 11;
+      background: rgba(28, 25, 23, 0.86);
+      color: #FBF9F5;
+      padding: 6px 14px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      pointer-events: none;
+      display: none;
+    }
+    .sight-caption.active { display: block; }
+
+    .webgl-fallback {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 32px;
+      background: var(--surface-subtle);
+      color: var(--ink-secondary);
+      z-index: 15;
+    }
+    .webgl-fallback.visible { display: flex; }
+
+    .stage-bar {
+      height: 60px;
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      background: rgba(251, 249, 245, 0.92);
+      border-top: 1px solid var(--border-hairline);
+      position: relative;
+      z-index: 12;
+    }
+
+    .stage-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .toggle-btn {
+      background: var(--surface-panel);
+      color: var(--ink-primary);
+      border: 1px solid var(--border-strong);
+      padding: 7px 14px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .toggle-btn:hover { background: var(--surface-subtle); }
+    .toggle-btn.active {
+      background: var(--ink-primary);
+      color: #FBF9F5;
+      border-color: var(--ink-primary);
+    }
+    .toggle-btn:disabled {
+      opacity: 0.42;
+      cursor: default;
+      pointer-events: none;
+    }
+
+    .stage-hint {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      white-space: nowrap;
+    }
+
+    /* RIGHT TAILORING INSPECTOR */
+    .inspector-pane {
+      display: flex;
+      flex-direction: column;
+      background: var(--surface-panel);
+      border-left: 1px solid var(--border-hairline);
+      min-height: 0;
+    }
+
+    .inspector-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border-bottom: 1px solid var(--border-hairline);
+      background: var(--bg-paper);
+    }
+
+    .inspector-tab {
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      padding: 13px 10px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      white-space: nowrap;
+    }
+    .inspector-tab:hover { color: var(--ink-primary); }
+    .inspector-tab.active {
+      color: var(--ink-primary);
+      background: var(--surface-panel);
+      border-bottom-color: var(--accent-brass);
+    }
+
+    .inspector-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px 22px 32px;
+    }
+
+    .section-block {
+      padding-bottom: 22px;
+      margin-bottom: 22px;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+    .section-block:last-child {
+      border-bottom: none;
+      margin-bottom: 0;
+      padding-bottom: 0;
+    }
+
+    .section-label {
+      margin: 0 0 12px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-primary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .section-note {
+      font-weight: 400;
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    /* Six Wardrobe Racks (2 balanced rows of 3) */
+    .rack-bar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      padding: 4px;
+      background: var(--surface-subtle);
+      border-radius: 7px;
+      margin-bottom: 14px;
+    }
+
+    .rack-btn {
+      border: none;
+      background: transparent;
+      padding: 7px 4px;
+      border-radius: 5px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      white-space: nowrap;
+    }
+    .rack-btn:hover { color: var(--ink-primary); }
+    .rack-btn.active {
+      background: var(--surface-panel);
+      color: var(--accent-brass);
+      box-shadow: 0 1px 2px rgba(28, 25, 23, 0.08);
+    }
+
+    /* Outfit Stamp Grid */
+    .stamp-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .stamp-card {
+      text-align: left;
+      background: var(--bg-paper);
+      border: 1px solid var(--border-hairline);
+      border-radius: 6px;
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+      overflow: hidden;
+    }
+    .stamp-card:hover {
+      background: var(--accent-brass-tint);
+      border-color: var(--accent-brass);
+    }
+
+    .stamp-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .stamp-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .stamp-palette {
+      display: flex;
+      gap: 3px;
+      flex-shrink: 0;
+    }
+    .stamp-palette i {
+      display: block;
+      width: 9px;
+      height: 9px;
+      border-radius: 2px;
+      border: 1px solid rgba(28, 25, 23, 0.2);
+    }
+
+    .stamp-desc {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      line-height: 1.35;
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+      margin-top: 10px;
+      cursor: pointer;
+    }
+    .checkbox-row input {
+      accent-color: var(--accent-brass);
+      width: 15px;
+      height: 15px;
+    }
+
+    /* Form Controls */
+    .field-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px 14px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: 0;
+    }
+    .field.full { grid-column: 1 / -1; }
+
+    .field label {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+    }
+
+    .field input[type="text"],
+    .field input[type="number"],
+    .field select,
+    .field textarea {
+      width: 100%;
+      background: var(--bg-paper);
+      border: 1px solid var(--border-strong);
+      border-radius: 5px;
+      padding: 7px 10px;
+      font-size: 13px;
+      color: var(--ink-primary);
+    }
+    .field input[type="number"] {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+    .field textarea {
+      resize: vertical;
+      min-height: 76px;
+      line-height: 1.45;
+    }
+
+    /* Swatch Grids & Color Pickers */
+    .swatch-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .swatch-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 4px;
+      border: 1px solid rgba(28, 25, 23, 0.24);
+      padding: 0;
+    }
+    .swatch-btn.active {
+      outline: 2px solid var(--accent-brass);
+      outline-offset: 2px;
+    }
+
+    .color-input-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg-paper);
+      border: 1px solid var(--border-strong);
+      border-radius: 5px;
+      padding: 4px 8px;
+    }
+    .color-input-wrap input[type="color"] {
+      width: 26px;
+      height: 24px;
+      border: none;
+      background: none;
+      padding: 0;
+      cursor: pointer;
+    }
+    .color-hex {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-secondary);
+    }
+
+    /* Segmented Controls (Body & Ghost) */
+    .seg-group {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      padding: 4px;
+      background: var(--surface-subtle);
+      border-radius: 6px;
+    }
+    .seg-group.two { grid-template-columns: repeat(2, 1fr); }
+
+    .seg-btn {
+      border: none;
+      background: transparent;
+      padding: 8px 6px;
+      border-radius: 4px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      white-space: nowrap;
+    }
+    .seg-btn.active {
+      background: var(--surface-panel);
+      color: var(--ink-primary);
+      font-weight: 600;
+      box-shadow: 0 1px 2px rgba(28, 25, 23, 0.08);
+    }
+    .seg-btn.ghost-on {
+      background: var(--accent-ghost);
+      color: #FBF9F5;
+      font-weight: 600;
+    }
+
+    /* Toast Notification */
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      background: var(--ink-primary);
+      color: #FBF9F5;
+      padding: 10px 18px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 500;
+      z-index: 60;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 180ms var(--ease), transform 180ms var(--ease);
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Export Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(28, 25, 23, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal-card {
+      width: 100%;
+      max-width: 640px;
+      background: var(--surface-panel);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 24px 28px;
+      box-shadow: 0 18px 48px rgba(28, 25, 23, 0.18);
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+    .modal-head h2 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 21px;
+      font-weight: 600;
+    }
+
+    .modal-body {
+      padding: 18px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .code-box {
+      background: #221F1D;
+      color: #EFEAE0;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.55;
+      padding: 14px 16px;
+      border-radius: 6px;
+      overflow-x: auto;
+      white-space: pre;
+      margin: 0;
+    }
+
+    .modal-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: flex-end;
+      padding-top: 12px;
+      border-top: 1px solid var(--border-hairline);
+    }
+
+    @media (max-width: 1120px) {
+      body { overflow: auto; }
+      .workspace {
+        grid-template-columns: 1fr;
+        height: auto;
+      }
+      .stage-pane { height: 520px; }
+      .roster-pane, .inspector-pane { border: none; border-bottom: 1px solid var(--border-hairline); }
+    }
+  </style>
+</head>
+<body>
+  <!-- Strict 3-Zone Top Bar -->
+  <header class="topbar">
+    <a class="brand" href="weimar_figurenkammer.html">Figurenkammer</a>
+    <nav class="top-nav" aria-label="Roster actions">
+      <button type="button" class="nav-link" id="btnImportJson">Import JSON</button>
+      <button type="button" class="nav-link" id="btnExportJson">Export JSON</button>
+      <button type="button" class="nav-link" id="btnResetRoster">Reset Bus Crew</button>
+    </nav>
+    <button type="button" class="btn-primary" id="btnOpenExport">Export weimar_npcs.js</button>
+    <input type="file" id="jsonFileInput" accept=".json" hidden />
+  </header>
+
+  <main class="workspace">
+    <!-- Left Rail: Roster -->
+    <aside class="roster-pane" aria-label="Character roster">
+      <div class="pane-head">
+        <h2 class="pane-title">Roster</h2>
+        <span class="pane-count" id="rosterCount">5 figures</span>
+      </div>
+      <div class="roster-actions">
+        <button type="button" class="btn-primary" id="btnAddFigure">New Figure</button>
+        <button type="button" class="btn-secondary" id="btnDupFigure">Copy</button>
+      </div>
+      <div class="roster-list" id="rosterList"></div>
+      <div class="roster-foot">
+        <span class="pane-count" id="saveIndicator">Saved locally</span>
+        <button type="button" class="btn-ghost-danger" id="btnDelFigure">Remove</button>
+      </div>
+    </aside>
+
+    <!-- Center: Interactive 3D Stage -->
+    <section class="stage-pane" aria-label="3D figure stage">
+      <div class="stage-header">
+        <div>
+          <h1 class="stage-figure-title" id="stageTitle">Uwe Keller</h1>
+          <div class="stage-figure-sub" id="stageSub">Busfahrer · Linie 2 · Goetheplatz</div>
+        </div>
+        <div class="stage-metrics" id="stageMetrics"></div>
+      </div>
+
+      <div id="stageCanvasWrap">
+        <div class="sight-overlay" id="sightOverlay"></div>
+        <div class="sight-caption" id="sightCaption"></div>
+        <div class="webgl-fallback" id="webglFallback">
+          <div>
+            <strong>3D Stage Paused</strong>
+            <p>WebGL context was lost or unavailable. Reload the page to restore the 3D preview; all wardrobe controls and exports still work.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="stage-bar">
+        <div class="stage-controls">
+          <button type="button" class="toggle-btn" id="btnToggleWalk" aria-pressed="false">Walk</button>
+          <button type="button" class="toggle-btn" id="btnToggleSight" aria-pressed="false">Sight</button>
+          <button type="button" class="toggle-btn" id="btnCamFront">Front</button>
+          <button type="button" class="toggle-btn" id="btnCamBack">Back</button>
+          <button type="button" class="toggle-btn" id="btnCamHead">Detail</button>
+          <button type="button" class="toggle-btn" id="btnUndo" disabled>Undo</button>
+          <button type="button" class="toggle-btn" id="btnRestoreFigure" hidden>Restore Default</button>
+        </div>
+        <span class="stage-hint">Drag to turn · Scroll to zoom</span>
+      </div>
+    </section>
+
+    <!-- Right Panel: Six Racks, 46 Stamps, Modular Tailoring & Identity -->
+    <aside class="inspector-pane" aria-label="Wardrobe and character tailoring">
+      <div class="inspector-tabs" role="tablist">
+        <button type="button" class="inspector-tab active" data-tab="wardrobe" role="tab" aria-selected="true">Wardrobe</button>
+        <button type="button" class="inspector-tab" data-tab="appearance" role="tab" aria-selected="false">Body &amp; Hair</button>
+        <button type="button" class="inspector-tab" data-tab="identity" role="tab" aria-selected="false">Identity &amp; AI</button>
+      </div>
+      <div class="inspector-body" id="inspectorBody"></div>
+    </aside>
+  </main>
+
+  <!-- Export Modal -->
+  <div class="modal-backdrop" id="exportModal" role="dialog" aria-modal="true" aria-labelledby="exportTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="exportTitle">Export to Weimar 3D</h2>
+        <button type="button" class="btn-secondary" id="btnCloseExport">Close</button>
+      </div>
+      <div class="modal-body">
+        <p style="margin:0;color:var(--ink-secondary);font-size:13.5px;">
+          Download <strong>weimar_npcs.js</strong> and place it next to <code>weimar3d_herder_chars_dgm.html</code>.
+          You can apply <code>weimar_figurenkammer.patch</code> automatically or add these lines before the main module:
+        </p>
+        <pre class="code-box" id="exportSnippet">&lt;script src="weimar_npcs.js"&gt;&lt;/script&gt;
+
+// Once the Weimar 3D world and terrainHeight exist:
+const figuren = window.spawnFigurenkammerNpcs({
+  THREE, scene, groundY: terrainHeight, llToXZ, blocked
+});
+
+// Inside animate(dt):
+if (figuren) figuren.update(dt, player);</pre>
+        <div style="font-size:12.5px;color:var(--ink-muted);" id="exportSummary"></div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" id="btnCopySnippet">Copy Snippet</button>
+        <a class="btn-secondary" href="weimar_figurenkammer.patch" download="weimar_figurenkammer.patch" style="text-decoration:none;display:inline-flex;align-items:center;">Download Patch</a>
+        <button type="button" class="btn-primary" id="btnDownloadJs">Download weimar_npcs.js</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="weimar_figurenkammer_engine.js"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+      }
+    }
+  </script>
+  <script type="module">
+    import * as THREE from 'three';
+
+    const ENG = window.WeimarFigurenkammerEngine;
+    const STORAGE_KEY = 'weimar_figurenkammer_roster_v1';
+
+    // -------------------------------------------------------------------------
+    // State Management + localStorage Persistence
+    // -------------------------------------------------------------------------
+    function loadRoster() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            return parsed.map(item => ENG.createNpc(item));
+          }
+        }
+      } catch (_) {}
+      return ENG.OPENING_BUS_CREW.map(n => ENG.createNpc(n));
+    }
+
+    let roster = loadRoster();
+    let selectedId = roster[0].id;
+    let activeTab = 'wardrobe';
+    let activeRack = roster[0].era || 'work';
+    let applyStampHair = true;
+    let isWalking = false;
+    let sightPreview = false;
+
+    function getSelected() {
+      return roster.find(n => n.id === selectedId) || roster[0];
+    }
+
+    function saveRoster() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(roster));
+        document.getElementById('saveIndicator').textContent = 'Saved locally';
+      } catch (_) {
+        document.getElementById('saveIndicator').textContent = 'Session only';
+      }
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
+    const undoStack = [];
+    function pushUndoSnapshot() {
+      const npc = getSelected();
+      if (!npc) return;
+      undoStack.push({ id: npc.id, snap: JSON.parse(JSON.stringify(npc)) });
+      if (undoStack.length > 30) undoStack.shift();
+      updateUndoAndRestoreButtons();
+    }
+
+    function updateUndoAndRestoreButtons() {
+      const npc = getSelected();
+      const undoBtn = document.getElementById('btnUndo');
+      const restoreBtn = document.getElementById('btnRestoreFigure');
+      if (undoBtn) undoBtn.disabled = undoStack.length === 0;
+      if (restoreBtn) {
+        const isDefaultCrew = Boolean(npc && ENG.OPENING_BUS_CREW.some(d => d.id === npc.id));
+        restoreBtn.hidden = !isDefaultCrew;
+      }
+    }
+
+    function mutateSelected(patch, { rebuildMesh = true, rerenderInspector = false, recordUndo = true } = {}) {
+      const npc = getSelected();
+      if (recordUndo) pushUndoSnapshot();
+      Object.assign(npc, patch);
+      saveRoster();
+      renderRoster();
+      updateStageHeader();
+      updateUndoAndRestoreButtons();
+      if (rebuildMesh) rebuildStageFigure();
+      if (rerenderInspector) renderInspector();
+    }
+
+    // -------------------------------------------------------------------------
+    // Three.js Interactive Atelier Turntable Stage
+    // -------------------------------------------------------------------------
+    const wrap = document.getElementById('stageCanvasWrap');
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.06;
+    wrap.prepend(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 40);
+
+    // Three-point Warm Weimar Atelier Lighting (warm key, cool fill, crisp rim)
+    scene.add(new THREE.HemisphereLight('#FFF8EC', '#C8C1B4', 0.92));
+
+    const keyLight = new THREE.DirectionalLight('#FFF3DC', 1.45);
+    keyLight.position.set(2.8, 4.6, 3.6);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.near = 0.5;
+    keyLight.shadow.camera.far = 14;
+    keyLight.shadow.camera.left = -2;
+    keyLight.shadow.camera.right = 2;
+    keyLight.shadow.camera.top = 2.6;
+    keyLight.shadow.camera.bottom = -0.6;
+    keyLight.shadow.bias = -0.0006;
+    scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight('#DCE7F2', 0.55);
+    fillLight.position.set(-3.2, 2.6, 2.0);
+    scene.add(fillLight);
+
+    const rimLight = new THREE.DirectionalLight('#F5DEAE', 0.72);
+    rimLight.position.set(-1.4, 3.2, -3.4);
+    scene.add(rimLight);
+
+    // Drafted Limestone Turntable Plinth + Brass Hairline Ring
+    const plinthGrp = new THREE.Group();
+    const plinth = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.92, 0.98, 0.08, 48),
+      new THREE.MeshStandardMaterial({ color: '#E4DDD0', roughness: 0.85, metalness: 0.02 })
+    );
+    plinth.position.y = -0.04;
+    plinth.receiveShadow = true;
+    const brassRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.92, 0.008, 8, 64),
+      new THREE.MeshStandardMaterial({ color: '#9C7834', roughness: 0.36, metalness: 0.74 })
+    );
+    brassRing.rotation.x = Math.PI / 2;
+    brassRing.position.y = 0.002;
+    plinthGrp.add(plinth, brassRing);
+    scene.add(plinthGrp);
+
+    // Soft Ground Shadow Catcher
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(6, 48),
+      new THREE.ShadowMaterial({ opacity: 0.14 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.079;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    let currentFigure = null;
+    function rebuildStageFigure() {
+      if (currentFigure) {
+        scene.remove(currentFigure);
+        if (currentFigure.userData && currentFigure.userData.rig) currentFigure.userData.rig.dispose();
+        currentFigure = null;
+      }
+      const npc = getSelected();
+      currentFigure = ENG.buildFigurenkammerFigure(THREE, npc);
+      scene.add(currentFigure);
+      updateSightOverlay();
+    }
+
+    // Orbit Camera Controls (smooth damping)
+    const camState = {
+      yaw: 0.28, targetYaw: 0.28,
+      pitch: 0.16, targetPitch: 0.16,
+      dist: 3.15, targetDist: 3.15,
+      targetY: 0.94, goalTargetY: 0.94
+    };
+
+    let dragging = false, lastX = 0, lastY = 0;
+    wrap.addEventListener('pointerdown', e => {
+      dragging = true;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      wrap.setPointerCapture(e.pointerId);
+    });
+    wrap.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      camState.targetYaw -= dx * 0.0085;
+      camState.targetPitch = Math.max(-0.18, Math.min(0.85, camState.targetPitch + dy * 0.006));
+    });
+    wrap.addEventListener('pointerup', () => { dragging = false; });
+    wrap.addEventListener('pointercancel', () => { dragging = false; });
+    wrap.addEventListener('wheel', e => {
+      e.preventDefault();
+      camState.targetDist = Math.max(1.35, Math.min(5.2, camState.targetDist + e.deltaY * 0.0022));
+    }, { passive: false });
+
+    renderer.domElement.addEventListener('webglcontextlost', e => {
+      e.preventDefault();
+      document.getElementById('webglFallback').classList.add('visible');
+    });
+    renderer.domElement.addEventListener('webglcontextrestored', () => {
+      document.getElementById('webglFallback').classList.remove('visible');
+    });
+
+    function resizeStage() {
+      const w = Math.max(200, wrap.clientWidth);
+      const h = Math.max(200, wrap.clientHeight);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+    }
+    window.addEventListener('resize', resizeStage);
+    resizeStage();
+
+    let animClock = 0, walkPhase = 0, lastTs = performance.now();
+    function tick(now) {
+      requestAnimationFrame(tick);
+      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
+      animClock += dt;
+      if (isWalking) walkPhase += dt * 6.8;
+
+      camState.yaw += (camState.targetYaw - camState.yaw) * Math.min(1, dt * 10);
+      camState.pitch += (camState.targetPitch - camState.pitch) * Math.min(1, dt * 10);
+      camState.dist += (camState.targetDist - camState.dist) * Math.min(1, dt * 10);
+      camState.targetY += (camState.goalTargetY - camState.targetY) * Math.min(1, dt * 10);
+
+      const cosP = Math.cos(camState.pitch);
+      camera.position.set(
+        Math.sin(camState.yaw) * cosP * camState.dist,
+        camState.targetY + Math.sin(camState.pitch) * camState.dist,
+        Math.cos(camState.yaw) * cosP * camState.dist
+      );
+      camera.lookAt(0, camState.targetY, 0);
+
+      if (currentFigure) {
+        ENG.animateFigure(currentFigure, walkPhase, isWalking, animClock);
+      }
+      renderer.render(scene, camera);
+    }
+    requestAnimationFrame(tick);
+
+    // -------------------------------------------------------------------------
+    // Sight Preview & Stage Controls
+    // -------------------------------------------------------------------------
+    function updateSightOverlay() {
+      const npc = getSelected();
+      const ov = document.getElementById('sightOverlay');
+      const cap = document.getElementById('sightCaption');
+      const pct = Math.round((npc.vision ?? 1) * 100);
+      if (!sightPreview) {
+        ov.classList.remove('active');
+        cap.classList.remove('active');
+        return;
+      }
+      if (pct < 98) {
+        const inner = Math.max(8, pct * 0.55);
+        const outer = Math.min(68, inner + 22);
+        ov.style.background = `radial-gradient(circle at 50% 48%, rgba(0,0,0,0) ${inner}%, rgba(16,14,12,0.92) ${outer}%, rgba(12,10,9,0.98) 100%)`;
+      } else {
+        ov.style.background = 'radial-gradient(circle at 50% 48%, rgba(0,0,0,0) 64%, rgba(28,25,23,0.16) 100%)';
+      }
+      ov.classList.add('active');
+      cap.textContent = `Sight Preview: ${pct}% · Eye ${Number(npc.eye).toFixed(2)} m · ${npc.body}`;
+      cap.classList.add('active');
+    }
+
+    document.getElementById('btnToggleWalk').addEventListener('click', e => {
+      isWalking = !isWalking;
+      e.currentTarget.classList.toggle('active', isWalking);
+      e.currentTarget.setAttribute('aria-pressed', String(isWalking));
+    });
+    document.getElementById('btnToggleSight').addEventListener('click', e => {
+      sightPreview = !sightPreview;
+      e.currentTarget.classList.toggle('active', sightPreview);
+      e.currentTarget.setAttribute('aria-pressed', String(sightPreview));
+      updateSightOverlay();
+    });
+    document.getElementById('btnCamFront').addEventListener('click', () => {
+      camState.targetYaw = 0.24; camState.targetPitch = 0.15; camState.targetDist = 3.15; camState.goalTargetY = 0.94;
+    });
+    document.getElementById('btnCamBack').addEventListener('click', () => {
+      camState.targetYaw = Math.PI + 0.24; camState.targetPitch = 0.16; camState.targetDist = 3.15; camState.goalTargetY = 0.94;
+    });
+    document.getElementById('btnCamHead').addEventListener('click', () => {
+      const npc = getSelected();
+      camState.targetYaw = 0.18; camState.targetPitch = 0.08; camState.targetDist = 1.62;
+      camState.goalTargetY = npc.body === 'wheelchair' ? 1.12 : 1.44;
+    });
+    document.getElementById('btnUndo').addEventListener('click', () => {
+      const entry = undoStack.pop();
+      if (!entry) return;
+      const idx = roster.findIndex(n => n.id === entry.id);
+      if (idx !== -1) {
+        roster[idx] = ENG.createNpc(entry.snap);
+        selectedId = entry.id;
+        activeRack = roster[idx].era || 'casual';
+        saveRoster();
+        renderRoster();
+        updateStageHeader();
+        rebuildStageFigure();
+        renderInspector();
+        showToast(`Undid last change on ${roster[idx].name}`);
+      }
+      updateUndoAndRestoreButtons();
+    });
+    document.getElementById('btnRestoreFigure').addEventListener('click', () => {
+      const npc = getSelected();
+      const orig = ENG.OPENING_BUS_CREW.find(d => d.id === npc.id);
+      if (!orig) return;
+      pushUndoSnapshot();
+      const idx = roster.findIndex(n => n.id === npc.id);
+      roster[idx] = ENG.createNpc(orig);
+      activeRack = roster[idx].era || 'casual';
+      saveRoster();
+      renderRoster();
+      updateStageHeader();
+      rebuildStageFigure();
+      renderInspector();
+      updateUndoAndRestoreButtons();
+      showToast(`Restored ${orig.name}'s default look`);
+    });
+
+    // -------------------------------------------------------------------------
+    // Roster Rendering & Actions
+    // -------------------------------------------------------------------------
+    function renderRoster() {
+      const list = document.getElementById('rosterList');
+      document.getElementById('rosterCount').textContent = `${roster.length} ${roster.length === 1 ? 'figure' : 'figures'}`;
+      list.innerHTML = '';
+      for (const npc of roster) {
+        const place = ENG.getPlaceById(npc.placeId);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'roster-item' + (npc.id === selectedId ? ' active' : '');
+        const subParts = [npc.epithet || npc.role, place.name.split(' (')[0]];
+        if (npc.body !== 'standing') subParts.push(npc.body);
+        if (npc.ghost) subParts.push('ghost');
+        btn.innerHTML = `
+          <span class="swatch-dot" aria-hidden="true">
+            <span class="swatch-dot-skin" style="background:${npc.skin}"></span>
+            <span class="swatch-dot-coat" style="background:${npc.coat}"></span>
+          </span>
+          <span class="roster-meta">
+            <span class="roster-name"></span>
+            <span class="roster-sub"></span>
+          </span>`;
+        btn.querySelector('.roster-name').textContent = npc.name;
+        btn.querySelector('.roster-sub').textContent = subParts.join(' · ');
+        btn.addEventListener('click', () => {
+          selectedId = npc.id;
+          activeRack = npc.era || 'casual';
+          renderRoster();
+          updateStageHeader();
+          rebuildStageFigure();
+          renderInspector();
+        });
+        list.appendChild(btn);
+      }
+    }
+
+    function updateStageHeader() {
+      const npc = getSelected();
+      const place = ENG.getPlaceById(npc.placeId);
+      document.getElementById('stageTitle').textContent = npc.name;
+      const meta = [npc.epithet, place.name, npc.ghost ? 'Ghost' : null].filter(Boolean).join(' · ');
+      document.getElementById('stageSub').textContent = meta;
+      document.getElementById('stageMetrics').innerHTML =
+        `Eye ${Number(npc.eye).toFixed(2)} m · Speed ${Number(npc.speed).toFixed(1)} m/s · ${npc.frame === 'feminine' ? 'Feminine' : 'Masculine'}<br/>Sight ${Math.round((npc.vision ?? 1) * 100)}% · ${npc.era} · ${npc.behavior}`;
+      updateUndoAndRestoreButtons();
+    }
+
+    document.getElementById('btnAddFigure').addEventListener('click', () => {
+      const idx = roster.length + 1;
+      const fresh = ENG.createNpc({
+        id: 'figure_' + Date.now().toString(36),
+        name: `New Figure ${idx}`,
+        epithet: 'Weimarer Passant',
+        era: activeRack,
+        placeId: 'markt',
+        patrolPlaceId: 'herder'
+      });
+      roster.push(fresh);
+      selectedId = fresh.id;
+      saveRoster();
+      renderRoster();
+      updateStageHeader();
+      rebuildStageFigure();
+      renderInspector();
+      showToast(`Created ${fresh.name}`);
+    });
+
+    document.getElementById('btnDupFigure').addEventListener('click', () => {
+      const src = getSelected();
+      const copy = ENG.createNpc(Object.assign({}, src, {
+        id: src.id + '_copy_' + Date.now().toString(36).slice(-4),
+        name: src.name + ' (Copy)'
+      }));
+      roster.push(copy);
+      selectedId = copy.id;
+      saveRoster();
+      renderRoster();
+      updateStageHeader();
+      rebuildStageFigure();
+      renderInspector();
+      showToast(`Copied ${src.name}`);
+    });
+
+    document.getElementById('btnDelFigure').addEventListener('click', () => {
+      if (roster.length <= 1) {
+        showToast('At least one figure must remain in the roster.');
+        return;
+      }
+      const idx = roster.findIndex(n => n.id === selectedId);
+      const removed = roster[idx];
+      roster.splice(idx, 1);
+      selectedId = roster[Math.max(0, idx - 1)].id;
+      saveRoster();
+      renderRoster();
+      updateStageHeader();
+      rebuildStageFigure();
+      renderInspector();
+      showToast(`Removed ${removed.name}`);
+    });
+
+    // -------------------------------------------------------------------------
+    // Right Inspector Panel (Wardrobe + 5 Racks + 36 Stamps | Body & Hair | Identity & AI)
+    // -------------------------------------------------------------------------
+    document.querySelectorAll('.inspector-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        activeTab = tab.dataset.tab;
+        document.querySelectorAll('.inspector-tab').forEach(t => {
+          const on = t.dataset.tab === activeTab;
+          t.classList.toggle('active', on);
+          t.setAttribute('aria-selected', String(on));
+        });
+        renderInspector();
+      });
+    });
+
+    function el(tag, attrs = {}, children = []) {
+      const node = document.createElement(tag);
+      for (const [k, v] of Object.entries(attrs)) {
+        if (k === 'class') node.className = v;
+        else if (k === 'text') node.textContent = v;
+        else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2), v);
+        else node.setAttribute(k, v);
+      }
+      for (const c of children) {
+        if (typeof c === 'string') node.appendChild(document.createTextNode(c));
+        else if (c) node.appendChild(c);
+      }
+      return node;
+    }
+
+    function selectField(label, key, options, value, onChange) {
+      const sel = el('select');
+      for (const opt of options) {
+        const o = el('option', { value: opt.id, text: opt.label });
+        if (opt.id === value) o.selected = true;
+        sel.appendChild(o);
+      }
+      sel.addEventListener('change', () => onChange(sel.value));
+      return el('div', { class: 'field' }, [el('label', { text: label }), sel]);
+    }
+
+    function colorField(label, value, onChange) {
+      const inp = el('input', { type: 'color', value: value || '#4a4038' });
+      const hex = el('span', { class: 'color-hex', text: (value || '#4a4038').toUpperCase() });
+      inp.addEventListener('input', () => {
+        hex.textContent = inp.value.toUpperCase();
+        onChange(inp.value);
+      });
+      return el('div', { class: 'field' }, [
+        el('label', { text: label }),
+        el('div', { class: 'color-input-wrap' }, [inp, hex])
+      ]);
+    }
+
+    function renderInspector() {
+      const container = document.getElementById('inspectorBody');
+      container.innerHTML = '';
+      const npc = getSelected();
+
+      if (activeTab === 'wardrobe') {
+        // 1. Six Wardrobe Racks + 46 Whole-Look Outfit Stamps
+        const rackSec = el('div', { class: 'section-block' });
+        const rackStamps = ENG.OUTFIT_STAMPS.filter(s => s.era === activeRack);
+        rackSec.appendChild(el('h3', { class: 'section-label' }, [
+          el('span', { text: 'Wardrobe Racks & Whole-Look Stamps' }),
+          el('span', { class: 'section-note', text: `${ENG.OUTFIT_STAMPS.length} outfits` })
+        ]));
+
+        const rackBar = el('div', { class: 'rack-bar' });
+        for (const r of ENG.OPTION_CATALOG.era) {
+          const b = el('button', {
+            type: 'button',
+            class: 'rack-btn' + (activeRack === r.id ? ' active' : ''),
+            text: r.label,
+            onclick: () => {
+              activeRack = r.id;
+              renderInspector();
+            }
+          });
+          rackBar.appendChild(b);
+        }
+        rackSec.appendChild(rackBar);
+
+        const stampGrid = el('div', { class: 'stamp-grid' });
+        for (const st of rackStamps) {
+          const p = st.patch;
+          const card = el('button', {
+            type: 'button',
+            class: 'stamp-card',
+            onclick: () => {
+              const applied = Object.assign({}, p);
+              if (!applyStampHair) {
+                delete applied.hairStyle;
+                delete applied.face;
+              }
+              mutateSelected(applied, { rebuildMesh: true, rerenderInspector: true });
+              showToast(`Applied "${st.name}" to ${npc.name}`);
+            }
+          }, [
+            el('div', { class: 'stamp-top' }, [
+              el('span', { class: 'stamp-name', text: st.name }),
+              el('span', { class: 'stamp-palette' }, [
+                el('i', { style: `background:${p.coat}` }),
+                el('i', { style: `background:${p.shirtColor}` }),
+                el('i', { style: `background:${p.trousers}` })
+              ])
+            ]),
+            el('span', { class: 'stamp-desc', text: st.note })
+          ]);
+          stampGrid.appendChild(card);
+        }
+        rackSec.appendChild(stampGrid);
+
+        const chk = el('input', { type: 'checkbox' });
+        chk.checked = applyStampHair;
+        chk.addEventListener('change', () => { applyStampHair = chk.checked; });
+        rackSec.appendChild(el('label', { class: 'checkbox-row' }, [
+          chk,
+          el('span', { text: 'Also apply suggested hair & face marks (keeps figure name & role)' })
+        ]));
+        container.appendChild(rackSec);
+
+        // 2. Modular Garment Tailoring (All 8 Slots!)
+        const slotSec = el('div', { class: 'section-block' });
+        slotSec.appendChild(el('h3', { class: 'section-label' }, [
+          el('span', { text: 'Mix & Match Garment Slots' }),
+          el('span', { class: 'section-note', text: '8 modular layers' })
+        ]));
+        const grid = el('div', { class: 'field-grid' }, [
+          selectField('Outer Coat / Gown', 'coatKind', ENG.OPTION_CATALOG.coatKind, npc.coatKind, v => mutateSelected({ coatKind: v })),
+          selectField('Underlayer', 'under', ENG.OPTION_CATALOG.under, npc.under, v => mutateSelected({ under: v })),
+          selectField('Legs / Skirt', 'legs', ENG.OPTION_CATALOG.legs, npc.legs, v => mutateSelected({ legs: v })),
+          selectField('Footwear', 'shoes', ENG.OPTION_CATALOG.shoes, npc.shoes, v => mutateSelected({ shoes: v })),
+          selectField('Headwear', 'headwear', ENG.OPTION_CATALOG.headwear, npc.headwear, v => mutateSelected({ headwear: v })),
+          selectField('Neckwear', 'neckwear', ENG.OPTION_CATALOG.neckwear, npc.neckwear, v => mutateSelected({ neckwear: v })),
+          selectField('Wrap / Shawl', 'wrap', ENG.OPTION_CATALOG.wrap, npc.wrap, v => mutateSelected({ wrap: v })),
+          selectField('Handheld Prop', 'prop', ENG.OPTION_CATALOG.prop, npc.prop, v => mutateSelected({ prop: v }))
+        ]);
+        slotSec.appendChild(grid);
+        container.appendChild(slotSec);
+
+        // 3. Fabric Palette
+        const colSec = el('div', { class: 'section-block' });
+        colSec.appendChild(el('h3', { class: 'section-label' }, [
+          el('span', { text: 'Fabric Palette' }),
+          el('span', { class: 'section-note', text: 'Live 3D update' })
+        ]));
+        colSec.appendChild(el('div', { class: 'field-grid' }, [
+          colorField('Coat / Dress', npc.coat, v => mutateSelected({ coat: v })),
+          colorField('Shirt / Waistcoat', npc.shirtColor, v => mutateSelected({ shirtColor: v })),
+          colorField('Trousers / Skirt', npc.trousers, v => mutateSelected({ trousers: v })),
+          colorField('Hat / Scarf / Sash', npc.hatColor, v => mutateSelected({ hatColor: v }))
+        ]));
+        const swWrap = el('div', { style: 'margin-top:12px;' }, [
+          el('div', { style: 'font-size:12px;color:var(--ink-muted);margin-bottom:6px;', text: 'Quick Coat Swatches' }),
+          el('div', { class: 'swatch-row' }, ENG.GARMENT_SWATCHES.map(hex =>
+            el('button', {
+              type: 'button',
+              class: 'swatch-btn' + (npc.coat.toLowerCase() === hex.toLowerCase() ? ' active' : ''),
+              style: `background:${hex}`,
+              title: hex,
+              onclick: () => mutateSelected({ coat: hex }, { rebuildMesh: true, rerenderInspector: true })
+            })
+          ))
+        ]);
+        colSec.appendChild(swWrap);
+        container.appendChild(colSec);
+
+      } else if (activeTab === 'appearance') {
+        // 1. Body Build (Masculine Blocky / Feminine Hourglass) + Mobility Rig & Ghost Mode
+        const bodySec = el('div', { class: 'section-block' });
+        bodySec.appendChild(el('h3', { class: 'section-label' }, [
+          el('span', { text: 'Body Type' }),
+          el('span', { class: 'section-note', text: npc.frame === 'feminine' ? 'Hourglass waist & subtle curves' : 'Classic blocky build' })
+        ]));
+        const frameSeg = el('div', { class: 'seg-group two' }, ENG.OPTION_CATALOG.frame.map(f =>
+          el('button', {
+            type: 'button',
+            class: 'seg-btn' + ((npc.frame || 'masculine') === f.id ? ' active' : ''),
+            text: f.label,
+            onclick: () => mutateSelected({ frame: f.id }, { rebuildMesh: true, rerenderInspector: true })
+          })
+        ));
+        bodySec.appendChild(frameSeg);
+
+        bodySec.appendChild(el('h3', { class: 'section-label', style: 'margin-top:18px;' }, [
+          el('span', { text: 'Mobility Rig' }),
+          el('span', { class: 'section-note', text: 'Sets default eye & sight' })
+        ]));
+        const bodySeg = el('div', { class: 'seg-group' }, ENG.OPTION_CATALOG.body.map(b =>
+          el('button', {
+            type: 'button',
+            class: 'seg-btn' + (npc.body === b.id ? ' active' : ''),
+            text: b.label,
+            onclick: () => {
+              const defs = ENG.BODY_DEFAULTS[b.id];
+              mutateSelected(Object.assign({ body: b.id }, defs), { rebuildMesh: true, rerenderInspector: true });
+            }
+          })
+        ));
+        bodySec.appendChild(bodySeg);
+
+        // Is a Ghost explicit No / Yes switch
+        bodySec.appendChild(el('h3', { class: 'section-label', style: 'margin-top:18px;' }, [
+          el('span', { text: 'Is a Ghost' }),
+          el('span', { class: 'section-note', text: npc.ghost ? 'Pale translucent & levitating' : 'Solid mortal figure' })
+        ]));
+        const ghostSeg = el('div', { class: 'seg-group two' }, [
+          el('button', {
+            type: 'button',
+            class: 'seg-btn' + (!npc.ghost ? ' active' : ''),
+            text: 'No — Solid',
+            onclick: () => mutateSelected({ ghost: false }, { rebuildMesh: true, rerenderInspector: true })
+          }),
+          el('button', {
+            type: 'button',
+            class: 'seg-btn' + (npc.ghost ? ' ghost-on' : ''),
+            text: 'Yes — Ghost',
+            onclick: () => mutateSelected({ ghost: true }, { rebuildMesh: true, rerenderInspector: true })
+          })
+        ]);
+        bodySec.appendChild(ghostSeg);
+        container.appendChild(bodySec);
+
+        // 2. Skin Tone Swatches + Custom Color Picker
+        const skinSec = el('div', { class: 'section-block' });
+        skinSec.appendChild(el('h3', { class: 'section-label' }, [
+          el('span', { text: 'Skin Tone' }),
+          el('span', { class: 'section-note', text: '13 swatches + custom picker' })
+        ]));
+        skinSec.appendChild(el('div', { class: 'swatch-row', style: 'margin-bottom:12px;' }, ENG.SKIN_SWATCHES.map(hex =>
+          el('button', {
+            type: 'button',
+            class: 'swatch-btn' + (npc.skin.toLowerCase() === hex.toLowerCase() ? ' active' : ''),
+            style: `background:${hex}`,
+            title: hex,
+            onclick: () => mutateSelected({ skin: hex }, { rebuildMesh: true, rerenderInspector: true })
+          })
+        )));
+        skinSec.appendChild(colorField('Custom Skin Color', npc.skin, v => mutateSelected({ skin: v })));
+        container.appendChild(skinSec);
+
+        // 3. Hair (20 Styles) & Face Marks (6)
+        const hairSec = el('div', { class: 'section-block' });
+        hairSec.appendChild(el('h3', { class: 'section-label' }, [
+          el('span', { text: 'Hair & Face Details' }),
+          el('span', { class: 'section-note', text: '20 hairstyles' })
+        ]));
+        hairSec.appendChild(el('div', { class: 'field-grid', style: 'margin-bottom:12px;' }, [
+          selectField('Hairstyle', 'hairStyle', ENG.OPTION_CATALOG.hairStyle, npc.hairStyle, v => mutateSelected({ hairStyle: v })),
+          selectField('Face Mark / Beard', 'face', ENG.OPTION_CATALOG.face, npc.face, v => mutateSelected({ face: v }))
+        ]));
+        hairSec.appendChild(el('div', { class: 'swatch-row', style: 'margin-bottom:12px;' }, ENG.HAIR_SWATCHES.map(hex =>
+          el('button', {
+            type: 'button',
+            class: 'swatch-btn' + (npc.hair.toLowerCase() === hex.toLowerCase() ? ' active' : ''),
+            style: `background:${hex}`,
+            title: hex,
+            onclick: () => mutateSelected({ hair: hex }, { rebuildMesh: true, rerenderInspector: true })
+          })
+        )));
+        hairSec.appendChild(colorField('Custom Hair Color', npc.hair, v => mutateSelected({ hair: v })));
+        container.appendChild(hairSec);
+
+      } else {
+        // Identity, Weimar Placement, Behavior & Dialogue
+        const idSec = el('div', { class: 'section-block' });
+        idSec.appendChild(el('h3', { class: 'section-label' }, [el('span', { text: 'Character Identity' })]));
+
+        const nameInp = el('input', { type: 'text', value: npc.name });
+        nameInp.addEventListener('input', () => mutateSelected({ name: nameInp.value || 'Unnamed Figure' }, { rebuildMesh: false }));
+
+        const epiInp = el('input', { type: 'text', value: npc.epithet });
+        epiInp.addEventListener('input', () => mutateSelected({ epithet: epiInp.value }, { rebuildMesh: false }));
+
+        const descArea = el('textarea');
+        descArea.value = npc.description || '';
+        descArea.addEventListener('input', () => mutateSelected({ description: descArea.value }, { rebuildMesh: false }));
+
+        idSec.appendChild(el('div', { class: 'field-grid' }, [
+          el('div', { class: 'field' }, [el('label', { text: 'Name' }), nameInp]),
+          el('div', { class: 'field' }, [el('label', { text: 'Title / Epithet' }), epiInp]),
+          el('div', { class: 'field full' }, [el('label', { text: 'Description' }), descArea])
+        ]));
+        container.appendChild(idSec);
+
+        // Role, Behavior & Weimar Places
+        const aiSec = el('div', { class: 'section-block' });
+        aiSec.appendChild(el('h3', { class: 'section-label' }, [
+          el('span', { text: 'Weimar Placement & AI' }),
+          el('span', { class: 'section-note', text: 'Real Weimar coordinates' })
+        ]));
+        const placeOpts = ENG.WEIMAR_PLACES.map(p => ({ id: p.id, label: p.name }));
+        const wanderInp = el('input', { type: 'number', min: '0', max: '60', step: '1', value: String(npc.wander) });
+        wanderInp.addEventListener('input', () => mutateSelected({ wander: Math.max(0, Number(wanderInp.value) || 0) }, { rebuildMesh: false }));
+
+        const visionInp = el('input', { type: 'number', min: '0.05', max: '1', step: '0.05', value: String(npc.vision) });
+        visionInp.addEventListener('input', () => {
+          mutateSelected({ vision: Math.max(0.05, Math.min(1, Number(visionInp.value) || 1)) }, { rebuildMesh: false });
+          updateSightOverlay();
+        });
+
+        const speedInp = el('input', { type: 'number', min: '1', max: '8', step: '0.2', value: String(npc.speed) });
+        speedInp.addEventListener('input', () => mutateSelected({ speed: Math.max(0.5, Number(speedInp.value) || 4) }, { rebuildMesh: false }));
+
+        aiSec.appendChild(el('div', { class: 'field-grid' }, [
+          selectField('Role', 'role', ENG.OPTION_CATALOG.role, npc.role, v => mutateSelected({ role: v }, { rebuildMesh: false })),
+          selectField('Behavior', 'behavior', ENG.OPTION_CATALOG.behavior, npc.behavior, v => mutateSelected({ behavior: v }, { rebuildMesh: false })),
+          selectField('Home Place', 'placeId', placeOpts, npc.placeId, v => mutateSelected({ placeId: v }, { rebuildMesh: false })),
+          selectField('Patrol Destination', 'patrolPlaceId', placeOpts, npc.patrolPlaceId, v => mutateSelected({ patrolPlaceId: v }, { rebuildMesh: false })),
+          el('div', { class: 'field' }, [el('label', { text: 'Wander Radius (m)' }), wanderInp]),
+          el('div', { class: 'field' }, [el('label', { text: 'Sight (0.20 = 20%)' }), visionInp]),
+          el('div', { class: 'field' }, [el('label', { text: 'Walk Speed (m/s)' }), speedInp]),
+          selectField('Era Category', 'era', ENG.OPTION_CATALOG.era, npc.era, v => {
+            activeRack = v;
+            mutateSelected({ era: v }, { rebuildMesh: false });
+          })
+        ]));
+        container.appendChild(aiSec);
+
+        // Dialogue Lines
+        const talkSec = el('div', { class: 'section-block' });
+        talkSec.appendChild(el('h3', { class: 'section-label' }, [
+          el('span', { text: 'Dialogue Lines' }),
+          el('span', { class: 'section-note', text: 'One line per row · spoken on [E]' })
+        ]));
+        const linesArea = el('textarea');
+        linesArea.value = (npc.lines || []).join('\n');
+        linesArea.addEventListener('input', () => {
+          const lines = linesArea.value.split('\n').map(s => s.trim()).filter(Boolean);
+          mutateSelected({ lines: lines.length ? lines : ['Guten Tag.'] }, { rebuildMesh: false });
+        });
+        talkSec.appendChild(el('div', { class: 'field full' }, [linesArea]));
+        container.appendChild(talkSec);
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // Export / Import / Reset Handlers
+    // -------------------------------------------------------------------------
+    function triggerDownload(filename, content, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    const exportModal = document.getElementById('exportModal');
+    document.getElementById('btnOpenExport').addEventListener('click', () => {
+      const ghostCount = roster.filter(n => n.ghost).length;
+      document.getElementById('exportSummary').textContent =
+        `Ready to export ${roster.length} figure${roster.length === 1 ? '' : 's'} (${ghostCount} ghost${ghostCount === 1 ? '' : 's'}) with embedded 3D costume builder and patrol AI.`;
+      exportModal.classList.add('open');
+    });
+    document.getElementById('btnCloseExport').addEventListener('click', () => exportModal.classList.remove('open'));
+    exportModal.addEventListener('click', e => { if (e.target === exportModal) exportModal.classList.remove('open'); });
+
+    document.getElementById('btnDownloadJs').addEventListener('click', () => {
+      const script = ENG.generateWeimarNpcsScript(roster);
+      triggerDownload('weimar_npcs.js', script, 'application/javascript;charset=utf-8');
+      showToast(`Downloaded weimar_npcs.js (${roster.length} figures)`);
+    });
+
+    document.getElementById('btnCopySnippet').addEventListener('click', async () => {
+      const txt = document.getElementById('exportSnippet').textContent;
+      try {
+        await navigator.clipboard.writeText(txt);
+        showToast('Integration snippet copied to clipboard');
+      } catch (_) {
+        showToast('Select and copy the snippet box above');
+      }
+    });
+
+    document.getElementById('btnExportJson').addEventListener('click', () => {
+      triggerDownload('figurenkammer_roster.json', JSON.stringify(roster, null, 2), 'application/json;charset=utf-8');
+      showToast('Exported editable roster JSON');
+    });
+
+    const jsonInput = document.getElementById('jsonFileInput');
+    document.getElementById('btnImportJson').addEventListener('click', () => jsonInput.click());
+    jsonInput.addEventListener('change', async () => {
+      const file = jsonInput.files && jsonInput.files[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        if (!Array.isArray(parsed) || !parsed.length) throw new Error('Invalid roster JSON');
+        roster = parsed.map(item => ENG.createNpc(item));
+        selectedId = roster[0].id;
+        activeRack = roster[0].era || 'casual';
+        saveRoster();
+        renderRoster();
+        updateStageHeader();
+        rebuildStageFigure();
+        renderInspector();
+        showToast(`Imported ${roster.length} figures from ${file.name}`);
+      } catch (err) {
+        showToast('Could not import JSON: ' + err.message);
+      } finally {
+        jsonInput.value = '';
+      }
+    });
+
+    document.getElementById('btnResetRoster').addEventListener('click', () => {
+      roster = ENG.OPENING_BUS_CREW.map(n => ENG.createNpc(n));
+      selectedId = roster[0].id;
+      activeRack = roster[0].era || 'work';
+      saveRoster();
+      renderRoster();
+      updateStageHeader();
+      rebuildStageFigure();
+      renderInspector();
+      showToast('Restored default Linie 2 bus crew');
+    });
+
+    // Initial boot
+    renderRoster();
+    updateStageHeader();
+    rebuildStageFigure();
+    renderInspector();
+  </script>
+</body>
+</html>
