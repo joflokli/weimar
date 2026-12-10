@@ -2679,10 +2679,1460 @@ function createWeimarLamborghini(input) {
     return visual;
   }
 
-  function buildCarModel(def) {
-    if (def && def.isCarriage && typeof global.buildWeimarCarriageModel === 'function') {
-      return global.buildWeimarCarriageModel(THREE, def);
+
+  // =========================================================================
+  // 6. WEIMARER KUTSCHEN (4 Modelle x 2 Modi: Zweispänner & E-Kutsche)
+  //    Direkt in cars.js integriert — kein separates Modul noetig.
+  // =========================================================================
+  function makeCarriagePhysics(mode, massBase) {
+    if (mode === 'motorized') {
+      return {
+        mass: massBase,
+        powerKw: 18,
+        cdA: 1.45,
+        rolling: 0.24,
+        tractionAccel: 2.1,
+        brake: 6.4,
+        handbrake: 8.6,
+        reverseAccel: 1.15,
+        maxSpeed: 8.8,
+        maxReverse: 3.0,
+        lateralGrip: 4.4,
+        maxSteer: 0.56,
+        steerRate: 1.55,
+        steerReturn: 2.35
+      };
     }
+    return {
+      mass: massBase + 920,
+      powerKw: 11,
+      cdA: 1.65,
+      rolling: 0.28,
+      tractionAccel: 1.45,
+      brake: 5.2,
+      handbrake: 7.4,
+      reverseAccel: 0.65,
+      maxSpeed: 6.4,
+      maxReverse: 1.6,
+      lateralGrip: 3.8,
+      maxSteer: 0.50,
+      steerRate: 1.25,
+      steerReturn: 1.95
+    };
+  }
+
+  const CARRIAGE_WHEEL_NODES = {
+    fl: ['wheel_fl'],
+    fr: ['wheel_fr'],
+    rl: ['wheel_rl'],
+    rr: ['wheel_rr']
+  };
+
+  const WEIMAR_CARRIAGE_DEFS = [
+    {
+      id: 'carriage_victoria_eisfeld',
+      name: 'Sächsischer-Hof Victoria',
+      locationName: 'Eisfeld 12 (Sächsischer Hof)',
+      isCarriage: true,
+      carriageModel: 'victoria_hof',
+      carriageMode: 'motorized',
+      plate: 'WE MV 63',
+      coachmanStyle: 'saechsischer_hof',
+      wheelRadius: 0.48,
+      frontWheelRadius: 0.42,
+      rearWheelRadius: 0.52,
+      modelScale: 1,
+      dimensions: { length: 3.35, width: 1.58, height: 2.24, wheelbase: 1.98, track: 1.46 },
+      physics: makeCarriagePhysics('motorized', 780),
+      wheelNodes: CARRIAGE_WHEEL_NODES,
+      camera: { x: 0.0, y: 1.96, z: 0.88 },
+      passengerCamera: { x: 0.0, y: 1.64, z: -0.62 },
+      fixedLocation: { lat: 50.980635, lon: 11.328712, yaw: 0.45 }
+    },
+    {
+      id: 'carriage_kremser_belvedere',
+      name: 'Weimarer Kremser',
+      locationName: 'Schloss Belvedere',
+      isCarriage: true,
+      carriageModel: 'kremser',
+      carriageMode: 'horse',
+      plate: 'WE KR 12',
+      coachmanStyle: 'forest_park',
+      wheelRadius: 0.56,
+      frontWheelRadius: 0.45,
+      rearWheelRadius: 0.64,
+      modelScale: 1,
+      dimensions: { length: 3.95, width: 1.68, height: 2.53, wheelbase: 2.38, track: 1.52 },
+      physics: makeCarriagePhysics('horse', 960),
+      wheelNodes: CARRIAGE_WHEEL_NODES,
+      camera: { x: 0.0, y: 2.04, z: 1.22 },
+      passengerCamera: { x: 0.34, y: 1.72, z: -0.35 },
+      fixedLocation: { lat: 50.9491, lon: 11.3489, yaw: -0.35 }
+    },
+    {
+      id: 'carriage_landauer_gartenhaus',
+      name: 'Weimarer Gala-Landauer',
+      locationName: 'Goethes Gartenhaus',
+      isCarriage: true,
+      carriageModel: 'landauer',
+      carriageMode: 'horse',
+      plate: 'WE GL 09',
+      coachmanStyle: 'weimar_gala',
+      wheelRadius: 0.52,
+      frontWheelRadius: 0.44,
+      rearWheelRadius: 0.58,
+      modelScale: 1,
+      dimensions: { length: 3.55, width: 1.62, height: 2.12, wheelbase: 2.14, track: 1.48 },
+      physics: makeCarriagePhysics('horse', 840),
+      wheelNodes: CARRIAGE_WHEEL_NODES,
+      camera: { x: 0.0, y: 2.02, z: 0.94 },
+      passengerCamera: { x: 0.0, y: 1.58, z: -0.66 },
+      fixedLocation: { lat: 50.9761, lon: 11.3369, yaw: -1.10 }
+    },
+    {
+      id: 'carriage_berline_goethehaus',
+      name: 'Goethes Reisekutsche (Hof-Berline)',
+      locationName: 'Goethes Wohnhaus (Frauenplan)',
+      isCarriage: true,
+      carriageModel: 'berline',
+      carriageMode: 'horse',
+      plate: 'WE GW 82',
+      coachmanStyle: 'classic_court',
+      wheelRadius: 0.54,
+      frontWheelRadius: 0.44,
+      rearWheelRadius: 0.62,
+      modelScale: 1,
+      dimensions: { length: 3.72, width: 1.64, height: 2.58, wheelbase: 2.24, track: 1.50 },
+      physics: makeCarriagePhysics('horse', 910),
+      wheelNodes: CARRIAGE_WHEEL_NODES,
+      camera: { x: 0.0, y: 2.04, z: 1.02 },
+      passengerCamera: { x: 0.0, y: 1.66, z: -0.58 },
+      fixedLocation: { lat: 50.9774, lon: 11.3289, yaw: 0.72 }
+    },
+    {
+      id: 'carriage_landauer_markt',
+      name: 'Weimarer Gala-Landauer',
+      locationName: 'Markt (Marktplatz)',
+      isCarriage: true,
+      carriageModel: 'landauer',
+      carriageMode: 'motorized',
+      plate: 'WE KL 18',
+      coachmanStyle: 'weimar_gala',
+      wheelRadius: 0.52,
+      frontWheelRadius: 0.44,
+      rearWheelRadius: 0.58,
+      modelScale: 1,
+      dimensions: { length: 3.55, width: 1.62, height: 2.12, wheelbase: 2.14, track: 1.48 },
+      physics: makeCarriagePhysics('motorized', 840),
+      wheelNodes: CARRIAGE_WHEEL_NODES,
+      camera: { x: 0.0, y: 2.02, z: 0.94 },
+      passengerCamera: { x: 0.0, y: 1.58, z: -0.66 },
+      fixedLocation: { lat: 50.9795, lon: 11.3297, yaw: 1.55 }
+    },
+    {
+      id: 'carriage_kremser_theaterplatz',
+      name: 'Weimarer Kremser',
+      locationName: 'Theaterplatz',
+      isCarriage: true,
+      carriageModel: 'kremser',
+      carriageMode: 'motorized',
+      plate: 'WE KR 24',
+      coachmanStyle: 'forest_park',
+      wheelRadius: 0.56,
+      frontWheelRadius: 0.45,
+      rearWheelRadius: 0.64,
+      modelScale: 1,
+      dimensions: { length: 3.95, width: 1.68, height: 2.53, wheelbase: 2.38, track: 1.52 },
+      physics: makeCarriagePhysics('motorized', 960),
+      wheelNodes: CARRIAGE_WHEEL_NODES,
+      camera: { x: 0.0, y: 2.04, z: 1.22 },
+      passengerCamera: { x: 0.34, y: 1.72, z: -0.35 },
+      fixedLocation: { lat: 50.9795, lon: 11.3250, yaw: 0.25 }
+    },
+    {
+      id: 'carriage_victoria_schloss',
+      name: 'Sächsischer-Hof Victoria',
+      locationName: 'Stadtschloss (Burgplatz)',
+      isCarriage: true,
+      carriageModel: 'victoria_hof',
+      carriageMode: 'horse',
+      plate: 'WE SH 04',
+      coachmanStyle: 'weimar_gala',
+      wheelRadius: 0.48,
+      frontWheelRadius: 0.42,
+      rearWheelRadius: 0.52,
+      modelScale: 1,
+      dimensions: { length: 3.35, width: 1.58, height: 2.24, wheelbase: 1.98, track: 1.46 },
+      physics: makeCarriagePhysics('horse', 780),
+      wheelNodes: CARRIAGE_WHEEL_NODES,
+      camera: { x: 0.0, y: 1.96, z: 0.88 },
+      passengerCamera: { x: 0.0, y: 1.64, z: -0.62 },
+      fixedLocation: { lat: 50.9802, lon: 11.3313, yaw: -1.45 }
+    },
+    {
+      id: 'carriage_berline_anna_amalia',
+      name: 'Goethes Reisekutsche (Hof-Berline)',
+      locationName: 'Anna Amalia Bibliothek',
+      isCarriage: true,
+      carriageModel: 'berline',
+      carriageMode: 'motorized',
+      plate: 'WE AA 07',
+      coachmanStyle: 'classic_court',
+      wheelRadius: 0.54,
+      frontWheelRadius: 0.44,
+      rearWheelRadius: 0.62,
+      modelScale: 1,
+      dimensions: { length: 3.72, width: 1.64, height: 2.58, wheelbase: 2.24, track: 1.50 },
+      physics: makeCarriagePhysics('motorized', 910),
+      wheelNodes: CARRIAGE_WHEEL_NODES,
+      camera: { x: 0.0, y: 2.04, z: 1.02 },
+      passengerCamera: { x: 0.0, y: 1.66, z: -0.58 },
+      fixedLocation: { lat: 50.9788, lon: 11.3320, yaw: -0.62 }
+    }
+  ];
+
+  // Exakt gleiches Schema wie Bus Linie 2 (linie2_route_export v1),
+  // vollstaendig bearbeitbar im gemeinsamen Bus- & Kutschen-Routen-Editor!
+  const DEFAULT_CARRIAGE_ROUTE_STOPS = [
+    {
+      id: 'k_markt',
+      name: 'Marktplatz',
+      lat: 50.97950,
+      lon: 11.32970,
+      dirX: -0.25,
+      dirZ: -0.97,
+      streetHint: 'Markt',
+      waypointsToNext: [
+        { lat: 50.98005, lon: 11.32952 },
+        { lat: 50.98055, lon: 11.32920 }
+      ]
+    },
+    {
+      id: 'k_eisfeld',
+      name: 'Eisfeld 12 (Sächsischer Hof)',
+      lat: 50.98064,
+      lon: 11.32871,
+      dirX: 0.96,
+      dirZ: -0.28,
+      streetHint: 'Eisfeld',
+      waypointsToNext: [
+        { lat: 50.98088, lon: 11.32965 },
+        { lat: 50.98072, lon: 11.33065 }
+      ]
+    },
+    {
+      id: 'k_schloss',
+      name: 'Stadtschloss (Burgplatz)',
+      lat: 50.98020,
+      lon: 11.33130,
+      dirX: 0.30,
+      dirZ: 0.95,
+      streetHint: 'Burgplatz',
+      waypointsToNext: [
+        { lat: 50.97955, lon: 11.33165 }
+      ]
+    },
+    {
+      id: 'k_anna_amalia',
+      name: 'Anna Amalia Bibliothek',
+      lat: 50.97880,
+      lon: 11.33200,
+      dirX: 0.15,
+      dirZ: 0.99,
+      streetHint: 'Platz der Demokratie',
+      waypointsToNext: [
+        { lat: 50.97765, lon: 11.33215 },
+        { lat: 50.97665, lon: 11.33190 }
+      ]
+    },
+    {
+      id: 'k_frauenplan',
+      name: 'Goethes Wohnhaus (Frauenplan)',
+      lat: 50.97740,
+      lon: 11.32890,
+      dirX: -0.82,
+      dirZ: -0.57,
+      streetHint: 'Frauenplan',
+      waypointsToNext: [
+        { lat: 50.97795, lon: 11.32785 },
+        { lat: 50.97865, lon: 11.32665 }
+      ]
+    },
+    {
+      id: 'k_theaterplatz',
+      name: 'Theaterplatz',
+      lat: 50.97950,
+      lon: 11.32500,
+      dirX: 0.65,
+      dirZ: -0.76,
+      streetHint: 'Theaterplatz',
+      waypointsToNext: [
+        { lat: 50.98025, lon: 11.32620 },
+        { lat: 50.98000, lon: 11.32810 }
+      ]
+    }
+  ];
+
+  const CARRIAGE_ROUTE_STORAGE_KEY = 'weimar_carriage_route_v1';
+
+  function cloneStops(stops) {
+    return (stops || []).map(s => ({
+      id: String(s.id || 'stop'),
+      name: String(s.name || 'Halt'),
+      lat: Number(s.lat),
+      lon: Number(s.lon),
+      dirX: Number(s.dirX || 0),
+      dirZ: Number(s.dirZ || 1),
+      streetHint: String(s.streetHint || ''),
+      waypointsToNext: Array.isArray(s.waypointsToNext)
+        ? s.waypointsToNext.map(w => ({ lat: Number(w.lat), lon: Number(w.lon) }))
+        : []
+    }));
+  }
+
+  function loadStoredCarriageStops() {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const raw = localStorage.getItem(CARRIAGE_ROUTE_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          const list = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.stops) ? parsed.stops : null);
+          if (list && list.length >= 2) return cloneStops(list);
+        }
+      }
+    } catch (_) {}
+    return cloneStops(DEFAULT_CARRIAGE_ROUTE_STOPS);
+  }
+
+  function buildCarriagePolyline(stops, projFn) {
+    if (!Array.isArray(stops) || stops.length < 2 || typeof projFn !== 'function') return [];
+    const proj = (lat, lon) => {
+      const r = projFn(lat, lon);
+      return Array.isArray(r) ? { x: r[0], z: r[1] } : r;
+    };
+
+    // Step 1: Exakte gerade Linien aus Stops + waypointsToNext (wie Bus Linie 2)
+    const rawCenterline = [];
+    for (let i = 0; i < stops.length; i++) {
+      const s = stops[i];
+      const sp = proj(s.lat, s.lon);
+      if (!sp || !Number.isFinite(sp.x) || !Number.isFinite(sp.z)) continue;
+      const prev = rawCenterline[rawCenterline.length - 1];
+      if (!prev || Math.hypot(sp.x - prev.x, sp.z - prev.z) >= 0.35) {
+        rawCenterline.push({ x: sp.x, z: sp.z, stop: s });
+      } else {
+        prev.stop = s;
+      }
+      const wps = s.waypointsToNext || [];
+      for (let j = 0; j < wps.length; j++) {
+        const wp = proj(wps[j].lat, wps[j].lon);
+        if (!wp || !Number.isFinite(wp.x) || !Number.isFinite(wp.z)) continue;
+        const last = rawCenterline[rawCenterline.length - 1];
+        if (last && Math.hypot(wp.x - last.x, wp.z - last.z) < 0.5) continue;
+        rawCenterline.push({ x: wp.x, z: wp.z, stop: null });
+      }
+    }
+    if (rawCenterline.length < 2) return [];
+
+    // Step 2: Nur scharfe Ecken sanft ausrunden — gerade Abschnitte bleiben 100% schnurgerade!
+    const filleted = [];
+    const rn = rawCenterline.length;
+    for (let i = 0; i < rn; i++) {
+      const pPrev = rawCenterline[(i - 1 + rn) % rn];
+      const pCur = rawCenterline[i];
+      const pNext = rawCenterline[(i + 1) % rn];
+      const v1x = pCur.x - pPrev.x, v1z = pCur.z - pPrev.z;
+      const v2x = pNext.x - pCur.x, v2z = pNext.z - pCur.z;
+      const l1 = Math.hypot(v1x, v1z), l2 = Math.hypot(v2x, v2z);
+      if (!pCur.stop && l1 > 1.2 && l2 > 1.2) {
+        const dot = (v1x * v2x + v1z * v2z) / (l1 * l2);
+        if (dot < 0.92 && dot > -0.85) {
+          const trim = Math.min(4.2, l1 * 0.34, l2 * 0.34);
+          const ax = pCur.x - (v1x / l1) * trim, az = pCur.z - (v1z / l1) * trim;
+          const bx = pCur.x + (v2x / l2) * trim, bz = pCur.z + (v2z / l2) * trim;
+          const segs = 4;
+          for (let k = 0; k <= segs; k++) {
+            const t = k / segs, mt = 1 - t;
+            filleted.push({
+              x: mt * mt * ax + 2 * mt * t * pCur.x + t * t * bx,
+              z: mt * mt * az + 2 * mt * t * pCur.z + t * t * bz,
+              stop: null
+            });
+          }
+          continue;
+        }
+      }
+      filleted.push(pCur);
+    }
+
+    // Step 3: Gleichmaessiges 2.0 m Resampling + exakte Tangenten & Kurvengeschwindigkeiten
+    const uniform = [];
+    const fn = filleted.length;
+    for (let i = 0; i < fn; i++) {
+      const a = filleted[i], b = filleted[(i + 1) % fn];
+      const d = Math.hypot(b.x - a.x, b.z - a.z);
+      if (d < 0.05) {
+        if (b.stop && uniform.length) uniform[uniform.length - 1].stop = b.stop;
+        continue;
+      }
+      const sub = Math.max(1, Math.round(d / 2.0));
+      for (let k = 1; k <= sub; k++) {
+        const f = k / sub;
+        uniform.push({
+          x: a.x + (b.x - a.x) * f,
+          z: a.z + (b.z - a.z) * f,
+          yaw: 0,
+          maxSpeed: 5.2,
+          stop: k === sub ? b.stop : null
+        });
+      }
+    }
+    const un = uniform.length;
+    if (un < 3) return [];
+    for (let i = 0; i < un; i++) {
+      const p0 = uniform[(i - 1 + un) % un];
+      const p2 = uniform[(i + 1) % un];
+      let tx = p2.x - p0.x, tz = p2.z - p0.z;
+      if (Math.hypot(tx, tz) < 0.01) { tx = p2.x - uniform[i].x; tz = p2.z - uniform[i].z; }
+      uniform[i].yaw = Math.atan2(tx, tz);
+    }
+    for (let i = 0; i < un; i++) {
+      const pPrev = uniform[(i - 2 + un) % un];
+      const pNext = uniform[(i + 2) % un];
+      let dYaw = pNext.yaw - pPrev.yaw;
+      while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+      while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+      const ds = Math.max(1.0, Math.hypot(pNext.x - pPrev.x, pNext.z - pPrev.z));
+      const kappa = Math.abs(dYaw) / ds;
+      let vMax = kappa > 0.01 ? Math.sqrt(0.95 / kappa) : 5.2;
+      vMax = Math.max(2.0, Math.min(5.2, vMax));
+      if (uniform[i].stop) vMax = Math.min(vMax, 1.6);
+      uniform[i].maxSpeed = vMax;
+    }
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = un - 1; i >= 0; i--) {
+        const cur = uniform[i], nxt = uniform[(i + 1) % un];
+        const ds = Math.hypot(nxt.x - cur.x, nxt.z - cur.z);
+        const allowed = Math.sqrt(nxt.maxSpeed * nxt.maxSpeed + 2 * 1.35 * ds);
+        if (allowed < cur.maxSpeed) cur.maxSpeed = allowed;
+      }
+    }
+    return uniform;
+  }
+
+  // --- Prozedurale Texturen fuer Kutschen ---
+  function cMakeWoodPlankTex(baseColor, grainColor, planks) {
+    return vMakeTex(256, 256, (ctx, w, h) => {
+      ctx.fillStyle = baseColor;
+      ctx.fillRect(0, 0, w, h);
+      const count = planks || 6;
+      const ph = h / count;
+      for (let i = 0; i < count; i++) {
+        const y0 = i * ph;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.05)';
+        ctx.fillRect(0, y0, w, ph);
+        ctx.strokeStyle = grainColor;
+        ctx.lineWidth = 1.2;
+        for (let g = 0; g < 8; g++) {
+          const gy = y0 + ((g + 0.5) / 8) * ph;
+          ctx.beginPath();
+          ctx.moveTo(0, gy);
+          ctx.bezierCurveTo(w * 0.33, gy + Math.sin(i * 2.1 + g) * 3, w * 0.66, gy - Math.cos(i + g) * 3, w, gy);
+          ctx.stroke();
+        }
+        ctx.fillStyle = 'rgba(20,10,4,0.45)';
+        ctx.fillRect(0, y0, w, 2);
+      }
+    }, 2, 1);
+  }
+
+  function cMakeTuftedLeatherTex(baseHex, shadowHex) {
+    return vMakeTex(256, 256, (ctx, w, h) => {
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, w, h);
+      const step = 32;
+      ctx.strokeStyle = shadowHex;
+      ctx.lineWidth = 2.2;
+      for (let y = -step; y < h + step; y += step) {
+        for (let x = -step; x < w + step; x += step) {
+          ctx.beginPath();
+          ctx.moveTo(x, y + step * 0.5);
+          ctx.lineTo(x + step * 0.5, y);
+          ctx.lineTo(x + step, y + step * 0.5);
+          ctx.lineTo(x + step * 0.5, y + step);
+          ctx.closePath();
+          ctx.stroke();
+          const g = ctx.createRadialGradient(x + step * 0.5, y, 1, x + step * 0.5, y, 7);
+          g.addColorStop(0, shadowHex);
+          g.addColorStop(0.65, 'rgba(0,0,0,0.22)');
+          g.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(x + step * 0.5, y, 7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }, 2, 2);
+  }
+
+  function cMakeSheepskinTex() {
+    return vMakeTex(128, 128, (ctx, w, h) => {
+      ctx.fillStyle = '#e7dcc2';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 900; i++) {
+        const x = (i * 47 + 13) % w;
+        const y = (i * 89 + 23) % h;
+        const r = 2 + (i % 4);
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(255,250,238,0.45)' : 'rgba(182,163,128,0.32)';
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }, 2, 2);
+  }
+
+  function cMakePlaqueTex(line1, line2) {
+    return vMakeTex(256, 128, (ctx, w, h) => {
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = '#f7f3e8';
+      ctx.beginPath();
+      ctx.ellipse(w * 0.5, h * 0.5, w * 0.45, h * 0.42, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#9c7834';
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.fillStyle = '#2d1c12';
+      ctx.font = 'bold 26px serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(line1 || 'WEIMAR', w * 0.5, h * 0.47);
+      ctx.font = 'italic 18px serif';
+      ctx.fillText(line2 || 'Kutschfahrten', w * 0.5, h * 0.72);
+    }, 1, 1);
+  }
+
+  function cMakeValanceTex() {
+    return vMakeTex(256, 64, (ctx, w, h) => {
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = '#efe8d8';
+      ctx.fillRect(0, 0, w, 34);
+      const lobes = 8;
+      const lw = w / lobes;
+      for (let i = 0; i < lobes; i++) {
+        ctx.beginPath();
+        ctx.arc(i * lw + lw * 0.5, 34, lw * 0.48, 0, Math.PI);
+        ctx.fill();
+        ctx.strokeStyle = '#c4a875';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+      ctx.strokeStyle = '#cbb383';
+      ctx.lineWidth = 1.5;
+      for (let x = 3; x < w; x += 6) {
+        ctx.beginPath();
+        ctx.moveTo(x, 44);
+        ctx.lineTo(x, 60);
+        ctx.stroke();
+      }
+    }, 4, 1);
+  }
+
+  function createCarriageBuilder() {
+    const disposables = [];
+    const reg = (item) => {
+      if (item && typeof item.dispose === 'function') disposables.push(item);
+      return item;
+    };
+    const addMesh = (parent, geo, mat, x, y, z, rx, ry, rz, castShadow) => {
+      reg(geo);
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x || 0, y || 0, z || 0);
+      m.rotation.set(rx || 0, ry || 0, rz || 0);
+      m.castShadow = castShadow !== false;
+      m.receiveShadow = true;
+      parent.add(m);
+      return m;
+    };
+
+    function buildSideExtrude(ptsZY, thickness, bevel) {
+      const shape = new THREE.Shape();
+      shape.moveTo(ptsZY[0][0], ptsZY[0][1]);
+      for (let i = 1; i < ptsZY.length; i++) shape.lineTo(ptsZY[i][0], ptsZY[i][1]);
+      shape.closePath();
+      const b = bevel != null ? bevel : 0.012;
+      const geo = new THREE.ExtrudeGeometry(shape, {
+        depth: thickness,
+        bevelEnabled: b > 0,
+        bevelThickness: b,
+        bevelSize: b,
+        bevelSegments: 2
+      });
+      geo.translate(0, 0, -thickness * 0.5);
+      geo.rotateY(-Math.PI / 2);
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    function buildSpokedWheel(corner, x, z, radius, spokeCount, spokeMat, felloeMat, tireMat, hubMat, chromeMat) {
+      const pivot = new THREE.Group();
+      pivot.name = 'wheel_' + corner;
+      pivot.position.set(x, radius, z);
+      pivot.userData.wheelRadius = radius;
+
+      const spinGroup = new THREE.Group();
+      spinGroup.userData.isWheelSpin = true;
+      pivot.add(spinGroup);
+
+      const side = Math.sign(x) || 1;
+      const tireTube = 0.024;
+      const rimWidth = 0.068;
+
+      const tireGeo = new THREE.TorusGeometry(radius - tireTube, tireTube, 10, 28);
+      tireGeo.rotateY(Math.PI / 2);
+      addMesh(spinGroup, tireGeo, tireMat, 0, 0, 0);
+
+      const felloeGeo = new THREE.TorusGeometry(radius - tireTube * 2.2, 0.022, 8, 28);
+      felloeGeo.rotateY(Math.PI / 2);
+      addMesh(spinGroup, felloeGeo, felloeMat, 0, 0, 0);
+
+      addMesh(spinGroup, new THREE.CylinderGeometry(0.068, 0.074, rimWidth * 1.9, 14), hubMat, 0, 0, 0, 0, 0, Math.PI / 2);
+      addMesh(spinGroup, new THREE.CylinderGeometry(0.044, 0.056, 0.055, 14), chromeMat, side * (rimWidth * 1.1), 0, 0, 0, 0, Math.PI / 2, false);
+
+      const count = spokeCount || 12;
+      const spokeLen = radius - tireTube * 2.4 - 0.05;
+      for (let i = 0; i < count; i++) {
+        const ang = (i / count) * Math.PI * 2;
+        const cy = Math.cos(ang) * (spokeLen * 0.5 + 0.04);
+        const cz = Math.sin(ang) * (spokeLen * 0.5 + 0.04);
+        addMesh(spinGroup, new THREE.CylinderGeometry(0.011, 0.015, spokeLen, 6), spokeMat, side * 0.008, cy, cz, ang, 0, 0, false);
+      }
+      return pivot;
+    }
+
+    function buildEllipticSpring(parent, x, y, z, length, height, mat) {
+      const topPts = [];
+      const botPts = [];
+      for (let i = 0; i <= 10; i++) {
+        const t = i / 10;
+        const zz = (t - 0.5) * length;
+        const arch = Math.sin(t * Math.PI) * height * 0.5;
+        topPts.push(new THREE.Vector3(0, arch, zz));
+        botPts.push(new THREE.Vector3(0, -arch, zz));
+      }
+      addMesh(parent, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(topPts), 12, 0.014, 6, false), mat, x, y, z, 0, 0, 0, false);
+      addMesh(parent, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(botPts), 12, 0.014, 6, false), mat, x, y, z, 0, 0, 0, false);
+    }
+
+    function buildCSpring(parent, x, y, z, dirZ, radius, mat, strapMat) {
+      const pts = [];
+      for (let i = 0; i <= 16; i++) {
+        const t = i / 16;
+        const ang = -Math.PI * 0.32 + t * Math.PI * 1.18;
+        pts.push(new THREE.Vector3(0, Math.sin(ang) * radius + radius * 0.42, dirZ * (Math.cos(ang) * radius * 0.72)));
+      }
+      addMesh(parent, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 18, 0.022, 8, false), mat, x, y, z);
+      const topTip = pts[pts.length - 1];
+      addMesh(parent, new THREE.BoxGeometry(0.036, 0.28, 0.018), strapMat, x, y + topTip.y - 0.14, z + topTip.z - dirZ * 0.06, dirZ * 0.22, 0, 0, false);
+    }
+
+    function buildCoachLantern(parent, x, y, z, frameMat, glassMat, brassMat) {
+      const g = new THREE.Group();
+      g.position.set(x, y, z);
+      parent.add(g);
+      addMesh(g, new THREE.CylinderGeometry(0.011, 0.011, 0.14, 6), frameMat, 0, -0.09, 0, 0, 0, 0, false);
+      addMesh(g, new THREE.BoxGeometry(0.11, 0.16, 0.11), glassMat, 0, 0.02, 0, 0, 0, 0, false);
+      for (const sx of [-0.056, 0.056]) {
+        for (const sz of [-0.056, 0.056]) {
+          addMesh(g, new THREE.BoxGeometry(0.014, 0.175, 0.014), frameMat, sx, 0.02, sz, 0, 0, 0, false);
+        }
+      }
+      addMesh(g, new THREE.ConeGeometry(0.088, 0.075, 4), frameMat, 0, 0.135, 0, 0, Math.PI * 0.25, 0, false);
+      addMesh(g, new THREE.SphereGeometry(0.022, 8, 8), brassMat, 0, 0.185, 0, 0, 0, 0, false);
+      addMesh(g, new THREE.ConeGeometry(0.042, 0.065, 8), frameMat, 0, -0.09, 0, Math.PI, 0, 0, false);
+      return g;
+    }
+
+    return { reg, addMesh, buildSideExtrude, buildSpokedWheel, buildEllipticSpring, buildCSpring, buildCoachLantern, disposables };
+  }
+
+  function buildCarriageHorseTeam(B, frontAxleZ, coachmanHandPos, woodMat, ironMat, leatherMat, brassMat) {
+    const horsePivot = new THREE.Group();
+    horsePivot.name = 'CarriageHorseTeam';
+    horsePivot.position.set(0, 0, frontAxleZ);
+    const horses = [];
+
+    B.addMesh(horsePivot, new THREE.CylinderGeometry(0.028, 0.040, 2.75, 10), woodMat, 0, 0.62, 1.38, Math.PI / 2, 0, 0);
+    B.addMesh(horsePivot, new THREE.CylinderGeometry(0.032, 0.032, 0.14, 10), brassMat, 0, 0.62, 2.72, Math.PI / 2, 0, 0, false);
+    B.addMesh(horsePivot, new THREE.CylinderGeometry(0.016, 0.016, 1.06, 8), ironMat, 0, 0.94, 2.52, 0, 0, Math.PI / 2, false);
+    B.addMesh(horsePivot, new THREE.BoxGeometry(1.38, 0.042, 0.06), woodMat, 0, 0.56, 0.42);
+    for (const sx of [-0.56, 0.56]) {
+      B.addMesh(horsePivot, new THREE.BoxGeometry(0.48, 0.032, 0.042), woodMat, sx, 0.56, 0.54);
+      for (const tx of [-0.21, 0.21]) {
+        B.addMesh(horsePivot, new THREE.BoxGeometry(0.018, 0.024, 1.56), leatherMat, sx + tx, 0.94, 1.36, -0.34, 0, 0, false);
+      }
+    }
+
+    function buildSingleHorse(sideX, coatHex, sockFlags, hasBlaze) {
+      const hRoot = new THREE.Group();
+      hRoot.position.set(sideX, 0, 1.62);
+      horsePivot.add(hRoot);
+
+      const coatMat = B.reg(new THREE.MeshPhysicalMaterial({ color: coatHex, roughness: 0.42, metalness: 0.05, clearcoat: 0.35, clearcoatRoughness: 0.42 }));
+      const darkHairMat = B.reg(new THREE.MeshStandardMaterial({ color: 0x110e0d, roughness: 0.85 }));
+      const sockMat = B.reg(new THREE.MeshStandardMaterial({ color: 0xebe6dc, roughness: 0.65 }));
+      const hoofMat = B.reg(new THREE.MeshStandardMaterial({ color: 0x1e1b18, roughness: 0.55, metalness: 0.12 }));
+
+      const bodyGrp = new THREE.Group();
+      bodyGrp.position.set(0, 1.24, 0);
+      hRoot.add(bodyGrp);
+
+      const barrel = B.addMesh(bodyGrp, new THREE.CapsuleGeometry(0.27, 0.78, 8, 14), coatMat, 0, 0.0, 0.0, Math.PI / 2, 0, 0);
+      barrel.scale.set(0.92, 1.0, 1.06);
+      B.addMesh(bodyGrp, new THREE.SphereGeometry(0.285, 14, 12), coatMat, 0, 0.03, 0.42);
+      B.addMesh(bodyGrp, new THREE.SphereGeometry(0.28, 14, 12), coatMat, 0, 0.05, -0.44);
+      B.addMesh(bodyGrp, new THREE.BoxGeometry(0.22, 0.14, 0.28), coatMat, 0, 0.21, 0.38);
+
+      B.addMesh(bodyGrp, new THREE.TorusGeometry(0.275, 0.034, 8, 18), leatherMat, 0, 0.02, 0.08, 0, Math.PI / 2, 0, false);
+      B.addMesh(bodyGrp, new THREE.BoxGeometry(0.56, 0.08, 0.12), leatherMat, 0, 0.04, 0.63, 0.18, 0, 0, false);
+      B.addMesh(bodyGrp, new THREE.BoxGeometry(0.06, 0.03, 0.94), leatherMat, 0, 0.29, -0.06, 0, 0, 0, false);
+      for (const rs of [-0.28, 0.28]) {
+        B.addMesh(bodyGrp, new THREE.TorusGeometry(0.028, 0.007, 6, 12), brassMat, rs, 0.16, 0.48, 0, Math.PI / 2, 0, false);
+        B.addMesh(bodyGrp, new THREE.TorusGeometry(0.024, 0.006, 6, 12), brassMat, rs, 0.24, 0.08, 0, Math.PI / 2, 0, false);
+      }
+
+      const neckPivot = new THREE.Group();
+      neckPivot.position.set(0, 0.14, 0.50);
+      bodyGrp.add(neckPivot);
+      B.addMesh(neckPivot, new THREE.CylinderGeometry(0.115, 0.195, 0.64, 12), coatMat, 0, 0.24, 0.16, 0.54, 0, 0);
+      for (let m = 0; m < 5; m++) {
+        B.addMesh(neckPivot, new THREE.BoxGeometry(0.065, 0.14, 0.11), darkHairMat, 0.025, 0.14 + m * 0.105, 0.01 + m * 0.055, 0.54, 0, 0.08, false);
+      }
+
+      const headGrp = new THREE.Group();
+      headGrp.position.set(0, 0.52, 0.34);
+      headGrp.rotation.x = 0.44;
+      neckPivot.add(headGrp);
+      B.addMesh(headGrp, new THREE.BoxGeometry(0.165, 0.19, 0.26), coatMat, 0, 0.0, 0.04);
+      B.addMesh(headGrp, new THREE.CylinderGeometry(0.062, 0.092, 0.30, 10), coatMat, 0, -0.05, 0.23, Math.PI / 2 - 0.12, 0, 0);
+      B.addMesh(headGrp, new THREE.SphereGeometry(0.066, 10, 8), coatMat, 0, -0.07, 0.37);
+      if (hasBlaze) B.addMesh(headGrp, new THREE.BoxGeometry(0.044, 0.015, 0.16), sockMat, 0, 0.095, 0.12, 0.18, 0, 0, false);
+      for (const es of [-0.062, 0.062]) {
+        B.addMesh(headGrp, new THREE.ConeGeometry(0.028, 0.115, 6), coatMat, es, 0.135, -0.03, -0.18, 0, -es * 1.4, false);
+        B.addMesh(headGrp, new THREE.BoxGeometry(0.018, 0.085, 0.085), leatherMat, es * 1.55, 0.035, 0.09, 0, 0, 0, false);
+        B.addMesh(headGrp, new THREE.CylinderGeometry(0.016, 0.016, 0.012, 10), brassMat, es * 1.62, 0.08, 0.03, 0, 0, Math.PI / 2, false);
+      }
+      B.addMesh(headGrp, new THREE.TorusGeometry(0.074, 0.012, 6, 14), leatherMat, 0, -0.055, 0.28, 0, 0, 0, false);
+      B.addMesh(headGrp, new THREE.TorusGeometry(0.096, 0.011, 6, 14), leatherMat, 0, 0.02, 0.05, 0, 0, 0, false);
+      B.addMesh(headGrp, new THREE.SphereGeometry(0.022, 8, 8), B.reg(new THREE.MeshStandardMaterial({ color: 0xa41c28, roughness: 0.5 })), Math.sign(sideX) * 0.095, 0.09, 0.02, 0, 0, 0, false);
+
+      const tailPivot = new THREE.Group();
+      tailPivot.position.set(0, 0.12, -0.68);
+      bodyGrp.add(tailPivot);
+      B.addMesh(tailPivot, new THREE.CylinderGeometry(0.038, 0.075, 0.68, 8), darkHairMat, 0, -0.32, -0.07, 0.24, 0, 0);
+      B.addMesh(tailPivot, new THREE.ConeGeometry(0.072, 0.22, 8), darkHairMat, 0, -0.74, -0.14, Math.PI, 0, 0, false);
+
+      const legConfigs = [
+        { x:  0.155, z:  0.46, isFront: true,  phase: 0.0,            sock: sockFlags[0] },
+        { x: -0.155, z:  0.46, isFront: true,  phase: Math.PI,        sock: sockFlags[1] },
+        { x:  0.160, z: -0.46, isFront: false, phase: Math.PI * 0.95, sock: sockFlags[2] },
+        { x: -0.160, z: -0.46, isFront: false, phase: Math.PI * 1.95, sock: sockFlags[3] }
+      ];
+      const legs = [];
+      for (const lc of legConfigs) {
+        const hip = new THREE.Group();
+        hip.position.set(lc.x, -0.12, lc.z);
+        bodyGrp.add(hip);
+        B.addMesh(hip, new THREE.CylinderGeometry(lc.isFront ? 0.078 : 0.096, 0.056, 0.56, 10), coatMat, 0, -0.26, 0);
+        const knee = new THREE.Group();
+        knee.position.set(0, -0.52, 0);
+        hip.add(knee);
+        B.addMesh(knee, new THREE.SphereGeometry(0.052, 8, 8), coatMat, 0, 0, 0, 0, 0, 0, false);
+        B.addMesh(knee, new THREE.CylinderGeometry(0.044, 0.036, 0.44, 8), lc.sock ? sockMat : coatMat, 0, -0.22, 0);
+        B.addMesh(knee, new THREE.SphereGeometry(0.042, 8, 8), lc.sock ? sockMat : coatMat, 0, -0.45, 0.015, 0, 0, 0, false);
+        B.addMesh(knee, new THREE.CylinderGeometry(0.044, 0.056, 0.11, 10), hoofMat, 0, -0.54, 0.03);
+        legs.push({ hip, knee, isFront: lc.isFront, phase: lc.phase });
+      }
+
+      const bitWorldZ = 1.62 + 0.50 + 0.34 + 0.22;
+      const bitY = 1.24 + 0.14 + 0.42;
+      const targetX = coachmanHandPos.x + sideX * 0.12;
+      const targetY = coachmanHandPos.y;
+      const targetZ = coachmanHandPos.z - frontAxleZ;
+      const reinCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(sideX, bitY, bitWorldZ),
+        new THREE.Vector3(sideX * 0.62, (bitY + targetY) * 0.5 - 0.14, (bitWorldZ + targetZ) * 0.5),
+        new THREE.Vector3(targetX, targetY, targetZ)
+      ]);
+      B.addMesh(horsePivot, new THREE.TubeGeometry(reinCurve, 12, 0.008, 5, false), leatherMat, 0, 0, 0, 0, 0, 0, false);
+      horses.push({ root: hRoot, bodyGrp, neckPivot, tailPivot, legs, sideOffset: sideX > 0 ? 0 : 0.38 });
+    }
+
+    buildSingleHorse( 0.55, 0x3b2114, [false, false, true, true], false);
+    buildSingleHorse(-0.55, 0x161414, [false, true, true, false], true);
+    return { horsePivot, horses };
+  }
+
+  function buildCarriageCoachman(B, seatPos, style) {
+    const grp = new THREE.Group();
+    grp.name = 'CarriageCoachman';
+    grp.position.set(seatPos.x, seatPos.y, seatPos.z);
+
+    let coatHex = 0x5c1828, hatHex = 0x7c7a74, vestHex = 0x1a1c22, sleeveHex = 0x5c1828;
+    if (style === 'saechsischer_hof') {
+      coatHex = 0x343c48; sleeveHex = 0xd8e0ec; hatHex = 0x9b8f7e; vestHex = 0x262d38;
+    } else if (style === 'forest_park') {
+      coatHex = 0x223d2b; sleeveHex = 0x223d2b; hatHex = 0x6f6e68; vestHex = 0x18261d;
+    } else if (style === 'classic_court') {
+      coatHex = 0x1b202b; sleeveHex = 0x1b202b; hatHex = 0x18191d; vestHex = 0xc5a86b;
+    }
+
+    const coatMat = B.reg(new THREE.MeshStandardMaterial({ color: coatHex, roughness: 0.72 }));
+    const sleeveMat = B.reg(new THREE.MeshStandardMaterial({ color: sleeveHex, roughness: 0.75 }));
+    const vestMat = B.reg(new THREE.MeshStandardMaterial({ color: vestHex, roughness: 0.7 }));
+    const hatMat = B.reg(new THREE.MeshStandardMaterial({ color: hatHex, roughness: 0.65 }));
+    const hatBandMat = B.reg(new THREE.MeshStandardMaterial({ color: 0x151518, roughness: 0.5 }));
+    const breechesMat = B.reg(new THREE.MeshStandardMaterial({ color: 0xe6decb, roughness: 0.76 }));
+    const bootMat = B.reg(new THREE.MeshStandardMaterial({ color: 0x161414, roughness: 0.42 }));
+    const skinMat = B.reg(new THREE.MeshStandardMaterial({ color: 0xe1b495, roughness: 0.68 }));
+    const cravatMat = B.reg(new THREE.MeshStandardMaterial({ color: 0xf4f1e8, roughness: 0.7 }));
+    const brassMat = B.reg(new THREE.MeshStandardMaterial({ color: 0xd9b04c, metalness: 0.85, roughness: 0.25 }));
+
+    B.addMesh(grp, new THREE.BoxGeometry(0.36, 0.44, 0.22), coatMat, 0, 0.24, 0);
+    B.addMesh(grp, new THREE.BoxGeometry(0.20, 0.36, 0.232), vestMat, 0, 0.24, 0.006, 0, 0, 0, false);
+    B.addMesh(grp, new THREE.BoxGeometry(0.10, 0.09, 0.24), cravatMat, 0, 0.41, 0.01, 0, 0, 0, false);
+    for (let b = 0; b < 3; b++) {
+      B.addMesh(grp, new THREE.SphereGeometry(0.012, 6, 6), brassMat, 0, 0.16 + b * 0.08, 0.125, 0, 0, 0, false);
+    }
+    for (const sx of [-0.11, 0.11]) {
+      B.addMesh(grp, new THREE.BoxGeometry(0.13, 0.12, 0.38), breechesMat, sx, 0.04, 0.18);
+      B.addMesh(grp, new THREE.CylinderGeometry(0.056, 0.052, 0.42, 10), bootMat, sx, -0.17, 0.34, 0.14, 0, 0);
+      B.addMesh(grp, new THREE.BoxGeometry(0.10, 0.07, 0.18), bootMat, sx, -0.37, 0.40, 0, 0, 0, false);
+    }
+
+    const armsGroup = new THREE.Group();
+    armsGroup.position.set(0, 0.38, 0.04);
+    grp.add(armsGroup);
+    for (const sx of [-0.21, 0.21]) {
+      B.addMesh(armsGroup, new THREE.CylinderGeometry(0.052, 0.045, 0.36, 8), sleeveMat, sx, -0.08, 0.14, Math.PI * 0.38, -sx * 0.55, 0);
+      B.addMesh(armsGroup, new THREE.SphereGeometry(0.042, 8, 8), skinMat, sx * 0.65, -0.14, 0.32, 0, 0, 0, false);
+    }
+
+    const whipGroup = new THREE.Group();
+    whipGroup.position.set(-0.14, 0.24, 0.36);
+    grp.add(whipGroup);
+    B.addMesh(whipGroup, new THREE.CylinderGeometry(0.005, 0.011, 1.45, 6), bootMat, -0.18, 0.58, 0.34, 0.48, 0, 0.28, false);
+
+    B.addMesh(grp, new THREE.SphereGeometry(0.115, 14, 12), skinMat, 0, 0.58, 0.01);
+    B.addMesh(grp, new THREE.CylinderGeometry(0.165, 0.165, 0.018, 18), hatMat, 0, 0.675, 0.01, -0.05, 0, 0);
+    B.addMesh(grp, new THREE.CylinderGeometry(0.112, 0.108, 0.036, 16), hatBandMat, 0, 0.70, 0.01, -0.05, 0, 0, false);
+    B.addMesh(grp, new THREE.CylinderGeometry(0.118, 0.106, 0.175, 16), hatMat, 0, 0.79, 0.005, -0.05, 0, 0);
+
+    return { grp, armsGroup, whipGroup };
+  }
+
+  function buildCarriageMotorKit(B, cfg, mats) {
+    const motorGroup = new THREE.Group();
+    motorGroup.name = 'CarriageMotorKit';
+
+    B.addMesh(motorGroup, new THREE.CylinderGeometry(0.022, 0.022, cfg.frontTrack * 0.92, 8), mats.iron, 0, cfg.frontR, cfg.frontZ + 0.07, 0, 0, Math.PI / 2, false);
+    B.addMesh(motorGroup, new THREE.BoxGeometry(0.54, 0.18, 0.44), mats.matteDark, 0, cfg.frontR + 0.06, cfg.frontZ - 0.12);
+
+    const steerCol = new THREE.Group();
+    steerCol.position.set(cfg.steerX || 0, cfg.steerY, cfg.steerZ);
+    steerCol.rotation.x = -0.58;
+    motorGroup.add(steerCol);
+    B.addMesh(steerCol, new THREE.CylinderGeometry(0.022, 0.026, 0.56, 10), mats.iron, 0, -0.26, 0, 0, 0, 0, false);
+
+    const steerWheel = new THREE.Group();
+    steerWheel.position.set(0, 0.04, 0);
+    steerCol.add(steerWheel);
+    B.addMesh(steerWheel, new THREE.TorusGeometry(0.185, 0.019, 10, 24), mats.oakWood, 0, 0, 0, Math.PI / 2, 0, 0, false);
+    B.addMesh(steerWheel, new THREE.CylinderGeometry(0.038, 0.038, 0.036, 12), mats.brass, 0, 0, 0, 0, 0, 0, false);
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * Math.PI * 2;
+      B.addMesh(steerWheel, new THREE.CylinderGeometry(0.009, 0.011, 0.17, 6), mats.brass, Math.cos(a) * 0.09, 0, Math.sin(a) * 0.09, 0, -a, Math.PI / 2, false);
+    }
+
+    for (const s of [-1, 1]) {
+      const hx = s * (cfg.headX || 0.56);
+      const hy = cfg.headY || 0.98;
+      const hz = cfg.headZ || (cfg.frontZ + 0.28);
+      B.addMesh(motorGroup, new THREE.CylinderGeometry(0.076, 0.056, 0.12, 16), mats.chrome, hx, hy, hz, Math.PI / 2, 0, 0);
+      const hl = B.addMesh(motorGroup, new THREE.CircleGeometry(0.068, 16), mats.headLight, hx, hy, hz + 0.063, 0, 0, 0, false);
+      hl.name = 'headlight_lens';
+      const am = B.addMesh(motorGroup, new THREE.BoxGeometry(0.055, 0.032, 0.028), mats.amberLight, s * (cfg.headX * 0.72), hy - 0.13, hz + 0.03, 0, 0, 0, false);
+      am.name = 'amber_light_marker';
+    }
+
+    const hornX = -(cfg.headX || 0.56) - 0.06;
+    const hornY = (cfg.headY || 0.98) + 0.42;
+    const hornZ = (cfg.headZ || cfg.frontZ + 0.26) - 0.08;
+    B.addMesh(motorGroup, new THREE.ConeGeometry(0.068, 0.18, 14, 1, true), mats.brass, hornX, hornY, hornZ + 0.08, Math.PI / 2, 0, 0, false);
+    B.addMesh(motorGroup, new THREE.TorusGeometry(0.042, 0.012, 8, 14), mats.brass, hornX, hornY - 0.03, hornZ - 0.03, 0, Math.PI / 2, 0, false);
+    B.addMesh(motorGroup, new THREE.SphereGeometry(0.038, 10, 8), mats.matteDark, hornX, hornY - 0.01, hornZ - 0.10, 0, 0, 0, false);
+
+    for (const s of [-1, 1]) {
+      B.addMesh(motorGroup, new THREE.CylinderGeometry(0.008, 0.008, 0.24, 6), mats.iron, s * (cfg.headX + 0.06), cfg.headY + 0.36, cfg.headZ - 0.18, 0, 0, 0, false);
+      B.addMesh(motorGroup, new THREE.BoxGeometry(0.08, 0.14, 0.03), mats.matteDark, s * (cfg.headX + 0.09), cfg.headY + 0.48, cfg.headZ - 0.18, 0, 0, 0, false);
+    }
+
+    for (const s of [-1, 1]) {
+      const rx = s * (cfg.rearLightX || 0.54);
+      const ry = cfg.rearLightY || 0.88;
+      const rz = cfg.rearLightZ || (-cfg.wheelbase * 0.5 - 0.42);
+      B.addMesh(motorGroup, new THREE.CylinderGeometry(0.042, 0.042, 0.04, 12), mats.chrome, rx, ry, rz, Math.PI / 2, 0, 0, false);
+      const tl = B.addMesh(motorGroup, new THREE.CircleGeometry(0.036, 12), mats.tailLight, rx, ry, rz - 0.022, 0, Math.PI, 0, false);
+      tl.name = 'tail_light';
+      const bl = B.addMesh(motorGroup, new THREE.CircleGeometry(0.026, 12), mats.brakeLight, rx, ry + 0.068, rz - 0.022, 0, Math.PI, 0, false);
+      bl.name = 'brake_light';
+    }
+
+    const plateTex = B.reg(vMakePlateTex(cfg.plate || 'WE MV 63'));
+    const plateMat = B.reg(new THREE.MeshStandardMaterial({ map: plateTex, roughness: 0.42, metalness: 0.1 }));
+    B.addMesh(motorGroup, new THREE.BoxGeometry(0.46, 0.11, 0.016), plateMat, 0, cfg.frontR * 0.92, cfg.frontZ + 0.44, 0, 0, 0, false);
+    B.addMesh(motorGroup, new THREE.BoxGeometry(0.46, 0.11, 0.016), plateMat, 0, cfg.rearLightY - 0.16, cfg.rearLightZ - 0.01, 0, Math.PI, 0, false);
+
+    return { motorGroup, steerWheel };
+  }
+
+  function createCarriageMaterials(B) {
+    const iron = B.reg(new THREE.MeshStandardMaterial({ color: 0x16181c, roughness: 0.42, metalness: 0.72 }));
+    const matteDark = B.reg(new THREE.MeshStandardMaterial({ color: 0x191b1f, roughness: 0.78, metalness: 0.12 }));
+    const chrome = B.reg(new THREE.MeshStandardMaterial({ color: 0xe6eaef, roughness: 0.16, metalness: 0.94 }));
+    const brass = B.reg(new THREE.MeshStandardMaterial({ color: 0xd9ae48, roughness: 0.24, metalness: 0.88 }));
+    const tireMat = B.reg(new THREE.MeshStandardMaterial({ color: 0x1a1a1c, roughness: 0.88, metalness: 0.06 }));
+    const oakWood = B.reg(new THREE.MeshStandardMaterial({ map: B.reg(cMakeWoodPlankTex('#b98344', 'rgba(84,48,16,0.34)', 6)), color: 0xffffff, roughness: 0.48, metalness: 0.06 }));
+    const darkWood = B.reg(new THREE.MeshStandardMaterial({ color: 0x2d1b12, roughness: 0.36, metalness: 0.08 }));
+    const leatherBlack = B.reg(new THREE.MeshStandardMaterial({ map: B.reg(cMakeTuftedLeatherTex('#1c1d22', '#09090b')), roughness: 0.56, metalness: 0.08 }));
+    const leatherCrimson = B.reg(new THREE.MeshStandardMaterial({ map: B.reg(cMakeTuftedLeatherTex('#841926', '#3d070e')), roughness: 0.52, metalness: 0.06 }));
+    const leatherOchre = B.reg(new THREE.MeshStandardMaterial({ map: B.reg(cMakeTuftedLeatherTex('#c4963c', '#6e4e15')), roughness: 0.62, metalness: 0.04 }));
+    const sheepskin = B.reg(new THREE.MeshStandardMaterial({ map: B.reg(cMakeSheepskinTex()), roughness: 0.95, metalness: 0.0 }));
+    const glassMat = B.reg(new THREE.MeshPhysicalMaterial({ color: 0xc8dce6, roughness: 0.08, metalness: 0.08, transparent: true, opacity: 0.42, clearcoat: 1.0, side: THREE.DoubleSide }));
+    const headLight = B.reg(new THREE.MeshStandardMaterial({ name: 'headlight_mat', color: 0xfff8e6, emissive: 0xffe8b4, emissiveIntensity: 0.25, roughness: 0.14 }));
+    const lanternGlass = B.reg(new THREE.MeshStandardMaterial({ name: 'headlight_lantern_mat', color: 0xfff2cc, emissive: 0xffb84d, emissiveIntensity: 0.55, roughness: 0.18, transparent: true, opacity: 0.86 }));
+    const tailLight = B.reg(new THREE.MeshStandardMaterial({ name: 'tail_light_mat', color: 0xc21616, emissive: 0xff2218, emissiveIntensity: 0.45, roughness: 0.18 }));
+    const brakeLight = B.reg(new THREE.MeshStandardMaterial({ name: 'brake_light_mat', color: 0x8e0e0e, emissive: 0xff2818, emissiveIntensity: 0.0, roughness: 0.18 }));
+    const amberLight = B.reg(new THREE.MeshStandardMaterial({ name: 'amber_light_mat', color: 0xe68814, emissive: 0xff9a18, emissiveIntensity: 0.3, roughness: 0.2 }));
+    return {
+      iron, matteDark, chrome, brass, tireMat, oakWood, darkWood,
+      leatherBlack, leatherCrimson, leatherOchre, sheepskin, glassMat,
+      headLight, lanternGlass, tailLight, brakeLight, amberLight
+    };
+  }
+
+  function addCarriageUndercarriage(B, bodyGrp, def, mats, spokeMat, felloeMat, spokeCount) {
+    const wb = def.dimensions.wheelbase;
+    const fz = wb * 0.5, rz = -wb * 0.5;
+    const tr = def.dimensions.track * 0.5, ftr = tr * 0.94;
+    const fr = def.frontWheelRadius || 0.44, rr = def.rearWheelRadius || 0.56;
+
+    B.addMesh(bodyGrp, new THREE.CylinderGeometry(0.024, 0.024, ftr * 2.04, 10), mats.iron, 0, fr, fz, 0, 0, Math.PI / 2);
+    B.addMesh(bodyGrp, new THREE.CylinderGeometry(0.026, 0.026, tr * 2.04, 10), mats.iron, 0, rr, rz, 0, 0, Math.PI / 2);
+    B.addMesh(bodyGrp, new THREE.TorusGeometry(0.32, 0.022, 8, 20), mats.iron, 0, fr + 0.16, fz, Math.PI / 2, 0, 0, false);
+
+    for (const sx of [-0.46, 0.46]) {
+      B.addMesh(bodyGrp, new THREE.BoxGeometry(0.048, 0.056, wb + 0.36), mats.iron, sx, (fr + rr) * 0.5 + 0.06, 0);
+      B.buildEllipticSpring(bodyGrp, sx * 1.18, fr + 0.15, fz, 0.72, 0.18, mats.iron);
+      if (def.carriageModel !== 'berline') {
+        B.buildEllipticSpring(bodyGrp, sx * 1.24, rr + 0.14, rz, 0.82, 0.20, mats.iron);
+      }
+    }
+
+    bodyGrp.add(B.buildSpokedWheel('fl',  ftr, fz, fr, spokeCount, spokeMat, felloeMat, mats.tireMat, spokeMat, mats.chrome));
+    bodyGrp.add(B.buildSpokedWheel('fr', -ftr, fz, fr, spokeCount, spokeMat, felloeMat, mats.tireMat, spokeMat, mats.chrome));
+    bodyGrp.add(B.buildSpokedWheel('rl',  tr,  rz, rr, spokeCount, spokeMat, felloeMat, mats.tireMat, spokeMat, mats.chrome));
+    bodyGrp.add(B.buildSpokedWheel('rr', -tr,  rz, rr, spokeCount, spokeMat, felloeMat, mats.tireMat, spokeMat, mats.chrome));
+    return { fz, rz, tr, ftr, fr, rr };
+  }
+
+  function buildVictoriaHofCarriage(B, bodyGrp, def, mats) {
+    const burgundy = B.reg(new THREE.MeshPhysicalMaterial({ color: 0x5c111b, roughness: 0.22, metalness: 0.18, clearcoat: 0.95, clearcoatRoughness: 0.10 }));
+    const hoodCanvas = B.reg(new THREE.MeshStandardMaterial({ color: 0x161619, roughness: 0.86, side: THREE.DoubleSide }));
+    const hoodLining = B.reg(new THREE.MeshStandardMaterial({ color: 0x480e16, roughness: 0.78, side: THREE.DoubleSide }));
+    const u = addCarriageUndercarriage(B, bodyGrp, def, mats, burgundy, burgundy, 12);
+
+    const sidePts = [
+      [-1.18, 0.72], [-0.42, 0.64], [0.22, 0.64], [0.58, 0.84],
+      [1.28, 0.90], [1.28, 1.38], [0.76, 1.38], [0.46, 1.18],
+      [0.14, 0.84], [-0.30, 0.84], [-0.52, 1.24], [-1.22, 1.26]
+    ];
+    for (const s of [-1, 1]) {
+      B.addMesh(bodyGrp, B.buildSideExtrude(sidePts, 0.065, 0.012), burgundy, s * 0.57, 0, 0);
+      const fPts = [];
+      for (let i = 0; i <= 12; i++) {
+        const a = -0.35 + (i / 12) * 2.15;
+        fPts.push(new THREE.Vector3(0, u.rr + Math.sin(a) * (u.rr + 0.11), u.rz - Math.cos(a) * (u.rr + 0.11)));
+      }
+      B.addMesh(bodyGrp, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(fPts), 14, 0.032, 6, false), mats.iron, s * 0.68, 0, 0);
+      B.addMesh(bodyGrp, new THREE.BoxGeometry(0.18, 0.025, 0.24), mats.iron, s * 0.66, 0.42, -0.10, 0, 0, 0, false);
+      B.addMesh(bodyGrp, new THREE.CylinderGeometry(0.012, 0.012, 0.26, 6), mats.iron, s * 0.60, 0.55, -0.10, 0, 0, s * 0.22, false);
+    }
+
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.16, 0.07, 2.38), mats.iron, 0, 0.66, 0.04);
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.18, 0.58, 0.07), burgundy, 0, 0.98, -1.20);
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.08, 0.16, 0.56), mats.leatherBlack, 0, 0.96, -0.82);
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.08, 0.52, 0.14), mats.leatherBlack, 0, 1.28, -1.08, -0.12, 0, 0);
+
+    // Upright arched Victoria folding half-hood (theta centered at PI/2 -> rotates to +Y after rotateZ(PI/2))
+    const hoodGrp = new THREE.Group();
+    hoodGrp.name = 'CarriageRoofHood';
+    bodyGrp.add(hoodGrp);
+    const roofGeo = new THREE.CylinderGeometry(0.60, 0.60, 1.20, 16, 1, true, Math.PI * 0.22, Math.PI * 0.56);
+    roofGeo.rotateZ(Math.PI / 2);
+    B.addMesh(hoodGrp, roofGeo, hoodCanvas, 0, 1.64, -0.86);
+    B.addMesh(hoodGrp, new THREE.BoxGeometry(1.20, 0.82, 0.045), hoodCanvas, 0, 1.62, -1.24, -0.06, 0, 0);
+    for (const s of [-1, 1]) {
+      B.addMesh(hoodGrp, new THREE.BoxGeometry(0.036, 0.78, 0.74), hoodCanvas, s * 0.60, 1.63, -0.88);
+      B.addMesh(hoodGrp, new THREE.BoxGeometry(0.02, 0.72, 0.68), hoodLining, s * 0.575, 1.63, -0.88, 0, 0, 0, false);
+      B.addMesh(hoodGrp, new THREE.TorusGeometry(0.085, 0.014, 8, 18), mats.brass, s * 0.62, 1.72, -0.92, 0, Math.PI / 2, 0, false);
+      B.addMesh(hoodGrp, new THREE.CircleGeometry(0.078, 16), mats.glassMat, s * 0.622, 1.72, -0.92, 0, s * Math.PI / 2, 0, false);
+      B.addMesh(hoodGrp, new THREE.CylinderGeometry(0.010, 0.010, 0.52, 6), mats.brass, s * 0.63, 1.48, -0.62, 0.55, 0, 0, false);
+      B.addMesh(hoodGrp, new THREE.CylinderGeometry(0.010, 0.010, 0.76, 6), mats.iron, s * 0.61, 1.62, -0.44, 0.06, 0, 0, false);
+    }
+
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.12, 0.42, 0.64), burgundy, 0, 1.12, 0.86);
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.14, 0.14, 0.54), mats.leatherBlack, 0, 1.38, 0.78);
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(0.96, 0.08, 0.46), mats.sheepskin, 0, 1.45, 0.80, 0.04, 0, 0);
+    B.addMesh(bodyGrp, new THREE.CylinderGeometry(0.018, 0.018, 1.10, 8), mats.leatherBlack, 0, 1.76, 0.50, 0, 0, Math.PI / 2, false);
+    for (const s of [-0.50, 0.50]) {
+      B.addMesh(bodyGrp, new THREE.CylinderGeometry(0.012, 0.012, 0.34, 6), mats.iron, s, 1.58, 0.50, 0, 0, 0, false);
+    }
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.06, 0.52, 0.055), mats.matteDark, 0, 1.24, 1.32);
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.10, 0.24, 0.26), mats.oakWood, 0, 1.56, 1.24, 0.42, 0, 0);
+
+    return {
+      frontAxleZ: u.fz,
+      coachmanSeat: { x: 0, y: 1.49, z: 0.74 },
+      passengerSeat: { x: 0, y: 1.04, z: -0.78 },
+      coachmanHands: { x: 0, y: 1.74, z: 1.06 },
+      motorCfg: {
+        frontTrack: u.ftr * 2, frontR: u.fr, frontZ: u.fz, wheelbase: def.dimensions.wheelbase,
+        steerX: 0, steerY: 1.72, steerZ: 1.10,
+        headX: 0.56, headY: 1.04, headZ: 1.36,
+        rearLightX: 0.54, rearLightY: 0.92, rearLightZ: -1.24,
+        plate: def.plate
+      }
+    };
+  }
+
+  function buildLandauerCarriage(B, bodyGrp, def, mats) {
+    const espresso = B.reg(new THREE.MeshPhysicalMaterial({ color: 0x261812, roughness: 0.22, metalness: 0.16, clearcoat: 0.92, clearcoatRoughness: 0.10 }));
+    const goldTrim = B.reg(new THREE.MeshStandardMaterial({ color: 0xc9a043, metalness: 0.82, roughness: 0.28 }));
+    const plaqueMat = B.reg(new THREE.MeshStandardMaterial({ map: B.reg(cMakePlaqueTex('WEIMAR', 'Gala-Kutsche')), transparent: true, roughness: 0.35 }));
+    const foliageMat = B.reg(new THREE.MeshStandardMaterial({ color: 0x285428, roughness: 0.85 }));
+    const roseMat = B.reg(new THREE.MeshStandardMaterial({ color: 0xd4385c, roughness: 0.55 }));
+    const u = addCarriageUndercarriage(B, bodyGrp, def, mats, espresso, espresso, 12);
+
+    const sidePts = [
+      [-1.34, 0.88], [-0.94, 0.64], [0.18, 0.64], [0.56, 0.94],
+      [1.24, 0.98], [1.24, 1.38], [0.68, 1.38], [0.42, 1.04],
+      [0.12, 0.86], [-0.46, 0.86], [-0.72, 1.24], [-1.36, 1.28]
+    ];
+    for (const s of [-1, 1]) {
+      B.addMesh(bodyGrp, B.buildSideExtrude(sidePts, 0.068, 0.014), espresso, s * 0.59, 0, 0);
+      B.addMesh(bodyGrp, new THREE.BoxGeometry(0.018, 0.022, 1.18), goldTrim, s * 0.635, 1.06, -0.42, 0, 0, 0, false);
+      B.addMesh(bodyGrp, new THREE.PlaneGeometry(0.28, 0.15), plaqueMat, s * 0.638, 0.86, -0.34, 0, s > 0 ? Math.PI / 2 : -Math.PI / 2, 0, false);
+      B.addMesh(bodyGrp, new THREE.BoxGeometry(0.18, 0.022, 0.22), mats.iron, s * 0.68, 0.40, -0.18, 0, 0, 0, false);
+      B.addMesh(bodyGrp, new THREE.CylinderGeometry(0.011, 0.011, 0.28, 6), mats.iron, s * 0.62, 0.54, -0.18, 0, 0, s * 0.22, false);
+      B.buildCoachLantern(bodyGrp, s * 0.66, 1.54, 0.92, mats.iron, mats.lanternGlass, mats.brass);
+    }
+
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.20, 0.07, 2.48), mats.iron, 0, 0.66, -0.02);
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.22, 0.52, 0.07), espresso, 0, 1.02, -1.34);
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.12, 0.18, 0.56), mats.leatherCrimson, 0, 0.98, -0.90);
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.12, 0.44, 0.16), mats.leatherCrimson, 0, 1.24, -1.20, -0.18, 0, 0);
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.06, 0.12, 0.36), mats.leatherCrimson, 0, 0.92, -0.18);
+
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.24, 0.22, 0.46), mats.matteDark, 0, 1.40, -1.36, -0.14, 0, 0);
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.18, 0.06, 0.42), mats.leatherCrimson, 0, 1.48, -1.32, -0.12, 0, 0);
+    for (const s of [-0.63, 0.63]) {
+      B.addMesh(bodyGrp, new THREE.CylinderGeometry(0.010, 0.010, 0.44, 6), mats.brass, s, 1.36, -1.24, 0.95, 0, 0, false);
+    }
+
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 6; i++) {
+        const t = i / 5;
+        const gz = -0.68 - t * 0.78;
+        const gy = 1.24 + Math.sin(t * Math.PI) * 0.16 - t * 0.24;
+        B.addMesh(bodyGrp, new THREE.DodecahedronGeometry(0.075, 0), foliageMat, s * 0.65, gy, gz, i, i * 0.7, 0, false);
+        if (i % 2 === 0) B.addMesh(bodyGrp, new THREE.SphereGeometry(0.042, 7, 7), roseMat, s * 0.69, gy + 0.02, gz, 0, 0, 0, false);
+      }
+    }
+
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.10, 0.46, 0.62), espresso, 0, 1.18, 0.86);
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.12, 0.14, 0.54), mats.leatherBlack, 0, 1.46, 0.82);
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(0.88, 0.07, 0.44), mats.sheepskin, 0, 1.54, 0.84, 0.04, 0, 0);
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.06, 0.44, 0.045), mats.iron, 0, 1.42, 1.34, -0.22, 0, 0);
+    B.addMesh(bodyGrp, new THREE.CylinderGeometry(0.015, 0.015, 1.08, 8), mats.brass, 0, 1.64, 1.39, 0, 0, Math.PI / 2, false);
+
+    return {
+      frontAxleZ: u.fz,
+      coachmanSeat: { x: 0, y: 1.57, z: 0.78 },
+      passengerSeat: { x: 0, y: 1.06, z: -0.84 },
+      coachmanHands: { x: 0, y: 1.82, z: 1.10 },
+      motorCfg: {
+        frontTrack: u.ftr * 2, frontR: u.fr, frontZ: u.fz, wheelbase: def.dimensions.wheelbase,
+        steerX: 0, steerY: 1.78, steerZ: 1.14,
+        headX: 0.56, headY: 1.02, headZ: 1.38,
+        rearLightX: 0.56, rearLightY: 0.90, rearLightZ: -1.38,
+        plate: def.plate
+      }
+    };
+  }
+
+  function buildKremserCarriage(B, bodyGrp, def, mats) {
+    const canopyMat = B.reg(new THREE.MeshStandardMaterial({ color: 0xf4eee0, roughness: 0.86, side: THREE.DoubleSide }));
+    const valanceMat = B.reg(new THREE.MeshStandardMaterial({
+      map: B.reg(cMakeValanceTex()),
+      transparent: true,
+      alphaTest: 0.2,
+      roughness: 0.88,
+      side: THREE.DoubleSide
+    }));
+    const cushionMat = B.reg(new THREE.MeshStandardMaterial({ color: 0x3b4832, roughness: 0.78 }));
+    const u = addCarriageUndercarriage(B, bodyGrp, def, mats, mats.oakWood, mats.oakWood, 14);
+
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.42, 0.09, 3.22), mats.oakWood, 0, 0.84, -0.02);
+    for (const s of [-1, 1]) {
+      B.addMesh(bodyGrp, new THREE.BoxGeometry(0.065, 0.54, 2.32), mats.oakWood, s * 0.68, 1.14, -0.44);
+      B.addMesh(bodyGrp, new THREE.BoxGeometry(0.06, 0.055, 2.34), mats.oakWood, s * 0.68, 1.54, -0.44);
+      for (const bz of [-1.54, -0.78, -0.02, 0.68]) {
+        B.addMesh(bodyGrp, new THREE.BoxGeometry(0.08, 0.58, 0.036), mats.iron, s * 0.68, 1.14, bz, 0, 0, 0, false);
+      }
+      B.addMesh(bodyGrp, new THREE.BoxGeometry(0.38, 0.08, 2.22), mats.oakWood, s * 0.46, 1.14, -0.44);
+      B.addMesh(bodyGrp, new THREE.BoxGeometry(0.34, 0.07, 2.16), cushionMat, s * 0.46, 1.21, -0.44, 0, 0, 0, false);
+      B.addMesh(bodyGrp, new THREE.BoxGeometry(0.07, 0.24, 2.16), cushionMat, s * 0.62, 1.38, -0.44, 0, 0, 0, false);
+      for (const pz of [-1.54, -0.22, 1.18]) {
+        B.addMesh(bodyGrp, new THREE.CylinderGeometry(0.017, 0.019, 1.24, 8), mats.iron, s * 0.68, 1.76, pz);
+      }
+      B.buildCoachLantern(bodyGrp, s * 0.72, 1.62, 1.22, mats.iron, mats.lanternGlass, mats.brass);
+    }
+
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(0.74, 0.045, 0.26), mats.iron, 0, 0.48, -1.72);
+    for (const s of [-0.34, 0.34]) {
+      B.addMesh(bodyGrp, new THREE.CylinderGeometry(0.014, 0.014, 0.40, 6), mats.iron, s, 0.66, -1.64, 0.24, 0, 0, false);
+    }
+
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.32, 0.56, 0.74), mats.oakWood, 0, 1.16, 1.12);
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.30, 0.14, 0.50), cushionMat, 0, 1.48, 1.06);
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.34, 0.44, 0.06), mats.oakWood, 0, 1.48, 1.56, -0.14, 0, 0);
+    B.addMesh(bodyGrp, new THREE.CylinderGeometry(0.016, 0.016, 1.34, 8), mats.iron, 0, 1.74, 1.59, 0, 0, Math.PI / 2, false);
+
+    // Upright arched cream canvas roof canopy: rotateX(-PI/2) maps +Z arc cleanly to +Y (y = 2.38..2.53 m)!
+    const roofGeo = new THREE.CylinderGeometry(1.85, 1.85, 3.04, 18, 1, true, -0.40, 0.80);
+    roofGeo.rotateX(-Math.PI / 2);
+    const roofMesh = B.addMesh(bodyGrp, roofGeo, canopyMat, 0, 0.68, -0.16);
+    roofMesh.name = 'CarriageRoofHood';
+    for (const s of [-1, 1]) {
+      B.addMesh(bodyGrp, new THREE.PlaneGeometry(3.04, 0.18), valanceMat, s * 0.725, 2.29, -0.16, 0, s > 0 ? Math.PI / 2 : -Math.PI / 2, 0, false);
+    }
+    B.addMesh(bodyGrp, new THREE.PlaneGeometry(1.45, 0.18), valanceMat, 0, 2.30, 1.36, 0, 0, 0, false);
+    B.addMesh(bodyGrp, new THREE.PlaneGeometry(1.45, 0.18), valanceMat, 0, 2.30, -1.68, 0, Math.PI, 0, false);
+
+    return {
+      frontAxleZ: u.fz,
+      coachmanSeat: { x: 0, y: 1.58, z: 1.06 },
+      passengerSeat: { x: 0.42, y: 1.24, z: -0.35 },
+      coachmanHands: { x: 0, y: 1.83, z: 1.38 },
+      motorCfg: {
+        frontTrack: u.ftr * 2, frontR: u.fr, frontZ: u.fz, wheelbase: def.dimensions.wheelbase,
+        steerX: 0, steerY: 1.80, steerZ: 1.40,
+        headX: 0.62, headY: 1.12, headZ: 1.62,
+        rearLightX: 0.58, rearLightY: 0.94, rearLightZ: -1.68,
+        plate: def.plate
+      }
+    };
+  }
+
+  function buildBerlineCarriage(B, bodyGrp, def, mats) {
+    const ivoryPaint = B.reg(new THREE.MeshPhysicalMaterial({ color: 0xd9cfb7, roughness: 0.26, metalness: 0.08, clearcoat: 0.85, clearcoatRoughness: 0.14 }));
+    const glossBlack = B.reg(new THREE.MeshPhysicalMaterial({ color: 0x15171b, roughness: 0.20, metalness: 0.22, clearcoat: 0.92, clearcoatRoughness: 0.10 }));
+    const u = addCarriageUndercarriage(B, bodyGrp, def, mats, mats.darkWood, mats.darkWood, 12);
+
+    for (const s of [-0.56, 0.56]) {
+      B.buildCSpring(bodyGrp, s, u.rr + 0.14, u.rz - 0.14, -1, 0.36, mats.iron, mats.matteDark);
+      B.buildCSpring(bodyGrp, s, u.fr + 0.20, u.fz + 0.06,  1, 0.28, mats.iron, mats.matteDark);
+    }
+
+    const hullPts = [[-1.08, 1.02], [-0.82, 0.76], [0.18, 0.76], [0.36, 1.02], [0.36, 1.38], [-1.14, 1.38]];
+    for (const s of [-1, 1]) {
+      B.addMesh(bodyGrp, B.buildSideExtrude(hullPts, 0.075, 0.016), ivoryPaint, s * 0.59, 0, 0);
+      B.addMesh(bodyGrp, new THREE.BoxGeometry(0.085, 0.075, 1.52), glossBlack, s * 0.59, 1.38, -0.38);
+      B.addMesh(bodyGrp, new THREE.BoxGeometry(0.03, 0.025, 0.12), mats.brass, s * 0.65, 1.24, -0.22, 0, 0, 0, false);
+      B.addMesh(bodyGrp, new THREE.BoxGeometry(0.18, 0.025, 0.22), mats.iron, s * 0.66, 0.44, -0.32, 0, 0, 0, false);
+      B.addMesh(bodyGrp, new THREE.CylinderGeometry(0.012, 0.012, 0.34, 6), mats.iron, s * 0.60, 0.60, -0.32, 0, 0, s * 0.18, false);
+    }
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.18, 0.09, 1.28), ivoryPaint, 0, 0.79, -0.36);
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.20, 0.62, 0.08), ivoryPaint, 0, 1.08, -1.12);
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.18, 0.46, 0.08), ivoryPaint, 0, 1.06, 0.34);
+
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.08, 0.18, 0.54), mats.leatherOchre, 0, 1.04, -0.78);
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.08, 0.56, 0.16), mats.leatherOchre, 0, 1.38, -1.04, -0.10, 0, 0);
+
+    // Upright arched black leather caleche hood (theta centered at PI/2 -> +Y after rotateZ(PI/2))
+    const hoodArch = new THREE.CylinderGeometry(0.82, 0.82, 1.22, 18, 1, true, Math.PI * 0.16, Math.PI * 0.68);
+    hoodArch.rotateZ(Math.PI / 2);
+    const roofMesh = B.addMesh(bodyGrp, hoodArch, glossBlack, 0, 1.76, -0.38);
+    roofMesh.name = 'CarriageRoofHood';
+    const hoodInner = new THREE.CylinderGeometry(0.78, 0.78, 1.16, 16, 1, true, Math.PI * 0.17, Math.PI * 0.66);
+    hoodInner.rotateZ(Math.PI / 2);
+    B.addMesh(bodyGrp, hoodInner, mats.leatherOchre, 0, 1.76, -0.38, 0, 0, 0, false);
+
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.22, 0.86, 0.06), glossBlack, 0, 1.78, -1.10);
+    for (const s of [-1, 1]) {
+      B.addMesh(bodyGrp, new THREE.BoxGeometry(0.045, 0.78, 0.74), glossBlack, s * 0.60, 1.76, -0.74);
+      B.addMesh(bodyGrp, new THREE.BoxGeometry(0.02, 0.72, 0.68), mats.leatherOchre, s * 0.575, 1.76, -0.74, 0, 0, 0, false);
+      B.addMesh(bodyGrp, new THREE.CylinderGeometry(0.012, 0.012, 0.54, 6), mats.brass, s * 0.635, 1.68, -0.46, 0.42, 0, 0, false);
+    }
+
+    const winZ = 0.34;
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.16, 0.74, 0.045), mats.glassMat, 0, 1.76, winZ, 0, 0, 0, false);
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.22, 0.06, 0.06), mats.darkWood, 0, 2.13, winZ);
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.22, 0.06, 0.06), mats.darkWood, 0, 1.40, winZ);
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.18, 0.036, 0.056), mats.darkWood, 0, 1.76, winZ, 0, 0, 0, false);
+    for (const mx of [-0.58, -0.19, 0.19, 0.58]) {
+      B.addMesh(bodyGrp, new THREE.BoxGeometry(0.04, 0.74, 0.056), mats.darkWood, mx, 1.76, winZ, 0, 0, 0, false);
+    }
+
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.06, 0.48, 0.62), glossBlack, 0, 1.18, 0.96);
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.08, 0.16, 0.54), mats.leatherBlack, 0, 1.48, 0.92);
+    B.addMesh(bodyGrp, new THREE.BoxGeometry(1.02, 0.42, 0.05), glossBlack, 0, 1.46, 1.44, -0.16, 0, 0);
+    for (const s of [-1, 1]) {
+      B.buildCoachLantern(bodyGrp, s * 0.68, 1.66, 0.54, mats.iron, mats.lanternGlass, mats.brass);
+    }
+
+    return {
+      frontAxleZ: u.fz,
+      coachmanSeat: { x: 0, y: 1.59, z: 0.88 },
+      passengerSeat: { x: 0, y: 1.10, z: -0.74 },
+      coachmanHands: { x: 0, y: 1.84, z: 1.20 },
+      motorCfg: {
+        frontTrack: u.ftr * 2, frontR: u.fr, frontZ: u.fz, wheelbase: def.dimensions.wheelbase,
+        steerX: 0, steerY: 1.80, steerZ: 1.22,
+        headX: 0.56, headY: 1.06, headZ: 1.46,
+        rearLightX: 0.54, rearLightY: 0.94, rearLightZ: -1.16,
+        plate: def.plate
+      }
+    };
+  }
+
+  function buildWeimarCarriageModel(def) {
+    const B = createCarriageBuilder();
+    const mats = createCarriageMaterials(B);
+    const visual = new THREE.Group();
+    visual.name = 'WeimarCarriageVisual_' + def.id;
+
+    const bodyGrp = new THREE.Group();
+    visual.add(bodyGrp);
+
+    let layout;
+    if (def.carriageModel === 'victoria_hof') layout = buildVictoriaHofCarriage(B, bodyGrp, def, mats);
+    else if (def.carriageModel === 'landauer') layout = buildLandauerCarriage(B, bodyGrp, def, mats);
+    else if (def.carriageModel === 'kremser') layout = buildKremserCarriage(B, bodyGrp, def, mats);
+    else layout = buildBerlineCarriage(B, bodyGrp, def, mats);
+
+    const horseRig = buildCarriageHorseTeam(B, layout.frontAxleZ, layout.coachmanHands, mats.darkWood, mats.iron, mats.matteDark, mats.brass);
+    visual.add(horseRig.horsePivot);
+
+    const motorRig = buildCarriageMotorKit(B, layout.motorCfg, mats);
+    visual.add(motorRig.motorGroup);
+
+    const coachman = buildCarriageCoachman(B, layout.coachmanSeat, def.coachmanStyle);
+    visual.add(coachman.grp);
+
+    let currentMode = def.carriageMode === 'motorized' ? 'motorized' : 'horse';
+    let stridePhase = 0;
+    let idleClock = Math.random() * 10;
+
+    function applyMode(mode) {
+      currentMode = mode === 'motorized' ? 'motorized' : 'horse';
+      horseRig.horsePivot.visible = currentMode === 'horse';
+      motorRig.motorGroup.visible = currentMode === 'motorized';
+      coachman.whipGroup.visible = currentMode === 'horse';
+      return currentMode;
+    }
+    applyMode(currentMode);
+
+    function setCoachmanVisible(visible) {
+      coachman.grp.visible = !!visible;
+    }
+
+    function updateCarriageAnim(dt, speed, steerAngle, nightFactor, manualLightsOn) {
+      const cdt = Math.min(dt || 0.016, 0.05);
+      idleClock += cdt;
+
+      const nf = Math.max(0, Math.min(1, nightFactor || 0));
+      const lanternBoost = manualLightsOn ? Math.max(nf, 0.85) : nf;
+      mats.lanternGlass.emissiveIntensity = 0.25 + lanternBoost * 2.1;
+
+      if (currentMode === 'motorized') {
+        motorRig.steerWheel.rotation.y = (steerAngle || 0) * 2.4;
+        coachman.armsGroup.rotation.y = (steerAngle || 0) * 0.28;
+        return;
+      }
+
+      horseRig.horsePivot.rotation.y = (steerAngle || 0) * 0.58;
+      const absV = Math.abs(speed || 0);
+      const isMoving = absV > 0.12;
+      const cadence = isMoving ? (2.6 + absV * 1.15) : 0;
+      stridePhase += cadence * cdt;
+
+      const strideAmp = isMoving ? Math.min(0.56, 0.16 + absV * 0.075) : 0;
+      const bobAmp = isMoving ? Math.min(0.055, 0.012 + absV * 0.008) : 0;
+
+      for (const h of horseRig.horses) {
+        const ph = stridePhase + h.sideOffset;
+        h.bodyGrp.position.y = 1.24 + Math.abs(Math.sin(ph)) * bobAmp;
+        h.neckPivot.rotation.x = isMoving
+          ? Math.sin(ph * 2) * (0.045 + absV * 0.008)
+          : Math.sin(idleClock * 1.15 + h.sideOffset * 4) * 0.045;
+        h.neckPivot.rotation.y = isMoving
+          ? (steerAngle || 0) * 0.24
+          : Math.sin(idleClock * 0.72 + h.sideOffset * 5) * 0.07;
+        h.tailPivot.rotation.z = Math.sin(idleClock * 2.4 + h.sideOffset * 3) * (isMoving ? 0.18 : 0.09);
+
+        for (const leg of h.legs) {
+          if (!isMoving) {
+            leg.hip.rotation.x *= Math.exp(-8 * cdt);
+            leg.knee.rotation.x *= Math.exp(-8 * cdt);
+            continue;
+          }
+          const lp = ph + leg.phase;
+          const swing = Math.sin(lp);
+          const lift = Math.max(0, Math.cos(lp));
+          leg.hip.rotation.x = swing * strideAmp;
+          leg.knee.rotation.x = leg.isFront ? (-lift * strideAmp * 0.92) : (lift * strideAmp * 0.68);
+        }
+      }
+      coachman.armsGroup.rotation.x = isMoving ? Math.sin(stridePhase * 2) * 0.035 : 0;
+    }
+
+    function dispose() {
+      for (const d of B.disposables) {
+        try { d.dispose(); } catch (_) {}
+      }
+    }
+
+    visual.userData.carriageRig = {
+      getMode: () => currentMode,
+      setMode: applyMode,
+      setCoachmanVisible,
+      isCoachmanVisible: () => !!(coachman && coachman.grp && coachman.grp.visible),
+      updateCarriageAnim,
+      coachmanSeat: layout.coachmanSeat,
+      passengerSeat: layout.passengerSeat,
+      getStridePhase: () => stridePhase,
+      makePhysicsForMode: (mode) => makeCarriagePhysics(mode, def.physics ? Math.min(960, def.physics.mass) : 840),
+      dispose
+    };
+    return visual;
+  }
+
+  function createWeimarCarriageAudio() {
+    let ctx = null, motorOsc = null, motorGain = null, lastHoofStep = -1, started = false;
+    function ensureCtx() {
+      if (typeof window === 'undefined') return null;
+      if (!ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        try { ctx = new AC(); } catch (_) { return null; }
+      }
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      if (!started && ctx) {
+        try {
+          motorOsc = ctx.createOscillator();
+          motorGain = ctx.createGain();
+          motorOsc.type = 'sine';
+          motorOsc.frequency.value = 110;
+          motorGain.gain.value = 0.0001;
+          motorOsc.connect(motorGain);
+          motorGain.connect(ctx.destination);
+          motorOsc.start();
+          started = true;
+        } catch (_) {}
+      }
+      return ctx;
+    }
+    function triggerHoofClop(volume) {
+      const ac = ensureCtx();
+      if (!ac) return;
+      try {
+        const now = ac.currentTime, dur = 0.048;
+        const buf = ac.createBuffer(1, Math.floor(ac.sampleRate * dur), ac.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (data.length * 0.24));
+        const src = ac.createBufferSource(); src.buffer = buf;
+        const filt = ac.createBiquadFilter(); filt.type = 'bandpass'; filt.frequency.value = 620 + Math.random() * 260; filt.Q.value = 3.2;
+        const gain = ac.createGain(); gain.gain.value = Math.min(0.18, volume);
+        src.connect(filt); filt.connect(gain); gain.connect(ac.destination); src.start(now);
+      } catch (_) {}
+    }
+    function playHorn(mode) {
+      const ac = ensureCtx();
+      if (!ac) return;
+      try {
+        const now = ac.currentTime;
+        if (mode === 'horse') {
+          for (const offset of [0, 0.16]) {
+            const osc = ac.createOscillator(), g = ac.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(1180, now + offset);
+            osc.frequency.exponentialRampToValueAtTime(1120, now + offset + 0.32);
+            g.gain.setValueAtTime(0.001, now + offset);
+            g.gain.linearRampToValueAtTime(0.11, now + offset + 0.01);
+            g.gain.exponentialRampToValueAtTime(0.0008, now + offset + 0.36);
+            osc.connect(g); g.connect(ac.destination); osc.start(now + offset); osc.stop(now + offset + 0.38);
+          }
+        } else {
+          for (const [offset, dur, f0] of [[0, 0.18, 370], [0.22, 0.24, 345]]) {
+            const osc = ac.createOscillator(), filt = ac.createBiquadFilter(), g = ac.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(f0, now + offset);
+            osc.frequency.exponentialRampToValueAtTime(f0 * 0.88, now + offset + dur);
+            filt.type = 'bandpass'; filt.frequency.value = 820; filt.Q.value = 2.4;
+            g.gain.setValueAtTime(0.001, now + offset);
+            g.gain.linearRampToValueAtTime(0.12, now + offset + 0.02);
+            g.gain.exponentialRampToValueAtTime(0.0008, now + offset + dur);
+            osc.connect(filt); filt.connect(g); g.connect(ac.destination); osc.start(now + offset); osc.stop(now + offset + dur + 0.02);
+          }
+        }
+      } catch (_) {}
+    }
+    function update(active, mode, speedMs, stridePhase) {
+      if (!active) {
+        if (motorGain && ctx) { try { motorGain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.06); } catch (_) {} }
+        return;
+      }
+      const absV = Math.abs(speedMs || 0);
+      if (mode === 'motorized') {
+        if (absV > 0.15) {
+          const ac = ensureCtx();
+          if (ac && motorOsc && motorGain) {
+            const now = ac.currentTime;
+            motorOsc.frequency.setTargetAtTime(115 + absV * 24, now, 0.05);
+            motorGain.gain.setTargetAtTime(Math.min(0.035, 0.006 + absV * 0.0035), now, 0.06);
+          }
+        } else if (motorGain && ctx) { try { motorGain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.06); } catch (_) {} }
+      } else {
+        if (motorGain && ctx) { try { motorGain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.06); } catch (_) {} }
+        if (absV > 0.25) {
+          const stepIdx = Math.floor((stridePhase || 0) / (Math.PI * 0.5));
+          if (stepIdx !== lastHoofStep) { lastHoofStep = stepIdx; triggerHoofClop(0.04 + Math.min(0.10, absV * 0.015)); }
+        }
+      }
+    }
+    function stop() {
+      if (motorGain && ctx) { try { motorGain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.05); } catch (_) {} }
+    }
+    function dispose() {
+      stop();
+      if (ctx) { try { ctx.close(); } catch (_) {} ctx = null; }
+      started = false;
+    }
+    return { update, playHorn, stop, dispose };
+  }
+
+  function buildCarModel(def) {
+    if (def && def.isCarriage) return buildWeimarCarriageModel(def);
     if (def.id === 'mercedes_s_w223') return buildMercedesW223(def);
     if (def.id === 'bmw_x5_e53') return buildBmwX5(def);
     if (def.id === 'ford_transit_2020') return buildFordTransit2025(def);
@@ -2701,9 +4151,7 @@ function createWeimarLamborghini(input) {
     }
     if (options.THREE) THREE = options.THREE;
     const scene = options.scene;
-    const carriageDefs = (options.includeCarriages !== false && Array.isArray(global.WEIMAR_CARRIAGE_DEFS))
-      ? global.WEIMAR_CARRIAGE_DEFS
-      : [];
+    const carriageDefs = options.includeCarriages !== false ? WEIMAR_CARRIAGE_DEFS : [];
     const defs = options.vehicles
       ? (options.includeCarriages ? [...options.vehicles, ...carriageDefs] : options.vehicles)
       : [...DEFAULT_VEHICLES, ...carriageDefs];
@@ -2711,11 +4159,11 @@ function createWeimarLamborghini(input) {
     let active = null;
     let lastPromptId = '';
     let lastLlToXZ = typeof options.llToXZ === 'function' ? options.llToXZ : null;
+    let carriageRouteStops = loadStoredCarriageStops();
+    let carriagePolyline = lastLlToXZ ? buildCarriagePolyline(carriageRouteStops, lastLlToXZ) : [];
     let carriageModalCar = null;
     let carriageModalEl = null;
-    const carriageAudio = typeof global.createWeimarCarriageAudio === 'function'
-      ? global.createWeimarCarriageAudio()
-      : null;
+    const carriageAudio = createWeimarCarriageAudio();
     const sharedContactShadowTex = vMakeContactShadowTex();
 
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -2812,7 +4260,7 @@ function createWeimarLamborghini(input) {
         visual.position.z -= centre.z;
         visual.updateMatrixWorld(true);
       } else {
-        visual.position.y -= Math.min(0, before.min.y);
+        visual.position.set(0, 0, 0);
         visual.updateMatrixWorld(true);
       }
 
@@ -2914,7 +4362,8 @@ function createWeimarLamborghini(input) {
         occupancy: 'parked',
         manualLights: false,
         routeIdx: 0,
-        stuckTimer: 0,
+        dwellTimer: 0,
+        currentStopName: '',
         dimensions: d,
         physics: p,
         wheels,
@@ -2937,6 +4386,17 @@ function createWeimarLamborghini(input) {
           return car.carriageMode === 'motorized'
             ? `${car.name} (E-Kutsche · ${def.plate || 'WE'})`
             : `${car.name} (Zweispänner)`;
+        },
+        getDriverSeatPose() {
+          const s = (carriageRig && carriageRig.coachmanSeat) || { x: 0, y: 1.50, z: 0.80 };
+          // Offset down by ~0.72 m so standing humanoid hip (~0.85 m) sits cleanly on coachman cushion
+          const wp = worldPoint(car, s.x, s.y - 0.72, s.z);
+          return { x: wp.x, y: wp.y, z: wp.z, yaw: car.yaw, steerAngle: car.steerAngle };
+        },
+        getPassengerSeatPose() {
+          const s = (carriageRig && carriageRig.passengerSeat) || { x: 0, y: 1.04, z: -0.78 };
+          const wp = worldPoint(car, s.x, s.y - 0.72, s.z);
+          return { x: wp.x, y: wp.y, z: wp.z, yaw: car.yaw, steerAngle: 0 };
         },
         setPose(x, y, z, yaw, pitch = 0, roll = 0) {
           car.x = x; car.y = y; car.z = z; car.yaw = yaw;
@@ -3114,8 +4574,48 @@ function createWeimarLamborghini(input) {
       return { y, pitch, roll };
     }
 
+    function rebuildCarriagePolyline() {
+      if (typeof lastLlToXZ === 'function') {
+        carriagePolyline = buildCarriagePolyline(carriageRouteStops, lastLlToXZ);
+      }
+      return carriagePolyline;
+    }
+
+    function getCarriageRouteStops() {
+      return cloneStops(carriageRouteStops);
+    }
+
+    function setCarriageRouteStops(stops, persist = true) {
+      if (!Array.isArray(stops) || stops.length < 2) return false;
+      carriageRouteStops = cloneStops(stops);
+      rebuildCarriagePolyline();
+      if (persist && typeof localStorage !== 'undefined') {
+        try {
+          localStorage.setItem(CARRIAGE_ROUTE_STORAGE_KEY, JSON.stringify({
+            version: 1,
+            routeName: 'Weimar Kutschen-Tour (Custom)',
+            stops: carriageRouteStops
+          }));
+        } catch (_) {}
+      }
+      if (active && active.isCarriage && active.occupancy === 'passenger') {
+        active.routeIdx = findNearestPolylineIdx(active);
+      }
+      return true;
+    }
+
+    function resetCarriageRouteStops() {
+      if (typeof localStorage !== 'undefined') {
+        try { localStorage.removeItem(CARRIAGE_ROUTE_STORAGE_KEY); } catch (_) {}
+      }
+      return setCarriageRouteStops(DEFAULT_CARRIAGE_ROUTE_STOPS, false);
+    }
+
     function parkCarriages(llToXZ) {
-      if (typeof llToXZ === 'function') lastLlToXZ = llToXZ;
+      if (typeof llToXZ === 'function') {
+        lastLlToXZ = llToXZ;
+        rebuildCarriagePolyline();
+      }
       const proj = lastLlToXZ;
       if (typeof proj !== 'function') return 0;
       let parked = 0;
@@ -3222,19 +4722,37 @@ function createWeimarLamborghini(input) {
       carriageModalEl = null;
     }
 
+    function findNearestPolylineIdx(car) {
+      if (!carriagePolyline.length && lastLlToXZ) rebuildCarriagePolyline();
+      const n = carriagePolyline.length;
+      if (!n) return 0;
+      let bestIdx = 0, bestD = Infinity;
+      for (let i = 0; i < n; i++) {
+        const wp = carriagePolyline[i];
+        const d = Math.hypot(wp.x - car.x, wp.z - car.z);
+        if (d < bestD) { bestD = d; bestIdx = i; }
+      }
+      return (bestIdx + 1) % n;
+    }
+
     function boardCarriage(car, role) {
       closeCarriageModal();
       active = car;
       car.speed = 0;
-      car.stuckTimer = 0;
+      car.dwellTimer = 0;
       car.occupancy = role === 'passenger' ? 'passenger' : 'driver';
+      if (car.carriageRig) {
+        // Generic Weimar coachman is hidden when player takes the reins; visible when riding as passenger!
+        car.carriageRig.setCoachmanVisible(car.occupancy === 'passenger');
+      }
       if (car.occupancy === 'passenger') {
-        car.routeIdx = findInitialRouteIdx(car);
+        if (!carriagePolyline.length && lastLlToXZ) rebuildCarriagePolyline();
+        car.routeIdx = findNearestPolylineIdx(car);
       }
       if (typeof options.setPlayerVisible === 'function') options.setPlayerVisible(false);
       if (typeof options.onStatus === 'function') {
         if (car.occupancy === 'passenger') {
-          options.onStatus(`${car.getDisplayName()} · Kutscher-Rundfahrt · V Kamera · H Klingel/Hupe · L Laternen · E aussteigen`);
+          options.onStatus(`${car.getDisplayName()} · Kutscher-Rundfahrt (Route per Tab-Editor anpassbar) · V Kamera · H Klingel/Hupe · L Laternen · E aussteigen`);
         } else {
           options.onStatus(`${car.getDisplayName()} · WASD fahren · Space bremsen · H Klingel/Hupe · L Laternen · V Kamera · E aussteigen`);
         }
@@ -3309,7 +4827,7 @@ function createWeimarLamborghini(input) {
 
       const hint = document.createElement('div');
       hint.style.cssText = 'font-family:system-ui,sans-serif;font-size:12px;color:#9da3b0;padding-top:4px;border-top:1px solid #2b303c;';
-      hint.textContent = 'Unterwegs: V Kamera (1./3. Person) · H Klingel/Hupe · L Laternen · E Aussteigen';
+      hint.textContent = 'Unterwegs: V Kamera (1./3. Person) · H Klingel/Hupe · L Laternen · Tab Routen-Editor · E Aussteigen';
 
       panel.append(title, sub, btnDrive, btnPass, btnMode, btnClose, hint);
       overlay.appendChild(panel);
@@ -3354,6 +4872,7 @@ function createWeimarLamborghini(input) {
       const car = active;
       car.speed = 0;
       car.occupancy = 'parked';
+      // Switch back to generic Weimar coachman when player releases control!
       if (car.carriageRig) car.carriageRig.setCoachmanVisible(true);
       if (carriageAudio) carriageAudio.stop();
       let p = car.getWorldPoint(car.dimensions.width * 0.5 + 0.85, 0, -0.15);
@@ -3371,120 +4890,111 @@ function createWeimarLamborghini(input) {
       return true;
     }
 
-    function getSightseeingWaypoints(car) {
-      if (lastLlToXZ && Array.isArray(global.WEIMAR_SIGHTSEEING_ROUTE) && global.WEIMAR_SIGHTSEEING_ROUTE.length) {
-        const pts = [];
-        for (const wp of global.WEIMAR_SIGHTSEEING_ROUTE) {
-          const raw = lastLlToXZ(wp.lat, wp.lon);
-          const p = Array.isArray(raw) ? { x: raw[0], z: raw[1] } : raw;
-          if (p && Number.isFinite(p.x) && Number.isFinite(p.z)) {
-            pts.push({ name: wp.name, x: p.x, z: p.z });
-          }
-        }
-        if (pts.length >= 3) return pts;
-      }
-      // Fallback local scenic loop around start pose
-      const cx = car.x, cz = car.z;
-      return [
-        { name: 'Runde Nord', x: cx + 18, z: cz + 18 },
-        { name: 'Runde Ost',  x: cx - 18, z: cz + 26 },
-        { name: 'Runde Süd',  x: cx - 24, z: cz - 14 },
-        { name: 'Runde West', x: cx + 12, z: cz - 22 }
-      ];
-    }
-
-    function findInitialRouteIdx(car) {
-      const pts = getSightseeingWaypoints(car);
-      let bestIdx = 0;
-      let bestDist = Infinity;
-      for (let i = 0; i < pts.length; i++) {
-        const d = Math.hypot(pts[i].x - car.x, pts[i].z - car.z);
-        if (d > 14 && d < bestDist) {
-          bestDist = d;
-          bestIdx = i;
-        }
-      }
-      return bestIdx;
-    }
-
+    // =========================================================================
+    // PURE-PURSUIT GERADEAUS-AUTOPILOT (identische Mathematik wie Bus Linie 2)
+    // =========================================================================
     function updatePassengerRide(dt, car) {
-      const pts = getSightseeingWaypoints(car);
-      if (!pts.length) return;
-      const wp = pts[car.routeIdx % pts.length];
-      const dx = wp.x - car.x;
-      const dz = wp.z - car.z;
-      const dist = Math.hypot(dx, dz);
-      if (dist < 11.0) {
-        car.routeIdx = (car.routeIdx + 1) % pts.length;
-      }
+      if (!carriagePolyline.length && lastLlToXZ) rebuildCarriagePolyline();
+      const route = carriagePolyline;
+      const n = route.length;
+      if (n < 3) return;
 
-      const targetYaw = Math.atan2(dx, dz);
-      let yawErr = targetYaw - car.yaw;
-      while (yawErr > Math.PI) yawErr -= Math.PI * 2;
-      while (yawErr < -Math.PI) yawErr += Math.PI * 2;
-
-      // Gentle look-ahead obstacle avoidance for coachman autopilot
-      const probeDist = car.carriageMode === 'horse' ? 5.2 : 4.2;
-      let steerTarget = clamp(yawErr * 0.9, -car.physics.maxSteer, car.physics.maxSteer);
-      const aheadBlocked = blockedByWorld(
-        car,
-        car.x + Math.sin(car.yaw) * probeDist,
-        car.z + Math.cos(car.yaw) * probeDist,
-        car.yaw,
-        car.y
-      );
-      if (aheadBlocked) {
-        const leftBlocked = blockedByWorld(
-          car,
-          car.x + Math.sin(car.yaw + 0.55) * probeDist,
-          car.z + Math.cos(car.yaw + 0.55) * probeDist,
-          car.yaw + 0.55,
-          car.y
-        );
-        const rightBlocked = blockedByWorld(
-          car,
-          car.x + Math.sin(car.yaw - 0.55) * probeDist,
-          car.z + Math.cos(car.yaw - 0.55) * probeDist,
-          car.yaw - 0.55,
-          car.y
-        );
-        if (!leftBlocked) steerTarget = car.physics.maxSteer;
-        else if (!rightBlocked) steerTarget = -car.physics.maxSteer;
-        else steerTarget = yawErr >= 0 ? car.physics.maxSteer : -car.physics.maxSteer;
-      }
-
-      const cruise = car.carriageMode === 'motorized' ? 4.8 : 3.5;
-      const turnSlow = 1 - Math.min(0.45, Math.abs(steerTarget) * 0.7);
-      const targetSpeed = aheadBlocked ? cruise * 0.55 : cruise * turnSlow;
-      car.steerAngle += clamp(steerTarget - car.steerAngle, -car.physics.steerRate * dt, car.physics.steerRate * dt);
-      car.speed += clamp(targetSpeed - car.speed, -2.5 * dt, 1.4 * dt);
-
-      const steps = clamp(Math.ceil(Math.abs(car.speed) * dt / 0.38), 1, 10);
-      const sdt = dt / steps;
-      let blockedStep = false;
-      for (let i = 0; i < steps; i++) {
-        const nextYaw = car.yaw + (car.speed / car.dimensions.wheelbase) * Math.tan(car.steerAngle) * sdt;
-        const nx = car.x + Math.sin(nextYaw) * car.speed * sdt;
-        const nz = car.z + Math.cos(nextYaw) * car.speed * sdt;
-        if (!blockedByWorld(car, nx, nz, nextYaw, car.y)) {
-          car.x = nx; car.z = nz; car.yaw = nextYaw;
-        } else {
-          // Gently pivot towards waypoint so coachman clears tight Weimar corners
-          car.yaw += (steerTarget >= 0 ? 1 : -1) * 0.85 * sdt;
-          car.speed *= 0.45;
-          blockedStep = true;
-          break;
+      // Kurzer Halt an Kutschen-Stationen
+      if (car.dwellTimer > 0) {
+        car.speed = Math.max(0, car.speed - 4.5 * dt);
+        car.dwellTimer = Math.max(0, car.dwellTimer - dt);
+        car.updateVisuals(dt, options.getNightFactor ? options.getNightFactor() : 0, true, false);
+        if (carriageAudio) carriageAudio.stop();
+        if (typeof options.setPrompt === 'function') {
+          options.setPrompt(`${car.getDisplayName()} · Halt: ${car.currentStopName || 'Weimar'} · V Kamera · H Klingel/Hupe · E aussteigen`);
         }
+        return;
       }
 
-      if (blockedStep) {
-        car.stuckTimer += dt;
-        if (car.stuckTimer > 2.2) {
-          car.routeIdx = (car.routeIdx + 1) % pts.length;
-          car.stuckTimer = 0;
-        }
+      // Monoton entlang der 2.0 m-Polyline vorruecken
+      let safety = 0;
+      while (safety++ < 10) {
+        const wp = route[car.routeIdx % n];
+        const d = Math.hypot(wp.x - car.x, wp.z - car.z);
+        if (d < 2.8) {
+          if (wp.stop) {
+            car.currentStopName = wp.stop.name;
+            car.dwellTimer = 2.0;
+            car.speed = 0;
+            car.routeIdx = (car.routeIdx + 1) % n;
+            return;
+          }
+          car.routeIdx = (car.routeIdx + 1) % n;
+        } else break;
+      }
+
+      // Pure-Pursuit Lookahead (4.2 m bei langsamer Kurve -> 8.0 m bei Geradeausfahrt)
+      const lookaheadDist = clamp(4.2 + car.speed * 0.45, 4.2, 8.0);
+      let accDist = 0;
+      let laIdx = car.routeIdx % n;
+      let laPrev = route[laIdx];
+      for (let k = 1; k < 20; k++) {
+        const idx = (car.routeIdx + k) % n;
+        const wp = route[idx];
+        accDist += Math.hypot(wp.x - laPrev.x, wp.z - laPrev.z);
+        laIdx = idx;
+        laPrev = wp;
+        if (accDist >= lookaheadDist) break;
+      }
+
+      const target = route[laIdx];
+      const dx = target.x - car.x, dz = target.z - car.z;
+      const distToTarget = Math.hypot(dx, dz) || 1;
+      const desiredYaw = Math.atan2(dx, dz);
+      let alpha = desiredYaw - car.yaw;
+      while (alpha > Math.PI) alpha -= Math.PI * 2;
+      while (alpha < -Math.PI) alpha += Math.PI * 2;
+
+      // Exakte Fahrrad-Pure-Pursuit-Lenkung: delta = atan2(2 * L * sin(alpha), Ld)
+      const rawSteer = Math.atan2(2 * car.dimensions.wheelbase * Math.sin(alpha), Math.max(3.6, distToTarget));
+      const targetSteer = clamp(rawSteer, -car.physics.maxSteer, car.physics.maxSteer);
+      car.steerAngle += (targetSteer - car.steerAngle) * (1 - Math.exp(-10 * dt));
+
+      const cruiseCap = car.carriageMode === 'motorized' ? 5.2 : 3.7;
+      let targetSpeed = Math.min(cruiseCap, route[car.routeIdx % n].maxSpeed || cruiseCap);
+      for (let k = 1; k <= 4; k++) {
+        targetSpeed = Math.min(targetSpeed, route[(car.routeIdx + k) % n].maxSpeed || cruiseCap);
+      }
+      if (Math.abs(alpha) > 0.85) targetSpeed = Math.min(targetSpeed, 1.8);
+
+      if (car.speed < targetSpeed) {
+        car.speed = Math.min(targetSpeed, car.speed + 1.8 * dt);
       } else {
-        car.stuckTimer = Math.max(0, car.stuckTimer - dt);
+        car.speed = Math.max(targetSpeed, car.speed - 3.6 * dt);
+      }
+
+      // Fahrrad-Kinematik + sanftes Spurhalten auf exakt geradem Segment (segA -> segB) => NULL Wackeln!
+      const yawStep = (car.speed / car.dimensions.wheelbase) * Math.tan(car.steerAngle) * dt;
+      const candYaw = car.yaw + yawStep;
+      const stepDist = car.speed * dt;
+      let nx = car.x + Math.sin(candYaw) * stepDist;
+      let nz = car.z + Math.cos(candYaw) * stepDist;
+
+      const segA = route[(car.routeIdx - 1 + n) % n];
+      const segB = route[car.routeIdx % n];
+      const sdx = segB.x - segA.x, sdz = segB.z - segA.z;
+      const sl2 = sdx * sdx + sdz * sdz;
+      if (sl2 > 0.25 && car.speed > 0.35) {
+        const tProj = clamp(((nx - segA.x) * sdx + (nz - segA.z) * sdz) / sl2, 0, 1);
+        const projX = segA.x + sdx * tProj, projZ = segA.z + sdz * tProj;
+        const ctErr = Math.hypot(projX - nx, projZ - nz);
+        if (ctErr > 0.05 && ctErr < 4.5) {
+          const pull = Math.min(0.26, 1.8 * dt);
+          nx += (projX - nx) * pull;
+          nz += (projZ - nz) * pull;
+        }
+      }
+
+      if (!blockedByWorld(car, nx, nz, candYaw, car.y)) {
+        car.x = nx; car.z = nz; car.yaw = candYaw;
+      } else {
+        // Keep the coach on the approach side of an obstructed route segment.
+        car.speed = 0;
       }
 
       const surf = sampleSurface(car, car.x, car.z, car.yaw, car.y);
@@ -3502,9 +5012,15 @@ function createWeimarLamborghini(input) {
         options.setPlayer({ x: car.x, y: car.y, z: car.z, yaw: car.yaw + Math.PI, pitch: 0 });
       }
       if (typeof options.updateStreetBar === 'function') options.updateStreetBar(car.x, car.z);
+
+      let nextStopName = 'Weimar-Tour';
+      for (let k = 0; k < n; k++) {
+        const s = route[(car.routeIdx + k) % n].stop;
+        if (s) { nextStopName = s.name; break; }
+      }
       const kmh = Math.round(Math.abs(car.speed) * 3.6);
       if (typeof options.setPrompt === 'function') {
-        options.setPrompt(`${car.getDisplayName()} · Fahrgast · Ziel: ${wp.name} · ${kmh} km/h · V Kamera · H Klingel/Hupe · L Laternen · E aussteigen`);
+        options.setPrompt(`${car.getDisplayName()} · Fahrgast · Nächster Halt: ${nextStopName} · ${kmh} km/h · V Kamera · H Klingel/Hupe · L Laternen · E aussteigen`);
       }
     }
 
@@ -3528,34 +5044,20 @@ function createWeimarLamborghini(input) {
     function handleKeyDown(e) {
       if (!e) return false;
       if (carriageModalCar) {
-        if (e.code === 'Digit1' || e.code === 'Numpad1') {
-          boardCarriage(carriageModalCar, 'driver');
-          return true;
-        }
-        if (e.code === 'Digit2' || e.code === 'Numpad2') {
-          boardCarriage(carriageModalCar, 'passenger');
-          return true;
-        }
+        if (e.code === 'Digit1' || e.code === 'Numpad1') { boardCarriage(carriageModalCar, 'driver'); return true; }
+        if (e.code === 'Digit2' || e.code === 'Numpad2') { boardCarriage(carriageModalCar, 'passenger'); return true; }
         if (e.code === 'KeyM') {
           const c = carriageModalCar;
           c.setCarriageMode(c.carriageMode === 'horse' ? 'motorized' : 'horse');
           openCarriageModal(c);
           return true;
         }
-        if (e.code === 'Escape') {
-          closeCarriageModal();
-          return true;
-        }
+        if (e.code === 'Escape') { closeCarriageModal(); return true; }
         return false;
       }
       if (active) {
-        if (e.code === 'KeyH' && active.isCarriage) {
-          return soundHorn();
-        }
-        if (e.code === 'KeyL') {
-          toggleLights();
-          return true;
-        }
+        if (e.code === 'KeyH' && active.isCarriage) return soundHorn();
+        if (e.code === 'KeyL') { toggleLights(); return true; }
       }
       return false;
     }
@@ -3657,8 +5159,8 @@ function createWeimarLamborghini(input) {
       car.roll += (surf.roll - car.roll) * damping;
       car.setPose(car.x, car.y, car.z, car.yaw, car.pitch, car.roll);
       if (car.carriageRig) {
-        const isThird = typeof options.isThirdPerson === 'function' ? options.isThirdPerson() : true;
-        car.carriageRig.setCoachmanVisible(isThird);
+        // Player drives -> hide generic coachman so player character takes the box seat!
+        car.carriageRig.setCoachmanVisible(false);
       }
       car.updateVisuals(dt, options.getNightFactor ? options.getNightFactor() : 0, braking, v < -0.15);
       if (car.isCarriage && carriageAudio && car.carriageRig) {
@@ -3691,6 +5193,7 @@ function createWeimarLamborghini(input) {
       }
       if (carriageAudio) carriageAudio.stop();
       for (const car of cars) {
+        if (car.carriageRig) car.carriageRig.setCoachmanVisible(true);
         car.updateVisuals(dt, options.getNightFactor ? options.getNightFactor() : 0, false, false);
       }
       if (carriageModalCar) return;
@@ -3770,11 +5273,16 @@ function createWeimarLamborghini(input) {
       soundHorn,
       toggleLights,
       handleKeyDown,
+      getCarriageRouteStops,
+      setCarriageRouteStops,
+      resetCarriageRouteStops,
+      getCarriagePolyline: () => carriagePolyline,
       closeModal: closeCarriageModal,
       isModalOpen: () => !!carriageModalCar,
       get cars() { return cars; },
       get carriages() { return cars.filter(c => c.isCarriage); },
       get activeVehicle() { return active; },
+      get occupancy() { return active ? (active.occupancy || 'driver') : 'parked'; },
       get inVehicle() { return !!active; }
     };
   }
@@ -3786,9 +5294,7 @@ function createWeimarLamborghini(input) {
   global.createWeimarVehicleModel = function (id, threeRef) {
     if (threeRef) THREE = threeRef;
     if (!THREE) return null;
-    const allDefs = Array.isArray(global.WEIMAR_CARRIAGE_DEFS)
-      ? [...DEFAULT_VEHICLES, ...global.WEIMAR_CARRIAGE_DEFS]
-      : DEFAULT_VEHICLES;
+    const allDefs = [...DEFAULT_VEHICLES, ...WEIMAR_CARRIAGE_DEFS];
     const def = allDefs.find(d => d.id === id);
     if (!def) return null;
     try {
@@ -3800,5 +5306,7 @@ function createWeimarLamborghini(input) {
   };
 
   global.WEIMAR_VEHICLE_DEFAULTS = DEFAULT_VEHICLES;
+  global.WEIMAR_CARRIAGE_DEFS = WEIMAR_CARRIAGE_DEFS;
+  global.WEIMAR_CARRIAGE_ROUTE_DEFAULT = DEFAULT_CARRIAGE_ROUTE_STOPS;
   global.createWeimarVehicleFleet = createWeimarVehicleFleet;
 })(typeof window !== 'undefined' ? window : globalThis);
