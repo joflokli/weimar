@@ -2965,6 +2965,19 @@ function createWeimarLamborghini(input) {
       return false;
     }
 
+    // Fahrzeug-Fahrzeug-Penetrationstiefe (OBB-SAT), 0 = getrennt.
+    function otherCarPen(car, x, z, yaw) {
+      let pen = 0;
+      for (const other of cars) {
+        if (other === car || !other.root.visible) continue;
+        pen = Math.max(pen, obbPenetration(
+          { x, z, yaw, length: car.dimensions.length, width: car.dimensions.width },
+          { x: other.x, z: other.z, yaw: other.yaw, length: other.dimensions.length, width: other.dimensions.width }
+        ));
+      }
+      return pen;
+    }
+
     // Maximale Eindringtiefe der Karosserie-Sonden in Kollisionsboxen
     // (0 = frei). Die Hauptdatei kann optional probePenetration (Zahl in m)
     // liefern; ohne sie faellt alles auf die harte Bool-Pruefung (1.0)
@@ -2972,6 +2985,14 @@ function createWeimarLamborghini(input) {
     // eine Sonde IN einer Box steckt, waere jede Bewegung strikt blockiert
     // (klassischer Deadlock an schmalen Hindernissen wie TG-Saeulen).
     function blockedDepth(car, x, z, yaw, y) {
+      // Kasten-Penetrationstiefe (SAT) - konsistent zum boxBlocked-Test,
+      // sonst gibt es Zonen mit Blockade ohne stuck-Erkennung.
+      if (typeof options.boxPenetrationM === 'function') {
+        const boxPen = Number(options.boxPenetrationM(x, z, yaw,
+          car.dimensions.length * 0.5 - 0.12,
+          car.dimensions.width * 0.5 - 0.08, y, car)) || 0;
+        if (boxPen > 0) return boxPen + otherCarPen(car, x, z, yaw);
+      }
       const halfW = car.dimensions.width * 0.5 - 0.10;
       const halfL = car.dimensions.length * 0.5 - 0.16;
       const probes = [
@@ -2994,17 +3015,20 @@ function createWeimarLamborghini(input) {
       // Fahrzeug-Fahrzeug-Overlap ALS GRADIENT (OBB-Penetrationstiefe): sonst
       // klemmt ein Wagen zwischen Hindernis und geparktem Nachbarauto ohne
       // Fluchtrichtung fest. Konsistent zum OBB-Block-Test in blockedByWorld.
-      for (const other of cars) {
-        if (other === car || !other.root.visible) continue;
-        depth = Math.max(depth, obbPenetration(
-          { x, z, yaw, length: car.dimensions.length, width: car.dimensions.width },
-          { x: other.x, z: other.z, yaw: other.yaw, length: other.dimensions.length, width: other.dimensions.width }
-        ));
-      }
+      depth = Math.max(depth, otherCarPen(car, x, z, yaw));
       return depth;
     }
 
     function blockedByWorld(car, x, z, yaw, y) {
+      // Lueckenloser Kasten-Test gegen Innen-Kollider (Saeulen/Waende):
+      // das Sondenraster darunter hat Abstaende von ~0.9 m quer und
+      // ~2.8 m laengs - schmale Kollider konnten zwischen den Sonden
+      // durchrutschen (Saeulen waren durchfahrbar). Falls die Hauptdatei
+      // boxBlocked liefert, ist das hier die massgebliche Pruefung.
+      if (typeof options.boxBlocked === 'function' &&
+          options.boxBlocked(x, z, yaw,
+            car.dimensions.length * 0.5 - 0.12,
+            car.dimensions.width * 0.5 - 0.08, y, car)) return true;
       const halfW = car.dimensions.width * 0.5 - 0.10;
       const halfL = car.dimensions.length * 0.5 - 0.16;
       const probes = [

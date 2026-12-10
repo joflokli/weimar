@@ -11079,6 +11079,43 @@ function placeLamboAtWohnpalais() {
 
 let streetVehicleLoadCount = 0;
 
+// Exakter Kasten-SAT (Fahrzeug-OBB gegen Kollider-OBB): ersetzt das
+// alte 8-Punkt-Sondenraster fuer Innenwaende/Saeulen. Das Punktraster
+// hatte Loecken (Sondenabstand ~0.9 m quer, ~2.8 m laengs) - eine
+// 0.44-m-TG-Saeule rutschte zwischen den Sonden durch und war
+// durchfahrbar. SAT ist lueckenlos und gilt zentral fuer ALLE
+// Kollider (Saeulen, Waende, Aufzuege) und alle Fahrzeuge.
+function carObbBlocked(x, z, yaw, halfL, halfW, baseFeet, wantPen) {
+  if (flying || !wohnpalaisRuntime || !interiorWallColliders.length) return wantPen ? 0 : false;
+  if (x < wohnpalaisRuntime.worldMinX - 3 || x > wohnpalaisRuntime.worldMaxX + 3 ||
+      z < wohnpalaisRuntime.worldMinZ - 3 || z > wohnpalaisRuntime.worldMaxZ + 3) return wantPen ? 0 : false;
+  const headY = baseFeet + 1.68;
+  const fx = Math.sin(yaw), fz = Math.cos(yaw);
+  let maxPen = 0;
+  for (let i = 0; i < interiorWallColliders.length; i++) {
+    const c = interiorWallColliders[i];
+    if (baseFeet >= c.yMax - 0.14 || headY <= c.yMin + 0.14) continue;
+    if (c.doorId && wohnpalaisRuntime.isDoorOpen(c.doorId)) continue;
+    if (c.elevatorDoor && typeof c.elevatorFloorIdx === 'number' && wohnpalaisRuntime.isElevatorDoorOpen(c.elevatorFloorIdx)) continue;
+    const dx = x - c.cx, dz = z - c.cz;
+    const axes = [[fx, fz], [fz, -fx], [c.ux, c.uz], [c.vx, c.vz]];
+    let pen = Infinity;
+    for (let a = 0; a < 4; a++) {
+      const ux = axes[a][0], uz = axes[a][1];
+      const rc = Math.abs(ux * fx + uz * fz) * halfL + Math.abs(ux * fz - uz * fx) * halfW;
+      const rw = Math.abs(ux * c.ux + uz * c.uz) * c.halfU + Math.abs(ux * c.vx + uz * c.vz) * c.halfV;
+      const gap = Math.abs(dx * ux + dz * uz);
+      if (gap > rc + rw) { pen = 0; break; }
+      pen = Math.min(pen, rc + rw - gap);
+    }
+    if (pen > 0) {
+      if (!wantPen) return true;
+      maxPen = Math.max(maxPen, pen);
+    }
+  }
+  return wantPen ? maxPen : false;
+}
+
 async function initializeStreetVehicleFleet() {
   if (!streetVehicleFleet) {
     streetVehicleFleet = window.createWeimarVehicleFleet({
@@ -11187,7 +11224,14 @@ async function initializeStreetVehicleFleet() {
         if (Math.hypot(x - lambo.x, z - lambo.z) < (selfRadius + lamboRadius) * 0.72) return 0.25;
       }
       return 0;
-    }
+    },
+    // Lueckenloser Kasten-Test (SAT) fuer die Karosserie gegen alle
+    // Innen-Kollider; ersetzt das durchlaessige Sondenraster.
+    boxBlocked: (x, z, yaw, halfL, halfW, baseFeet, self) =>
+      carObbBlocked(x, z, yaw, halfL, halfW, baseFeet, false),
+    // Maximale Eindringtiefe der Karosserie (m) fuer den Notausstieg.
+    boxPenetrationM: (x, z, yaw, halfL, halfW, baseFeet, self) =>
+      carObbBlocked(x, z, yaw, halfL, halfW, baseFeet, true)
     });
     // Adaptation: fehlende GLB-Modelle duerfen build() nicht abwuerfen
     let result = { loaded: 0 };
