@@ -260,7 +260,9 @@ body.in-menu #ui,body.in-menu #compass,body.in-menu #mini,body.in-menu #streetba
 <script src="weimar_bauhaus_campus.js"></script>
 <script src="weimar_bauhaus_interiors.js"></script>
 <script src="weimar_historischer_friedhof.js"></script>
+<script src="weimar_figurenkammer_engine.js"></script>
 <script src="weimar_npcs.js"></script>
+<script src="weimar_player_figurenkammer.js"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <script type="module">
 import * as THREE from 'three';
@@ -286,11 +288,11 @@ let overpassAbort = null;
 let loadRunId = 0;
 
 function isTimeFrozen() {
-  return gameState !== 'playing' || !hasSelectedCharacter || conOpen;
+  return gameState !== 'playing' || !hasSelectedCharacter || conOpen || isCharModalOpen();
 }
 
 function isSimFrozen() {
-  return gameState !== 'playing' || !hasSelectedCharacter || conOpen;
+  return gameState !== 'playing' || !hasSelectedCharacter || conOpen || isCharModalOpen();
 }
 
 function setMenuProgress(pct, text, sub) {
@@ -310,7 +312,10 @@ function setMenuProgress(pct, text, sub) {
 function setStartReady(ready) {
   worldLoaded = ready;
   const btn = $('startGameBtn');
-  if (btn) btn.disabled = !ready;
+  if (btn) {
+    btn.disabled = !ready;
+    btn.textContent = ready ? 'Figurenkammer öffnen · Spieler erstellen' : 'Start Game';
+  }
   const menu = $('mainMenu');
   if (menu) menu.classList.toggle('ready', ready);
 }
@@ -7288,6 +7293,7 @@ function clearWorld() {
   bauhausInteriorColliders = [];
   bauhausLastState = null;
   friedhofLastState = null;
+  osmStepSegments = [];
   for (const o of worldObjects) {
     scene.remove(o);
     if (genericMats && genericMats.includes(o.material)) o.geometry.dispose();
@@ -7554,6 +7560,7 @@ function buildRoads(roadWays) {
       (sternbrueckeAxis && distToSegmentSq(midX, midZ, sternbrueckeAxis.wX, sternbrueckeAxis.wZ, sternbrueckeAxis.eX, sternbrueckeAxis.eZ) < 8 * 8)
     )) continue;
 
+    const isOsmSteps = hw === 'steps';
     const sampled = [];
     for (let i = 0; i < pts.length - 1; i++) {
       const a = pts[i], b = pts[i + 1];
@@ -7561,6 +7568,7 @@ function buildRoads(roadWays) {
       const segLen = Math.hypot(b.x - a.x, b.y - a.y);
       if (segLen < 0.2) continue;
       roadDrawList.push({ ax: a.x, ay: a.y, bx: b.x, by: b.y, tier: spec.tier });
+      if (isOsmSteps) osmStepSegments.push({ ax: a.x, az: -a.y, bx: b.x, bz: -b.y, halfW: (spec.width || 2.2) * 0.5 });
       const steps = Math.max(1, Math.min(80, Math.ceil(segLen / 6)));
       for (let k = (i === 0 ? 0 : 1); k <= steps; k++) {
         const f = k / steps;
@@ -8077,6 +8085,9 @@ function blockedByLambo(wx, wz, feet, radius = 0.35) {
 
 let bauhausCampus = null;
 let figurenkammer = null;
+let playerFigurenkammer = null;
+let osmStepSegments = [];
+let claimedBusNpcIds = new Set();
 let historischerFriedhof = null;
 let bauhausWalkableSurfaces = [];
 let bauhausInteriorColliders = [];
@@ -8124,7 +8135,31 @@ function blockedByBauhausInterior(x, z, feet, radius = 0.35) {
 }
 
 
-function blocked(x, z, feet = player.y, radius = 0.35) {
+function isWheelchairStairBlocked(x, z, feet = player.y, radius = 0.38) {
+  // 1. Bauhaus interior & exterior staircases (registered with wheelchairAllowed: false)
+  for (const q of bauhausWalkableSurfaces) {
+    if (q.wheelchairAllowed) continue;
+    const minY = Math.min(q.y0, q.y1);
+    const maxY = Math.max(q.y0, q.y1);
+    if (feet + 1.45 < minY || feet > maxY + 0.55) continue;
+    const dx = x - q.cx, dz = z - q.cz;
+    const u = dx * q.ux + dz * q.uz;
+    const v = dx * q.vx + dz * q.vz;
+    if (Math.abs(u) <= q.halfU + radius && Math.abs(v) <= q.halfV + radius) {
+      if (q.kind === 'bauhaus_stairs' || Math.abs(q.y1 - q.y0) > 0.15) return true;
+    }
+  }
+  // 2. OSM outdoor stairways (highway=steps)
+  for (let i = 0; i < osmStepSegments.length; i++) {
+    const s = osmStepSegments[i];
+    const r = s.halfW + radius;
+    if (distToSegmentSq(x, z, s.ax, s.az, s.bx, s.bz) <= r * r) return true;
+  }
+  return false;
+}
+
+function blocked(x, z, feet = player.y, radius = 0.35, isWheelchair = false) {
+  if (isWheelchair && !flying && isWheelchairStairBlocked(x, z, feet, radius)) return true;
   if (blockedByBus(x, z, feet, radius)) return true;
   if (blockedByBauhausInterior(x, z, feet, radius)) return true;
   if (blockedByWalkableSurfaces(x, z, feet, radius)) return true;
@@ -8390,12 +8425,22 @@ async function build(data) {
   buildSternbruecke(roadWays);
   buildRoads(roadWays);
   buildTrees(osmTrees);
-  if (typeof window.spawnFigurenkammerNpcs === 'function') {
-    figurenkammer = window.spawnFigurenkammerNpcs({ THREE, scene, groundY: terrainHeight, llToXZ, blocked });
-  }
   setMenuProgress(95, 'Initialisiere Linienbus & Haltestellen …', 'Linie 2 (Goetheplatz – Shakespearestraße – Bodelschwinghstraße)');
   await new Promise(r => setTimeout(r, 0));
   buildBusStopsAndNPCs();
+  if (typeof window.spawnFigurenkammerNpcs === 'function') {
+    figurenkammer = window.spawnFigurenkammerNpcs({
+      THREE,
+      scene,
+      groundY: terrainHeight,
+      llToXZ,
+      blocked,
+      sampleWalkable: sampleBauhausWalkable,
+      isWheelchairStairBlocked,
+      skipRoles: ['driver'],
+      skipIds: claimedBusNpcIds
+    });
+  }
   if (!busMovedByPlayer) placeBusAtGoetheplatz();
   if (!lamboMovedByPlayer) placeLamboAtWohnpalais();
   await initializeStreetVehicleFleet();
@@ -8577,7 +8622,26 @@ function updateCharacterAnim(dt, movedDist) {
   if (!rig) return;
 
   const smooth = 1 - Math.exp(-12 * dt);
-  let tArmL = 0, tArmR = 0, tLegL = 0, tLegR = 0;
+  const isMoving = movedDist > 0.0005;
+  if (rig.ghost && rig.bodyRoot) {
+    floatTime += dt;
+    rig.bodyRoot.position.y = 0.15 + Math.sin(floatTime * 2.1) * 0.06;
+  } else if (rig.bodyRoot) {
+    rig.bodyRoot.position.y = 0;
+  }
+
+  if (rig.isWheelchair || rig.body === 'wheelchair') {
+    if (isMoving) walkPhase += movedDist * 3.6;
+    const push = isMoving ? Math.sin(walkPhase) * 0.30 : 0;
+    if (rig.armL) rig.armL.rotation.x += ((-0.55 + push) - rig.armL.rotation.x) * smooth;
+    if (rig.armR) rig.armR.rotation.x += ((-0.55 + push) - rig.armR.rotation.x) * smooth;
+    if (rig.wcWheels && isMoving) {
+      for (const w of rig.wcWheels) w.rotation.x = walkPhase * 0.85;
+    }
+    return;
+  }
+
+  let tArmL = 0, tArmR = 0, tLegL = 0, tLegR = 0, tArmRZ = 0;
 
   if (flying) {
     floatTime += dt;
@@ -8590,7 +8654,6 @@ function updateCharacterAnim(dt, movedDist) {
     tArmR = baseTilt + 0.03 - swayArm;
     walkBlend += (0 - walkBlend) * smooth;
   } else {
-    const isMoving = movedDist > 0.0005;
     if (isMoving) {
       walkPhase += movedDist * 3.1;
       walkBlend += (1 - walkBlend) * (1 - Math.exp(-14 * dt));
@@ -8601,22 +8664,61 @@ function updateCharacterAnim(dt, movedDist) {
     tLegL = swing;
     tLegR = -swing;
     tArmL = -swing;
-    tArmR = rig.hasCane ? 0 : swing;
+    if (rig.hasCane) {
+      tArmR = -0.22 + swing * 0.14;
+      tArmRZ = 0.06 + (isMoving ? Math.sin(walkPhase * 0.9) * 0.26 : 0);
+    } else {
+      tArmR = swing;
+    }
   }
 
-  rig.armL.rotation.x += (tArmL - rig.armL.rotation.x) * smooth;
-  rig.armR.rotation.x += (tArmR - rig.armR.rotation.x) * smooth;
-  rig.legL.rotation.x += (tLegL - rig.legL.rotation.x) * smooth;
-  rig.legR.rotation.x += (tLegR - rig.legR.rotation.x) * smooth;
+  if (rig.armL) rig.armL.rotation.x += (tArmL - rig.armL.rotation.x) * smooth;
+  if (rig.armR) {
+    rig.armR.rotation.x += (tArmR - rig.armR.rotation.x) * smooth;
+    rig.armR.rotation.z += (tArmRZ - rig.armR.rotation.z) * smooth;
+  }
+  if (rig.legL) rig.legL.rotation.x += (tLegL - rig.legL.rotation.x) * smooth;
+  if (rig.legR) rig.legR.rotation.x += (tLegR - rig.legR.rotation.x) * smooth;
+}
+
+function isCharModalOpen() {
+  if (playerFigurenkammer) return playerFigurenkammer.isOpen();
+  const el = $('charModal');
+  return !!el && el.style.display !== 'none' && el.style.display !== '';
+}
+
+function openPlayerFigurenkammer(isInitialStart = false) {
+  if (playerFigurenkammer) {
+    playerFigurenkammer.open(isInitialStart);
+  } else {
+    $('charModal').style.display = 'block';
+  }
+}
+
+function closePlayerFigurenkammer() {
+  if (playerFigurenkammer) {
+    playerFigurenkammer.close();
+  } else {
+    $('charModal').style.display = 'none';
+  }
 }
 
 function applyCharacter(def, isInitialBoot = false) {
   currentChar = def;
   if (playerRoot) {
     scene.remove(playerRoot);
+    if (playerRoot.userData && playerRoot.userData.rig && typeof playerRoot.userData.rig.dispose === 'function') {
+      playerRoot.userData.rig.dispose();
+    }
     disposeObject(playerRoot);
   }
-  playerRoot = makePlainHumanoid(def);
+  const fkBuilder = (window.WeimarFigurenkammerEngine && window.WeimarFigurenkammerEngine.buildFigurenkammerFigure) || window.buildFigurenkammerFigure;
+  if (fkBuilder && def.gameNpc) {
+    playerRoot = fkBuilder(THREE, def.gameNpc);
+    playerRoot.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  } else {
+    playerRoot = makePlainHumanoid(def);
+  }
   scene.add(playerRoot);
 
   const v = $('vision20');
@@ -8633,7 +8735,7 @@ function applyCharacter(def, isInitialBoot = false) {
     hasSelectedCharacter = true;
     gameState = 'playing';
     document.body.classList.remove('in-menu');
-    $('charModal').style.display = 'none';
+    closePlayerFigurenkammer();
     const sub = $('charModalSub');
     if (sub) sub.textContent = 'Esc zum Schließen';
     clock.getDelta();
@@ -8677,31 +8779,40 @@ function drawCharPreview(canvas, def) {
 }
 
 function initCharUI() {
-  const grid = $('charGrid');
-  grid.innerHTML = '';
-  CHAR_DEFS.forEach((def, i) => {
-    const card = document.createElement('div');
-    card.className = 'ccard' + (i === 0 ? ' active' : '');
-    const cv = document.createElement('canvas');
-    cv.width = 96; cv.height = 96;
-    drawCharPreview(cv, def);
-    const t = document.createElement('div'); t.className = 'ctitle'; t.textContent = def.title;
-    const d = document.createElement('div'); d.className = 'cdesc'; d.textContent = def.desc;
-    card.append(cv, t, d);
-    card.onclick = () => {
-      document.querySelectorAll('.ccard').forEach(c => c.classList.remove('active'));
-      card.classList.add('active');
-      applyCharacter(def, false);
-    };
-    grid.appendChild(card);
-  });
+  if (window.WeimarPlayerFigurenkammer && window.WeimarFigurenkammerEngine) {
+    playerFigurenkammer = window.WeimarPlayerFigurenkammer.mount({
+      THREE,
+      modalEl: $('charModal'),
+      onConfirm: (def) => applyCharacter(def, false)
+    });
+  }
+  if (!playerFigurenkammer) {
+    const grid = $('charGrid');
+    grid.innerHTML = '';
+    CHAR_DEFS.forEach((def, i) => {
+      const card = document.createElement('div');
+      card.className = 'ccard' + (i === 0 ? ' active' : '');
+      const cv = document.createElement('canvas');
+      cv.width = 96; cv.height = 96;
+      drawCharPreview(cv, def);
+      const t = document.createElement('div'); t.className = 'ctitle'; t.textContent = def.title;
+      const d = document.createElement('div'); d.className = 'cdesc'; d.textContent = def.desc;
+      card.append(cv, t, d);
+      card.onclick = () => {
+        document.querySelectorAll('.ccard').forEach(c => c.classList.remove('active'));
+        card.classList.add('active');
+        applyCharacter(def, false);
+      };
+      grid.appendChild(card);
+    });
+  }
   $('charOpen').onclick = () => {
     if (gameState === 'menu') return;
     if (document.pointerLockElement) document.exitPointerLock();
-    $('charModal').style.display = 'block';
+    openPlayerFigurenkammer(false);
   };
-  applyCharacter(CHAR_DEFS[0], true);
-  $('charModal').style.display = 'none';
+  applyCharacter(playerFigurenkammer ? playerFigurenkammer.getCurrentPlayerDef() : CHAR_DEFS[0], true);
+  closePlayerFigurenkammer();
 }
 
 function enterCharacterSelectionOnMarkt() {
@@ -8725,8 +8836,8 @@ function enterCharacterSelectionOnMarkt() {
   gameState = 'charselect';
   hasSelectedCharacter = false;
   const sub = $('charModalSub');
-  if (sub) sub.textContent = 'Zeit pausiert bis zur Auswahl';
-  $('charModal').style.display = 'block';
+  if (sub) sub.textContent = 'Zeit pausiert · Spieler-Charakter gestalten';
+  openPlayerFigurenkammer(true);
   updateDayNight(0);
 }
 
@@ -9205,7 +9316,9 @@ function createWeimarLinienbus() {
   const drvBack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.66, 0.1), seatMat);
   drvBack.position.set(0.76, floorY + 0.82, 4.28); root.add(drvBack);
 
-  const driverRig = makeArticulatedDriver();
+  const driverRig = typeof window.buildFigurenkammerDriverRig === 'function'
+    ? window.buildFigurenkammerDriverRig(THREE)
+    : makeArticulatedDriver();
   const driverMesh = driverRig.grp;
   driverMesh.visible = true;
   root.add(driverMesh);
@@ -9213,17 +9326,21 @@ function createWeimarLinienbus() {
   const applyDriverPose = (lx, ly, lz, lyaw, seated, walkPhase = 0, bending = false) => {
     driverMesh.position.set(lx, ly, lz);
     driverMesh.rotation.y = lyaw;
+    const bendTarget = driverRig.torso || driverRig.body;
     if (seated) {
       driverRig.body.position.y = -0.22; driverRig.body.rotation.x = 0;
+      if (driverRig.torso) driverRig.torso.rotation.x = 0;
       driverRig.leftLegPivot.rotation.x = -1.35; driverRig.rightLegPivot.rotation.x = -1.35;
       driverRig.leftArmPivot.rotation.x = -1.15; driverRig.rightArmPivot.rotation.x = -1.15;
     } else if (bending) {
-      driverRig.body.position.y = -0.06; driverRig.body.rotation.x = 0.42;
+      driverRig.body.position.y = -0.05; driverRig.body.rotation.x = 0;
+      bendTarget.rotation.x = 0.42;
       driverRig.leftLegPivot.rotation.x = 0; driverRig.rightLegPivot.rotation.x = 0;
       driverRig.leftArmPivot.rotation.x = -0.85; driverRig.rightArmPivot.rotation.x = -0.85;
     } else {
       const sw = Math.sin(walkPhase) * 0.62;
       driverRig.body.position.y = 0; driverRig.body.rotation.x = 0;
+      if (driverRig.torso) driverRig.torso.rotation.x = 0;
       driverRig.leftLegPivot.rotation.x = sw; driverRig.rightLegPivot.rotation.x = -sw;
       driverRig.leftArmPivot.rotation.x = -sw * 0.8; driverRig.rightArmPivot.rotation.x = sw * 0.8;
     }
@@ -9668,7 +9785,14 @@ function makeBusStopProp(stopName) {
   return g;
 }
 
-function makeBusPassengerMesh(kind) {
+function makeBusPassengerMesh(kind, stopId, passengerIdx) {
+  if (typeof window.buildFigurenkammerBusPassenger === 'function') {
+    return window.buildFigurenkammerBusPassenger(THREE, kind, {
+      stopId,
+      index: passengerIdx,
+      claimedIds: claimedBusNpcIds
+    });
+  }
   const mesh = makePlainHumanoid({ wheelchair: kind === 'wheelchair', cane: kind === 'blind' });
   const rig = mesh.userData && mesh.userData.rig;
   if (rig) mesh.userData.limbs = { leftLeg: rig.legL, rightLeg: rig.legR, leftArm: rig.armL, rightArm: rig.armR, hasCane: !!rig.hasCane };
@@ -9798,10 +9922,13 @@ function buildBusStopsAndNPCs() {
   linie2StopObjects = [];
   for (const npc of busNPCs) {
     if (npc.mesh && npc.mesh.parent) npc.mesh.parent.remove(npc.mesh);
+    if (npc.mesh && npc.mesh.userData && npc.mesh.userData.rig && typeof npc.mesh.userData.rig.dispose === 'function') npc.mesh.userData.rig.dispose();
     if (npc.mesh) disposeObject(npc.mesh);
   }
   busNPCs = [];
   busStopsRuntime = [];
+  claimedBusNpcIds = new Set();
+  let busPassengerSeq = 0;
 
   // 1. Resolve all 19 directional stops at their exact user-placed coordinates
   for (let sIdx = 0; sIdx < LINIE2_STOPS_DIR.length; sIdx++) {
@@ -9847,7 +9974,7 @@ function buildBusStopsAndNPCs() {
       }
       const wy = busSurfaceHeight(wx, wz, st.curbY);
 
-      const mesh = makeBusPassengerMesh(kind);
+      const mesh = makeBusPassengerMesh(kind, st.id, busPassengerSeq++);
       mesh.position.set(wx, wy, wz);
       mesh.rotation.y = Math.atan2(st.roadX - wx, st.roadZ - wz);
       scene.add(mesh);
@@ -10322,17 +10449,35 @@ function isWheelchairBayOccupied() {
 function setNpcLimbAnim(mesh, walkPhase, seated) {
   const limbs = mesh && mesh.userData ? mesh.userData.limbs : null;
   if (!limbs) return;
+  if (limbs.isWheelchair) {
+    const push = walkPhase ? Math.sin(walkPhase) * 0.30 : 0;
+    if (limbs.leftArm) limbs.leftArm.rotation.x = -0.55 + push;
+    if (limbs.rightArm) limbs.rightArm.rotation.x = -0.55 + push;
+    if (limbs.wcWheels && walkPhase) {
+      for (const w of limbs.wcWheels) w.rotation.x = walkPhase * 0.85;
+    }
+    return;
+  }
   if (seated) {
+    if (limbs.bodyRoot) limbs.bodyRoot.position.y = -0.22;
     if (limbs.leftLeg) limbs.leftLeg.rotation.x = -1.3;
     if (limbs.rightLeg) limbs.rightLeg.rotation.x = -1.3;
     if (limbs.leftArm) limbs.leftArm.rotation.x = -0.35;
     if (limbs.rightArm) limbs.rightArm.rotation.x = -0.35;
   } else {
+    if (limbs.bodyRoot) limbs.bodyRoot.position.y = 0;
     const sw = Math.sin(walkPhase) * 0.62;
     if (limbs.leftLeg) limbs.leftLeg.rotation.x = sw;
     if (limbs.rightLeg) limbs.rightLeg.rotation.x = -sw;
     if (limbs.leftArm) limbs.leftArm.rotation.x = -sw * 0.78;
-    if (limbs.rightArm && !limbs.hasCane) limbs.rightArm.rotation.x = sw * 0.78;
+    if (limbs.rightArm) {
+      if (limbs.hasCane) {
+        limbs.rightArm.rotation.x = -0.22 + sw * 0.12;
+        limbs.rightArm.rotation.z = 0.06 + (walkPhase ? Math.sin(walkPhase * 0.9) * 0.24 : 0);
+      } else {
+        limbs.rightArm.rotation.x = sw * 0.78;
+      }
+    }
   }
 }
 
@@ -10576,6 +10721,8 @@ function updateBusNPCs(dt) {
           const ly = rampFrac * floorY;
           npc.mesh.position.set(npc.localX, ly, npc.localZ);
           npc.mesh.rotation.y = Math.PI / 2;
+          npc.walkAnim += dt * 7.0;
+          setNpcLimbAnim(npc.mesh, npc.walkAnim, false);
         }
       }
       continue;
@@ -10625,10 +10772,8 @@ function updateBusNPCs(dt) {
         const ly = npc.localX < -BUS_HALF_W ? Math.max(0, floorY * (1 - (-BUS_HALF_W - npc.localX) / 1.25)) : floorY;
         npc.mesh.position.set(npc.localX, ly, npc.localZ);
         npc.mesh.rotation.y = Math.atan2(dx, dz);
-        if (npc.kind !== 'wheelchair') {
-          npc.walkAnim += dt * 7.5;
-          setNpcLimbAnim(npc.mesh, npc.walkAnim, false);
-        }
+        npc.walkAnim += dt * 7.5;
+        setNpcLimbAnim(npc.mesh, npc.walkAnim, false);
       }
     }
   }
@@ -11586,7 +11731,7 @@ const canvas = renderer.domElement;
 canvas.tabIndex = 0;
 
 function requestCanvasPointerLock() {
-  if (gameState !== 'playing' || !hasSelectedCharacter || conOpen || mapOpen || busModalOpen || $('charModal').style.display === 'block') return;
+  if (gameState !== 'playing' || !hasSelectedCharacter || conOpen || mapOpen || busModalOpen || isCharModalOpen()) return;
   try {
     canvas.focus({ preventScroll: true });
     const req = canvas.requestPointerLock && canvas.requestPointerLock();
@@ -11595,7 +11740,7 @@ function requestCanvasPointerLock() {
 }
 
 canvas.addEventListener('click', () => {
-  if (gameState !== 'playing' || !hasSelectedCharacter || $('charModal').style.display === 'block' || busModalOpen || mapOpen || conOpen) return;
+  if (gameState !== 'playing' || !hasSelectedCharacter || isCharModalOpen() || busModalOpen || mapOpen || conOpen) return;
   resumePointerLockPending = false;
   requestCanvasPointerLock();
 });
@@ -11697,10 +11842,11 @@ window.addEventListener('keydown', e => {
   }
   if (e.code === 'Escape') {
     resumePointerLockPending = false;
-    if (hasSelectedCharacter) $('charModal').style.display = 'none';
+    if (hasSelectedCharacter) closePlayerFigurenkammer();
     return;
   }
-  if (resumePointerLockPending && document.pointerLockElement !== canvas && $('charModal').style.display !== 'block') {
+  if (isCharModalOpen()) return;
+  if (resumePointerLockPending && document.pointerLockElement !== canvas && !isCharModalOpen()) {
     requestCanvasPointerLock();
   }
   keys[e.code] = true;
@@ -11771,6 +11917,17 @@ window.addEventListener('keydown', e => {
       if (msgHf) { status(msgHf); return; }
       const msgNpc = figurenkammer ? figurenkammer.handleInteractKey(player) : null;
       if (msgNpc) { status(msgNpc); return; }
+      for (const bn of busNPCs) {
+        if (bn.state !== 'waiting' || !bn.mesh || !bn.mesh.userData || !bn.mesh.userData.npcDef) continue;
+        if (Math.hypot(player.x - bn.x, player.z - bn.z) < 3.0 && Math.abs(player.y - bn.y) < 2.2) {
+          const nd = bn.mesh.userData.npcDef;
+          const dl = nd.dialogue && nd.dialogue.length ? nd.dialogue : ['Guten Tag!'];
+          const lineIndex = bn._lineIdx || 0;
+          status(`${nd.name}: „${dl[lineIndex]}“`);
+          bn._lineIdx = (lineIndex + 1) % dl.length;
+          return;
+        }
+      }
       if (linienbus && linienbus.isNearPlayer(player.x, player.z)) toggleBusModal(true);
     }
   }
@@ -12742,8 +12899,8 @@ function animate() {
       dx = (dx / len) * speed * dt;
       dz = (dz / len) * speed * dt;
       const nx = player.x + dx, nz = player.z + dz;
-      if (!blocked(nx, player.z)) player.x = nx;
-      if (!blocked(player.x, nz)) player.z = nz;
+      if (!blocked(nx, player.z, player.y, 0.35, currentChar.wheelchair)) player.x = nx;
+      if (!blocked(player.x, nz, player.y, 0.35, currentChar.wheelchair)) player.z = nz;
     }
     movedDist = Math.hypot(player.x - prevX, player.z - prevZ);
 
@@ -12803,13 +12960,7 @@ function animate() {
   }
 
 
-  if (figurenkammer) {
-    const figSt = figurenkammer.update(dt, player);
-    if (!inBus && figSt && figSt.promptText) {
-      const bp = $('busPrompt');
-      if (bp) { bp.textContent = figSt.promptText; bp.style.display = 'block'; }
-    }
-  }
+  const figurenkammerState = figurenkammer?.update(dt, player);
 
   if (!inBus || freeCam) updateBus(dt);
   if (!inLambo || freeCam) updateLambo(dt);
@@ -12831,6 +12982,14 @@ function animate() {
   }
 
   if (streetVehicleFleet) streetVehicleFleet.update(dt, keys);
+  if (!inBus && !inLambo && !freeCam && !busModalOpen && !streetVehicleFleet?.inVehicle &&
+      figurenkammerState?.promptText) {
+    const promptEl = $('busPrompt');
+    if (promptEl && promptEl.style.display !== 'block') {
+      promptEl.textContent = figurenkammerState.promptText;
+      promptEl.style.display = 'block';
+    }
+  }
 
   const lim = 19000;
   player.x = Math.max(-lim, Math.min(lim, player.x));
@@ -12968,7 +13127,7 @@ function run(line) {
     updateDayNight(0);
     out = 'Timescale: ' + timeScale + 'x';
   }
-  else if (c === 'char') { $('charModal').style.display = 'block'; out = 'Charakterauswahl geöffnet'; }
+  else if (c === 'char') { openPlayerFigurenkammer(false); out = 'Figurenkammer (Spieler) geöffnet'; }
   else if (tp) {
     const q = tp[1].trim();
     if (q === 'list') {
