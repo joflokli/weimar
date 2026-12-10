@@ -2950,6 +2950,15 @@ function createWeimarLamborghini(input) {
           depth = Math.max(depth, 1.0);
         }
       }
+      // Fahrzeug-Fahrzeug-Abstand ALS GRADIENT (radial): sonst klemmt ein Wagen
+      // zwischen Hindernis und geparktem Nachbarauto ohne Fluchtrichtung fest
+      // (harte Bool-Pruefung kennt weder stuck noch eine Eindringtiefe).
+      const selfR = Math.hypot(car.dimensions.length * 0.5, car.dimensions.width * 0.5);
+      for (const other of cars) {
+        if (other === car || !other.root.visible) continue;
+        const lim = (selfR + Math.hypot(other.dimensions.length * 0.5, other.dimensions.width * 0.5)) * 0.78;
+        depth = Math.max(depth, lim - Math.hypot(x - other.x, z - other.z));
+      }
       return depth;
     }
 
@@ -3125,8 +3134,14 @@ function createWeimarLamborghini(input) {
         if (!blockedByWorld(car, nx, nz, nextYaw, car.y)) {
           car.x = nx; car.z = nz; car.yaw = nextYaw;
         } else if (stuck &&
-                   blockedDepth(car, nx, nz, nextYaw, car.y) < startDepth &&
-                   !overlapsOtherCar(car, nx, nz)) {
+                   blockedDepth(car, nx, nz, nextYaw, car.y) <= startDepth) {
+          // <= statt <: auch GLEITEN erlaubt (Tiefe konstant). Steht der Wagen
+          // parallel in einer Wand/Saeule, aendert sich die Tiefe nicht - mit
+          // striktem < waere er fuer immer eingefroren. Tiefes Hineindruecken
+          // (nd > startDepth) bleibt blockiert, Durchphasen daher ausgeschlossen.
+          // Kollisionen mit anderen Fahrzeugen stecken im Gradienten von
+          // blockedDepth (radial) - hier bewusst KEINE zusaetzliche harte
+          // Overlap-Pruefung, sonst friert die Flucht wieder ein.
           car.x = nx; car.z = nz; car.yaw = nextYaw;
         } else {
           v *= 0.12;
@@ -3135,6 +3150,29 @@ function createWeimarLamborghini(input) {
         }
       }
       car.speed = v;
+      if (crash && stuck) {
+        // Depenetration-Notausstieg Stufe 2: Steckt der Wagen PARALLEL in einem
+        // Hindernis (Bug/Heck in der Box), ist jede Rotation blockiert - das
+        // gedrehte Ende grabt sich immer tiefer (nd > startDepth), Translation
+        // laeuft nur laengs der Wand. Klassischer Totpunkt, den weder der
+        // strikte Zweig noch das Gleiten (<=) aufloesen koennen. Ausweg:
+        // Suchschritt in die Richtung mit der geringsten Eindringtiefe
+        // (8 Translationen + 2 Mikro-Rotationen). Monoton fallend, daher
+        // kein Durchphasen durch Waende; sobald frei (startDepth=0), greift
+        // wieder die normale Physik.
+        const r = 0.07;
+        const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [0.7, -0.7], [-0.7, 0.7], [-0.7, -0.7]];
+        let bestD = startDepth, bx = null, bz = null, byaw = car.yaw;
+        for (const [dx, dz] of dirs) {
+          const d2 = blockedDepth(car, car.x + dx * r, car.z + dz * r, car.yaw, car.y);
+          if (d2 < bestD) { bestD = d2; bx = car.x + dx * r; bz = car.z + dz * r; }
+        }
+        for (const dyaw of [0.03, -0.03]) {
+          const d2 = blockedDepth(car, car.x, car.z, car.yaw + dyaw, car.y);
+          if (d2 < bestD) { bestD = d2; bx = car.x; bz = car.z; byaw = car.yaw + dyaw; }
+        }
+        if (bx !== null) { car.x = bx; car.z = bz; car.yaw = byaw; }
+      }
       const surf = sampleSurface(car, car.x, car.z, car.yaw, car.y);
       const damping = 1 - Math.exp(-13 * dt);
       car.y = smooth(car.y, surf.y, 13 * dt);
