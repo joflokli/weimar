@@ -2891,89 +2891,7 @@ function createWeimarLamborghini(input) {
     }
   ];
 
-  // Exakt gleiches Schema wie Bus Linie 2 (linie2_route_export v1),
-  // vollstaendig bearbeitbar im gemeinsamen Bus- & Kutschen-Routen-Editor!
-  const DEFAULT_CARRIAGE_ROUTE_STOPS = [
-    {
-      id: 'k_markt',
-      name: 'Marktplatz',
-      lat: 50.97950,
-      lon: 11.32970,
-      dirX: -0.25,
-      dirZ: -0.97,
-      streetHint: 'Markt',
-      waypointsToNext: [
-        { lat: 50.98005, lon: 11.32952 },
-        { lat: 50.98055, lon: 11.32920 }
-      ]
-    },
-    {
-      id: 'k_eisfeld',
-      name: 'Eisfeld 12 (Sächsischer Hof)',
-      lat: 50.98064,
-      lon: 11.32871,
-      dirX: 0.96,
-      dirZ: -0.28,
-      streetHint: 'Eisfeld',
-      waypointsToNext: [
-        { lat: 50.98088, lon: 11.32965 },
-        { lat: 50.98072, lon: 11.33065 }
-      ]
-    },
-    {
-      id: 'k_schloss',
-      name: 'Stadtschloss (Burgplatz)',
-      lat: 50.98020,
-      lon: 11.33130,
-      dirX: 0.30,
-      dirZ: 0.95,
-      streetHint: 'Burgplatz',
-      waypointsToNext: [
-        { lat: 50.97955, lon: 11.33165 }
-      ]
-    },
-    {
-      id: 'k_anna_amalia',
-      name: 'Anna Amalia Bibliothek',
-      lat: 50.97880,
-      lon: 11.33200,
-      dirX: 0.15,
-      dirZ: 0.99,
-      streetHint: 'Platz der Demokratie',
-      waypointsToNext: [
-        { lat: 50.97765, lon: 11.33215 },
-        { lat: 50.97665, lon: 11.33190 }
-      ]
-    },
-    {
-      id: 'k_frauenplan',
-      name: 'Goethes Wohnhaus (Frauenplan)',
-      lat: 50.97740,
-      lon: 11.32890,
-      dirX: -0.82,
-      dirZ: -0.57,
-      streetHint: 'Frauenplan',
-      waypointsToNext: [
-        { lat: 50.97795, lon: 11.32785 },
-        { lat: 50.97865, lon: 11.32665 }
-      ]
-    },
-    {
-      id: 'k_theaterplatz',
-      name: 'Theaterplatz',
-      lat: 50.97950,
-      lon: 11.32500,
-      dirX: 0.65,
-      dirZ: -0.76,
-      streetHint: 'Theaterplatz',
-      waypointsToNext: [
-        { lat: 50.98025, lon: 11.32620 },
-        { lat: 50.98000, lon: 11.32810 }
-      ]
-    }
-  ];
-
-  const CARRIAGE_ROUTE_STORAGE_KEY = 'weimar_carriage_route_v1';
+  const CARRIAGE_ROUTE_STORAGE_KEY = 'weimar_carriage_routes_v2';
 
   function cloneStops(stops) {
     return (stops || []).map(s => ({
@@ -2981,8 +2899,8 @@ function createWeimarLamborghini(input) {
       name: String(s.name || 'Halt'),
       lat: Number(s.lat),
       lon: Number(s.lon),
-      dirX: Number(s.dirX || 0),
-      dirZ: Number(s.dirZ || 1),
+      dirX: Number(s.dirX ?? 0),
+      dirZ: Number(s.dirZ ?? 1),
       streetHint: String(s.streetHint || ''),
       waypointsToNext: Array.isArray(s.waypointsToNext)
         ? s.waypointsToNext.map(w => ({ lat: Number(w.lat), lon: Number(w.lon) }))
@@ -2990,22 +2908,36 @@ function createWeimarLamborghini(input) {
     }));
   }
 
-  function loadStoredCarriageStops() {
-    try {
-      if (typeof localStorage !== 'undefined') {
-        const raw = localStorage.getItem(CARRIAGE_ROUTE_STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          const list = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.stops) ? parsed.stops : null);
-          if (list && list.length >= 2) return cloneStops(list);
-        }
-      }
-    } catch (_) {}
-    return cloneStops(DEFAULT_CARRIAGE_ROUTE_STOPS);
+  function validCarriagePoint(point) {
+    return point && Number.isFinite(point.lat) && Number.isFinite(point.lon) &&
+      Math.abs(point.lat - 50.98) < 0.18 && Math.abs(point.lon - 11.33) < 0.27;
   }
 
-  function buildCarriagePolyline(stops, projFn) {
-    if (!Array.isArray(stops) || stops.length < 2 || typeof projFn !== 'function') return [];
+  function validCarriageStops(stops) {
+    return Array.isArray(stops) && stops.length >= 2 && stops.every(stop =>
+      validCarriagePoint(stop) && (stop.waypointsToNext === undefined ||
+        (Array.isArray(stop.waypointsToNext) && stop.waypointsToNext.every(validCarriagePoint))));
+  }
+
+  function loadStoredCarriageRoutes() {
+    try {
+      const data = JSON.parse(localStorage.getItem(CARRIAGE_ROUTE_STORAGE_KEY) || '{}');
+      return new Map(WEIMAR_CARRIAGE_DEFS.flatMap(({ id }) => {
+        const route = data[id];
+        return validCarriageStops(route?.stops)
+          ? [[id, { stops: cloneStops(route.stops), closedLoop: route.closedLoop !== false }]] : [];
+      }));
+    } catch (_) {
+      return new Map();
+    }
+  }
+
+  function routeIndex(index, length, closedLoop) {
+    return closedLoop ? ((index % length) + length) % length : Math.max(0, Math.min(index, length - 1));
+  }
+
+  function buildCarriagePolyline(stops, projFn, closedLoop) {
+    if (!validCarriageStops(stops) || typeof projFn !== 'function') return [];
     const proj = (lat, lon) => {
       const r = projFn(lat, lon);
       return Array.isArray(r) ? { x: r[0], z: r[1] } : r;
@@ -3023,7 +2955,7 @@ function createWeimarLamborghini(input) {
       } else {
         prev.stop = s;
       }
-      const wps = s.waypointsToNext || [];
+      const wps = !closedLoop && i === stops.length-1 ? [] : s.waypointsToNext || [];
       for (let j = 0; j < wps.length; j++) {
         const wp = proj(wps[j].lat, wps[j].lon);
         if (!wp || !Number.isFinite(wp.x) || !Number.isFinite(wp.z)) continue;
@@ -3044,7 +2976,7 @@ function createWeimarLamborghini(input) {
       const v1x = pCur.x - pPrev.x, v1z = pCur.z - pPrev.z;
       const v2x = pNext.x - pCur.x, v2z = pNext.z - pCur.z;
       const l1 = Math.hypot(v1x, v1z), l2 = Math.hypot(v2x, v2z);
-      if (!pCur.stop && l1 > 1.2 && l2 > 1.2) {
+      if ((closedLoop || (i > 0 && i < rn-1)) && !pCur.stop && l1 > 1.2 && l2 > 1.2) {
         const dot = (v1x * v2x + v1z * v2z) / (l1 * l2);
         if (dot < 0.92 && dot > -0.85) {
           const trim = Math.min(4.2, l1 * 0.34, l2 * 0.34);
@@ -3066,9 +2998,9 @@ function createWeimarLamborghini(input) {
     }
 
     // Step 3: Gleichmaessiges 2.0 m Resampling + exakte Tangenten & Kurvengeschwindigkeiten
-    const uniform = [];
+    const uniform = closedLoop ? [] : [{ ...filleted[0], yaw: 0, maxSpeed: 5.2 }];
     const fn = filleted.length;
-    for (let i = 0; i < fn; i++) {
+    for (let i = 0; i < (closedLoop ? fn : fn-1); i++) {
       const a = filleted[i], b = filleted[(i + 1) % fn];
       const d = Math.hypot(b.x - a.x, b.z - a.z);
       if (d < 0.05) {
@@ -3088,17 +3020,17 @@ function createWeimarLamborghini(input) {
       }
     }
     const un = uniform.length;
-    if (un < 3) return [];
+    if (un < 2) return [];
     for (let i = 0; i < un; i++) {
-      const p0 = uniform[(i - 1 + un) % un];
-      const p2 = uniform[(i + 1) % un];
+      const p0 = uniform[routeIndex(i-1, un, closedLoop)];
+      const p2 = uniform[routeIndex(i+1, un, closedLoop)];
       let tx = p2.x - p0.x, tz = p2.z - p0.z;
       if (Math.hypot(tx, tz) < 0.01) { tx = p2.x - uniform[i].x; tz = p2.z - uniform[i].z; }
       uniform[i].yaw = Math.atan2(tx, tz);
     }
     for (let i = 0; i < un; i++) {
-      const pPrev = uniform[(i - 2 + un) % un];
-      const pNext = uniform[(i + 2) % un];
+      const pPrev = uniform[routeIndex(i-2, un, closedLoop)];
+      const pNext = uniform[routeIndex(i+2, un, closedLoop)];
       let dYaw = pNext.yaw - pPrev.yaw;
       while (dYaw > Math.PI) dYaw -= Math.PI * 2;
       while (dYaw < -Math.PI) dYaw += Math.PI * 2;
@@ -3111,7 +3043,7 @@ function createWeimarLamborghini(input) {
     }
     for (let pass = 0; pass < 2; pass++) {
       for (let i = un - 1; i >= 0; i--) {
-        const cur = uniform[i], nxt = uniform[(i + 1) % un];
+        const cur = uniform[i], nxt = uniform[routeIndex(i+1, un, closedLoop)];
         const ds = Math.hypot(nxt.x - cur.x, nxt.z - cur.z);
         const allowed = Math.sqrt(nxt.maxSpeed * nxt.maxSpeed + 2 * 1.35 * ds);
         if (allowed < cur.maxSpeed) cur.maxSpeed = allowed;
@@ -4159,8 +4091,11 @@ function createWeimarLamborghini(input) {
     let active = null;
     let lastPromptId = '';
     let lastLlToXZ = typeof options.llToXZ === 'function' ? options.llToXZ : null;
-    let carriageRouteStops = loadStoredCarriageStops();
-    let carriagePolyline = lastLlToXZ ? buildCarriagePolyline(carriageRouteStops, lastLlToXZ) : [];
+    const carriageRoutes = loadStoredCarriageRoutes();
+    const carriageTracks = new Map();
+    for (const [id, route] of carriageRoutes) {
+      carriageTracks.set(id, buildCarriagePolyline(route.stops, lastLlToXZ, route.closedLoop));
+    }
     let carriageModalCar = null;
     let carriageModalEl = null;
     const carriageAudio = createWeimarCarriageAudio();
@@ -4574,47 +4509,49 @@ function createWeimarLamborghini(input) {
       return { y, pitch, roll };
     }
 
-    function rebuildCarriagePolyline() {
-      if (typeof lastLlToXZ === 'function') {
-        carriagePolyline = buildCarriagePolyline(carriageRouteStops, lastLlToXZ);
-      }
-      return carriagePolyline;
+    function getCarriageRoute(id) {
+      const route = carriageRoutes.get(id);
+      return route ? { stops: cloneStops(route.stops), closedLoop: route.closedLoop } : { stops: [], closedLoop: true };
     }
 
-    function getCarriageRouteStops() {
-      return cloneStops(carriageRouteStops);
+    function getCarriagePolyline(id) {
+      return carriageTracks.get(id) || [];
     }
 
-    function setCarriageRouteStops(stops, persist = true) {
-      if (!Array.isArray(stops) || stops.length < 2) return false;
-      carriageRouteStops = cloneStops(stops);
-      rebuildCarriagePolyline();
-      if (persist && typeof localStorage !== 'undefined') {
-        try {
-          localStorage.setItem(CARRIAGE_ROUTE_STORAGE_KEY, JSON.stringify({
-            version: 1,
-            routeName: 'Weimar Kutschen-Tour (Custom)',
-            stops: carriageRouteStops
-          }));
-        } catch (_) {}
-      }
-      if (active && active.isCarriage && active.occupancy === 'passenger') {
+    function persistCarriageRoutes() {
+      try {
+        localStorage.setItem(CARRIAGE_ROUTE_STORAGE_KEY, JSON.stringify(Object.fromEntries(carriageRoutes)));
+      } catch (_) {}
+    }
+
+    function setCarriageRoute(id, stops, closedLoop = true) {
+      if (!cars.some(car => car.isCarriage && car.id === id) || !validCarriageStops(stops)) return false;
+      const route = { stops: cloneStops(stops), closedLoop };
+      const track = buildCarriagePolyline(route.stops, lastLlToXZ, closedLoop);
+      if (track.length < 2) return false;
+      carriageRoutes.set(id, route);
+      carriageTracks.set(id, track);
+      persistCarriageRoutes();
+      if (active?.id === id && active.occupancy === 'passenger') {
         active.routeIdx = findNearestPolylineIdx(active);
+        active.dwellTimer = 0;
       }
       return true;
     }
 
-    function resetCarriageRouteStops() {
-      if (typeof localStorage !== 'undefined') {
-        try { localStorage.removeItem(CARRIAGE_ROUTE_STORAGE_KEY); } catch (_) {}
-      }
-      return setCarriageRouteStops(DEFAULT_CARRIAGE_ROUTE_STOPS, false);
+    function resetCarriageRoute(id) {
+      carriageRoutes.delete(id);
+      carriageTracks.delete(id);
+      if (active?.id === id && active.occupancy === 'passenger') active.speed = 0;
+      persistCarriageRoutes();
     }
 
     function parkCarriages(llToXZ) {
       if (typeof llToXZ === 'function') {
         lastLlToXZ = llToXZ;
-        rebuildCarriagePolyline();
+        for (const [id, route] of carriageRoutes) {
+          carriageTracks.set(id, buildCarriagePolyline(route.stops, lastLlToXZ, route.closedLoop));
+        }
       }
       const proj = lastLlToXZ;
       if (typeof proj !== 'function') return 0;
@@ -4723,19 +4660,23 @@ function createWeimarLamborghini(input) {
     }
 
     function findNearestPolylineIdx(car) {
-      if (!carriagePolyline.length && lastLlToXZ) rebuildCarriagePolyline();
-      const n = carriagePolyline.length;
+      const track = getCarriagePolyline(car.id);
+      const n = track.length;
       if (!n) return 0;
       let bestIdx = 0, bestD = Infinity;
       for (let i = 0; i < n; i++) {
-        const wp = carriagePolyline[i];
+        const wp = track[i];
         const d = Math.hypot(wp.x - car.x, wp.z - car.z);
         if (d < bestD) { bestD = d; bestIdx = i; }
       }
-      return (bestIdx + 1) % n;
+      return routeIndex(bestIdx + 1, n, carriageRoutes.get(car.id).closedLoop);
     }
 
     function boardCarriage(car, role) {
+      if (role === 'passenger' && !getCarriagePolyline(car.id).length) {
+        options.onStatus?.('Für diese Kutsche ist noch keine Route hinterlegt.');
+        return;
+      }
       closeCarriageModal();
       active = car;
       car.speed = 0;
@@ -4746,7 +4687,6 @@ function createWeimarLamborghini(input) {
         car.carriageRig.setCoachmanVisible(car.occupancy === 'passenger');
       }
       if (car.occupancy === 'passenger') {
-        if (!carriagePolyline.length && lastLlToXZ) rebuildCarriagePolyline();
         car.routeIdx = findNearestPolylineIdx(car);
       }
       if (typeof options.setPlayerVisible === 'function') options.setPlayerVisible(false);
@@ -4817,7 +4757,11 @@ function createWeimarLamborghini(input) {
       };
 
       const btnDrive = mkBtn('Als Kutscher selbst fahren', '1', true, () => boardCarriage(car, 'driver'));
-      const btnPass = mkBtn('Als Fahrgast mitfahren (Weimar-Tour)', '2', false, () => boardCarriage(car, 'passenger'));
+      const hasRoute = getCarriagePolyline(car.id).length > 0;
+      const btnPass = mkBtn(hasRoute ? 'Als Fahrgast mitfahren' : 'Mitfahren · keine Route hinterlegt',
+        '2', false, () => boardCarriage(car, 'passenger'));
+      btnPass.disabled = !hasRoute;
+      if (!hasRoute) btnPass.style.opacity = '0.55';
       const btnMode = mkBtn('Antrieb wechseln (Pferde ↔ E-Kutsche)', 'M', false, () => {
         const next = car.carriageMode === 'horse' ? 'motorized' : 'horse';
         car.setCarriageMode(next);
@@ -4894,10 +4838,18 @@ function createWeimarLamborghini(input) {
     // PURE-PURSUIT GERADEAUS-AUTOPILOT (identische Mathematik wie Bus Linie 2)
     // =========================================================================
     function updatePassengerRide(dt, car) {
-      if (!carriagePolyline.length && lastLlToXZ) rebuildCarriagePolyline();
-      const route = carriagePolyline;
+      const route = getCarriagePolyline(car.id);
       const n = route.length;
-      if (n < 3) return;
+      const closedLoop = carriageRoutes.get(car.id)?.closedLoop;
+      if (n < 2 || (!closedLoop && car.routeIdx >= n)) {
+        car.speed = 0;
+        car.updateVisuals(dt, options.getNightFactor ? options.getNightFactor() : 0, true, false);
+        carriageAudio?.stop();
+        options.setPrompt?.(n < 2 ? 'Keine Route hinterlegt · E aussteigen' : 'Endhalt erreicht · E aussteigen');
+        return;
+      }
+      const indexAt = offset => routeIndex(car.routeIdx + offset, n, closedLoop);
+      const advance = () => { car.routeIdx = closedLoop ? (car.routeIdx+1) % n : car.routeIdx+1; };
 
       // Kurzer Halt an Kutschen-Stationen
       if (car.dwellTimer > 0) {
@@ -4913,28 +4865,30 @@ function createWeimarLamborghini(input) {
 
       // Monoton entlang der 2.0 m-Polyline vorruecken
       let safety = 0;
-      while (safety++ < 10) {
-        const wp = route[car.routeIdx % n];
+      while (safety++ < 10 && car.routeIdx < n) {
+        const wp = route[indexAt(0)];
         const d = Math.hypot(wp.x - car.x, wp.z - car.z);
         if (d < 2.8) {
           if (wp.stop) {
             car.currentStopName = wp.stop.name;
             car.dwellTimer = 2.0;
             car.speed = 0;
-            car.routeIdx = (car.routeIdx + 1) % n;
+            advance();
             return;
           }
-          car.routeIdx = (car.routeIdx + 1) % n;
+          advance();
         } else break;
       }
+
+      if (car.routeIdx >= n) return;
 
       // Pure-Pursuit Lookahead (4.2 m bei langsamer Kurve -> 8.0 m bei Geradeausfahrt)
       const lookaheadDist = clamp(4.2 + car.speed * 0.45, 4.2, 8.0);
       let accDist = 0;
-      let laIdx = car.routeIdx % n;
+      let laIdx = indexAt(0);
       let laPrev = route[laIdx];
       for (let k = 1; k < 20; k++) {
-        const idx = (car.routeIdx + k) % n;
+        const idx = indexAt(k);
         const wp = route[idx];
         accDist += Math.hypot(wp.x - laPrev.x, wp.z - laPrev.z);
         laIdx = idx;
@@ -4956,9 +4910,9 @@ function createWeimarLamborghini(input) {
       car.steerAngle += (targetSteer - car.steerAngle) * (1 - Math.exp(-10 * dt));
 
       const cruiseCap = car.carriageMode === 'motorized' ? 5.2 : 3.7;
-      let targetSpeed = Math.min(cruiseCap, route[car.routeIdx % n].maxSpeed || cruiseCap);
+      let targetSpeed = Math.min(cruiseCap, route[indexAt(0)].maxSpeed || cruiseCap);
       for (let k = 1; k <= 4; k++) {
-        targetSpeed = Math.min(targetSpeed, route[(car.routeIdx + k) % n].maxSpeed || cruiseCap);
+        targetSpeed = Math.min(targetSpeed, route[indexAt(k)].maxSpeed || cruiseCap);
       }
       if (Math.abs(alpha) > 0.85) targetSpeed = Math.min(targetSpeed, 1.8);
 
@@ -4975,8 +4929,8 @@ function createWeimarLamborghini(input) {
       let nx = car.x + Math.sin(candYaw) * stepDist;
       let nz = car.z + Math.cos(candYaw) * stepDist;
 
-      const segA = route[(car.routeIdx - 1 + n) % n];
-      const segB = route[car.routeIdx % n];
+      const segA = route[indexAt(-1)];
+      const segB = route[indexAt(0)];
       const sdx = segB.x - segA.x, sdz = segB.z - segA.z;
       const sl2 = sdx * sdx + sdz * sdz;
       if (sl2 > 0.25 && car.speed > 0.35) {
@@ -5015,7 +4969,7 @@ function createWeimarLamborghini(input) {
 
       let nextStopName = 'Weimar-Tour';
       for (let k = 0; k < n; k++) {
-        const s = route[(car.routeIdx + k) % n].stop;
+        const s = route[indexAt(k)].stop;
         if (s) { nextStopName = s.name; break; }
       }
       const kmh = Math.round(Math.abs(car.speed) * 3.6);
@@ -5273,10 +5227,10 @@ function createWeimarLamborghini(input) {
       soundHorn,
       toggleLights,
       handleKeyDown,
-      getCarriageRouteStops,
-      setCarriageRouteStops,
-      resetCarriageRouteStops,
-      getCarriagePolyline: () => carriagePolyline,
+      getCarriageRoute,
+      setCarriageRoute,
+      resetCarriageRoute,
+      getCarriagePolyline,
       closeModal: closeCarriageModal,
       isModalOpen: () => !!carriageModalCar,
       get cars() { return cars; },
@@ -5307,6 +5261,5 @@ function createWeimarLamborghini(input) {
 
   global.WEIMAR_VEHICLE_DEFAULTS = DEFAULT_VEHICLES;
   global.WEIMAR_CARRIAGE_DEFS = WEIMAR_CARRIAGE_DEFS;
-  global.WEIMAR_CARRIAGE_ROUTE_DEFAULT = DEFAULT_CARRIAGE_ROUTE_STOPS;
   global.createWeimarVehicleFleet = createWeimarVehicleFleet;
 })(typeof window !== 'undefined' ? window : globalThis);

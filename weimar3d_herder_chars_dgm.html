@@ -66,6 +66,8 @@ body.nohud #ui,body.nohud #compass,body.nohud #mini,body.nohud #streetbar,body.n
 #routeEdToggle.active{background:#b47d1e;border-color:#ffd54a;color:#fff}
 #routeEditorPanel{width:312px;max-width:55%;flex-shrink:0;background:#121922;border-left:1px solid #ffffff22;display:none;flex-direction:column;color:#edf2f7;font-size:12px;overflow:hidden}
 #routeEditorPanel.open{display:flex}
+#routeEditorPanel [hidden]{display:none!important}
+#reVehicles{display:grid;gap:5px;padding:8px;overflow:auto}
 #routeEditorPanel .re-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:10px;border-bottom:1px solid #ffffff1a;background:#17202b}
 #routeEditorPanel .re-tab{background:#223040;color:#cbd5e1;border:1px solid #ffffff22;border-radius:6px;padding:7px 8px;cursor:pointer;font-weight:700;font-size:12px}
 #routeEditorPanel .re-tab.active{background:#2e4835;border-color:#43c84a;color:#fff}
@@ -202,10 +204,11 @@ body.in-menu #ui,body.in-menu #compass,body.in-menu #mini,body.in-menu #streetba
     <canvas id="worldMap"></canvas>
     <aside id="routeEditorPanel" aria-label="Bus- und Kutschen-Routen-Editor">
       <div class="re-tabs">
-        <button id="reTabBus" class="re-tab active" type="button">Bus · Linie 2</button>
-        <button id="reTabCarriage" class="re-tab carriage" type="button">Kutschen-Tour</button>
+        <button id="reOverview" class="re-tab active" type="button">Allgemein</button>
+        <span id="reVehicleName" class="re-hint"></span>
       </div>
-      <div class="re-sec">
+      <div id="reVehicles" aria-label="Fahrzeuge"></div>
+      <div class="re-sec" data-route-control>
         <div class="re-label">Werkzeug</div>
         <div class="re-tools">
           <button id="reToolSelect" class="re-btn active" type="button">Ziehen</button>
@@ -214,7 +217,8 @@ body.in-menu #ui,body.in-menu #compass,body.in-menu #mini,body.in-menu #streetba
         </div>
         <div class="re-hint" id="reToolHint">Stopps &amp; Wegpunkte auf der Karte verschieben. Gerade Linien zwischen allen Punkten.</div>
       </div>
-      <div class="re-sec">
+      <div class="re-sec" data-route-control>
+        <label id="reLoopLabel"><input id="reLoop" type="checkbox" checked> Rundkurs</label>
         <div class="re-label" id="reSelLabel">Ausgewählter Stopp</div>
         <input id="reStopName" type="text" placeholder="Stationsname">
         <div class="re-row">
@@ -223,12 +227,12 @@ body.in-menu #ui,body.in-menu #compass,body.in-menu #mini,body.in-menu #streetba
           <button id="reDelStop" class="re-btn danger" type="button">Stopp −</button>
         </div>
       </div>
-      <div class="re-list" id="reStopList"></div>
+      <div class="re-list" id="reStopList" data-route-control></div>
       <div class="re-hint" id="reStatus" role="status"></div>
       <div class="re-foot">
-        <button id="reApplyBtn" class="re-btn primary" type="button">Live anwenden</button>
-        <button id="reResetBtn" class="re-btn" type="button">Standard</button>
-        <button id="reExportBtn" class="re-btn" type="button">JSON Export</button>
+        <button id="reApplyBtn" data-route-control class="re-btn primary" type="button">Live anwenden</button>
+        <button id="reResetBtn" data-route-control class="re-btn" type="button">Standard</button>
+        <button id="reExportBtn" data-route-control class="re-btn" type="button">JSON Export</button>
         <button id="reImportBtn" class="re-btn" type="button">JSON Import</button>
         <input id="reImportFile" type="file" accept=".json" style="display:none">
       </div>
@@ -12623,12 +12627,12 @@ const MAP_RANGE = 4500; // +-4500 m abgedeckt im Base-Cache
 const mapView = { cx: 0, cy: 0, scale: 0.45 }; // px pro Meter
 let mapDrag = null, mapHover = null;
 let routeEdOpen = false;
-let routeEdTarget = 'bus'; // 'bus' | 'carriage'
+let routeEdTarget = null; // null, 'bus', or the ID of an individual carriage
 let routeEdTool = 'select'; // 'select' | 'add_wp' | 'add_stop'
 let routeEdSelStop = 0;
 let routeEdDrag = null;
 let routeEdBusDraft = null;
-let routeEdCarriageDraft = null;
+const routeEdCarriageDrafts = new Map();
 
 function xzToLL(x, z) {
   return { lat: LAT - z / MZ, lon: LON + x / MX };
@@ -12652,22 +12656,60 @@ function cloneRouteStops(list) {
   }));
 }
 
-function ensureRouteDrafts() {
-  if (!routeEdBusDraft) routeEdBusDraft = cloneRouteStops(LINIE2_STOPS_DIR);
-  if (!routeEdCarriageDraft) {
-    const cs = (streetVehicleFleet && typeof streetVehicleFleet.getCarriageRouteStops === 'function')
-      ? streetVehicleFleet.getCarriageRouteStops()
-      : [];
-    routeEdCarriageDraft = cloneRouteStops(cs);
+function routeEditorVehicles() {
+  const starts = [{ id:'bus', label:'Bus · Linie 2', lat:50.9816202, lon:11.3251929 }];
+  for (const car of streetVehicleFleet?.carriages ?? []) {
+    const { lat, lon } = car.def.fixedLocation;
+    starts.push({ id:car.id, label:car.def.locationName, lat, lon });
   }
+  return starts;
+}
+
+function carriageDraft(id) {
+  if (!routeEdCarriageDrafts.has(id)) {
+    const route = streetVehicleFleet?.getCarriageRoute?.(id);
+    routeEdCarriageDrafts.set(id, { stops:cloneRouteStops(route?.stops), closedLoop:route?.closedLoop ?? true });
+  }
+  return routeEdCarriageDrafts.get(id);
 }
 
 function getActiveRouteDraft() {
-  ensureRouteDrafts();
-  return routeEdTarget === 'bus' ? routeEdBusDraft : routeEdCarriageDraft;
+  if (!routeEdTarget) return [];
+  if (routeEdTarget !== 'bus') return carriageDraft(routeEdTarget).stops;
+  routeEdBusDraft ??= cloneRouteStops(LINIE2_STOPS_DIR);
+  return routeEdBusDraft;
 }
 
-function computeStopDirections(stops) {
+function routeEdClosedLoop() {
+  return routeEdTarget === 'bus' || (!!routeEdTarget && carriageDraft(routeEdTarget).closedLoop);
+}
+
+function selectRouteVehicle(id) {
+  routeEdTarget = id === routeEdTarget ? null : id;
+  routeEdTool = 'select';
+  routeEdSelStop = 0;
+  routeEdDrag = null;
+  $('reStatus').textContent = routeEdTarget ? '' : 'Wähle ein Fahrzeug auf der Karte oder in der Liste.';
+  const starts = routeEditorVehicles();
+  const vehicle = starts.find(entry => entry.id === routeEdTarget);
+  if (vehicle) {
+    const [x,z] = llToXZ(vehicle.lat,vehicle.lon);
+    mapView.cx = x;
+    mapView.cy = -z;
+  } else {
+    const points = starts.map(entry => llToXZ(entry.lat, entry.lon));
+    const xs=points.map(point=>point[0]), zs=points.map(point=>point[1]);
+    const width=Math.max(...xs)-Math.min(...xs), height=Math.max(...zs)-Math.min(...zs);
+    mapView.cx=(Math.max(...xs)+Math.min(...xs))/2;
+    mapView.cy=-(Math.max(...zs)+Math.min(...zs))/2;
+    const rect=$('worldMap').getBoundingClientRect();
+    mapView.scale=Math.max(0.08, Math.min(1.2, (rect.width-36)/Math.max(1,width), (rect.height-36)/Math.max(1,height)));
+  }
+  refreshRouteEditorUI();
+  renderWorldMap();
+}
+
+function computeStopDirections(stops, closedLoop = true) {
   const n = stops.length;
   for (let i = 0; i < n; i++) {
     const cur = stops[i];
@@ -12676,7 +12718,8 @@ function computeStopDirections(stops) {
     if (cur.waypointsToNext && cur.waypointsToNext.length) {
       [nx, nz] = llToXZ(cur.waypointsToNext[0].lat, cur.waypointsToNext[0].lon);
     } else {
-      const nxt = stops[(i + 1) % n];
+      const nxt = stops[i + 1] || (closedLoop ? stops[0] : null);
+      if (!nxt) continue;
       [nx, nz] = llToXZ(nxt.lat, nxt.lon);
     }
     const len = Math.hypot(nx - cx, nz - cz);
@@ -12727,12 +12770,32 @@ function refreshRouteEditorUI() {
   $('mapTitle').textContent = 'Weimar Karte · Routen-Editor';
   $('mapHint').textContent = '· Mausrad: Zoom · Ziehen: Verschieben';
 
-  ensureRouteDrafts();
+  const starts = routeEditorVehicles();
+  const isOverview = !routeEdTarget;
+  $('reOverview').classList.toggle('active', isOverview);
+  $('reVehicleName').textContent = starts.find(vehicle => vehicle.id === routeEdTarget)?.label ?? '';
+  const vehicleList = $('reVehicles');
+  vehicleList.hidden = !isOverview;
+  if (isOverview) {
+    vehicleList.replaceChildren(...starts.map(vehicle => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 're-btn';
+      button.textContent = vehicle.label;
+      button.onclick = () => selectRouteVehicle(vehicle.id);
+      return button;
+    }));
+  }
+  panel.querySelectorAll('[data-route-control]').forEach(control => { control.hidden = isOverview; });
+  $('reLoopLabel').hidden = routeEdTarget === 'bus';
+  $('reLoop').checked = routeEdClosedLoop();
   const stops = getActiveRouteDraft();
+  $('reToolWp').disabled = stops.length < 2;
+  $('reExportBtn').disabled = stops.length < 2;
+  $('reApplyBtn').disabled = stops.length < 2;
+  $('reResetBtn').textContent = routeEdTarget === 'bus' ? 'Standard' : 'Route entfernen';
   if (routeEdSelStop >= stops.length) routeEdSelStop = Math.max(0, stops.length - 1);
 
-  $('reTabBus').classList.toggle('active', routeEdTarget === 'bus');
-  $('reTabCarriage').classList.toggle('active', routeEdTarget === 'carriage');
   $('reToolSelect').classList.toggle('active', routeEdTool === 'select');
   $('reToolWp').classList.toggle('active', routeEdTool === 'add_wp');
   $('reToolStop').classList.toggle('active', routeEdTool === 'add_stop');
@@ -12761,7 +12824,7 @@ function refreshRouteEditorUI() {
     listEl.innerHTML = '';
     stops.forEach((s, idx) => {
       const row = document.createElement('div');
-      row.className = 're-stop' + (routeEdTarget === 'carriage' ? ' carriage' : '') + (idx === routeEdSelStop ? ' active' : '');
+      row.className = 're-stop' + (routeEdTarget !== 'bus' ? ' carriage' : '') + (idx === routeEdSelStop ? ' active' : '');
       row.innerHTML = `<span class="idx">${idx + 1}</span><span class="nm"></span><span class="wp">${(s.waypointsToNext || []).length} WP</span>`;
       row.querySelector('.nm').textContent = s.name || ('Station ' + (idx + 1));
       row.onclick = () => {
@@ -12799,7 +12862,7 @@ function readRouteStops(parsed) {
 }
 
 function applyActiveRouteDraft(showMsg = true, persist = true) {
-  ensureRouteDrafts();
+  if (!routeEdTarget) return;
   const stops = getActiveRouteDraft();
   if (!stops || stops.length < 2) {
     if (showMsg) routeEditorStatus('Route benötigt mindestens 2 Stationen.');
@@ -12811,7 +12874,7 @@ function applyActiveRouteDraft(showMsg = true, persist = true) {
     routeEditorStatus(error.message);
     return;
   }
-  if (persist) computeStopDirections(stops);
+  if (persist) computeStopDirections(stops, routeEdClosedLoop());
   if (routeEdTarget === 'bus') {
     const cloned = cloneRouteStops(stops);
     LINIE2_STOPS_DIR.splice(0, LINIE2_STOPS_DIR.length, ...cloned);
@@ -12825,22 +12888,27 @@ function applyActiveRouteDraft(showMsg = true, persist = true) {
     if (showMsg) routeEditorStatus(`Bus-Route (Linie 2) aktualisiert (${cloned.length} Haltestellen).`);
   } else {
     const cloned = cloneRouteStops(stops);
-    if (streetVehicleFleet?.setCarriageRouteStops?.(cloned, persist)) {
+    if (streetVehicleFleet?.setCarriageRoute?.(routeEdTarget, cloned, routeEdClosedLoop())) {
       if (showMsg) routeEditorStatus(`Kutschen-Route aktualisiert (${cloned.length} Stationen, gerade Linien).`);
     } else if (showMsg) {
-      routeEditorStatus('Kutschen-Flotte noch nicht bereit.');
+      routeEditorStatus('Die Kutschenroute braucht mindestens zwei unterschiedliche Positionen.');
     }
   }
   renderWorldMap();
 }
 
 function exportActiveRouteJson() {
-  ensureRouteDrafts();
+  if (!routeEdTarget) return;
   const stops = cloneRouteStops(getActiveRouteDraft());
-  computeStopDirections(stops);
+  if (stops.length < 2) return;
+  const closedLoop = routeEdClosedLoop();
+  computeStopDirections(stops, closedLoop);
   const payload = {
     version: 1,
-    routeName: routeEdTarget === 'bus' ? 'Linie 2 (Weimar)' : 'Weimarer Kutschen-Tour',
+    routeType: routeEdTarget === 'bus' ? 'bus' : 'carriage',
+    routeName: $('reVehicleName').textContent,
+    carriageId: routeEdTarget === 'bus' ? undefined : routeEdTarget,
+    closedLoop,
     exportedAt: new Date().toISOString(),
     stops: stops.map(s => ({
       id: s.id,
@@ -12859,7 +12927,7 @@ function exportActiveRouteJson() {
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = routeEdTarget === 'bus' ? 'linie2_route_export.json' : 'weimar_kutschen_route_export.json';
+  a.download = routeEdTarget === 'bus' ? 'linie2_route_export.json' : `${routeEdTarget}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   routeEditorStatus(`Route exportiert (${a.download}).`);
@@ -12990,7 +13058,8 @@ function renderWorldMap() {
   // Kutschen auf der Karte anzeigen
   if (streetVehicleFleet && Array.isArray(streetVehicleFleet.carriages)) {
     for (const k of streetVehicleFleet.carriages) {
-      const kSp = worldToScreen(k.x, -k.z);
+      const [x,z] = routeEdOpen ? llToXZ(k.def.fixedLocation.lat, k.def.fixedLocation.lon) : [k.x,k.z];
+      const kSp = worldToScreen(x, -z);
       ctx.save(); ctx.translate(kSp.sx, kSp.sy); ctx.rotate(-k.yaw);
       ctx.fillStyle = k.carriageMode === 'horse' ? '#d49a3a' : '#4ec2ff';
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.4 * dpr;
@@ -13001,7 +13070,7 @@ function renderWorldMap() {
   }
 
   // Einheitliche Routen-Visualisierung im Routen-Editor (Bus Linie 2 & Kutschen-Tour)
-  if (routeEdOpen) {
+  if (routeEdOpen && routeEdTarget) {
     const edStops = getActiveRouteDraft();
     const isBusEd = routeEdTarget === 'bus';
     const routeCol = isBusEd ? '#43c84a' : '#f0b94b';
@@ -13010,7 +13079,7 @@ function renderWorldMap() {
     // Resampled pure-pursuit preview line (faint)
     const poly = isBusEd
       ? linie2Route
-      : (streetVehicleFleet && typeof streetVehicleFleet.getCarriagePolyline === 'function' ? streetVehicleFleet.getCarriagePolyline() : []);
+      : streetVehicleFleet?.getCarriagePolyline?.(routeEdTarget);
     if (poly && poly.length > 1) {
       ctx.save();
       ctx.strokeStyle = isBusEd ? 'rgba(67,200,74,0.34)' : 'rgba(240,185,75,0.34)';
@@ -13021,7 +13090,7 @@ function renderWorldMap() {
         const sp = worldToScreen(p.x, -p.z);
         if (idx) ctx.lineTo(sp.sx, sp.sy); else ctx.moveTo(sp.sx, sp.sy);
       });
-      ctx.closePath();
+      if (routeEdClosedLoop()) ctx.closePath();
       ctx.stroke();
       ctx.restore();
     }
@@ -13030,7 +13099,8 @@ function renderWorldMap() {
     if (edStops && edStops.length >= 2) {
       for (let i = 0; i < edStops.length; i++) {
         const s = edStops[i];
-        const nxt = edStops[(i + 1) % edStops.length];
+        const nxt = edStops[i+1] || (routeEdClosedLoop() ? edStops[0] : null);
+        if (!nxt) continue;
         const pts = [{ lat: s.lat, lon: s.lon }, ...(s.waypointsToNext || []), { lat: nxt.lat, lon: nxt.lon }];
         ctx.save();
         ctx.strokeStyle = i === routeEdSelStop ? selCol : routeCol;
@@ -13085,13 +13155,15 @@ function renderWorldMap() {
   }
 
   if (linienbus) {
-    const bSp = worldToScreen(linienbus.x, -linienbus.z);
+    const [x,z] = routeEdOpen ? llToXZ(50.9816202,11.3251929) : [linienbus.x,linienbus.z];
+    const bSp = worldToScreen(x,-z);
     ctx.save(); ctx.translate(bSp.sx, bSp.sy); ctx.rotate(-linienbus.yaw);
     ctx.fillStyle = '#43c84a'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5 * dpr;
     ctx.fillRect(-4 * dpr, -9 * dpr, 8 * dpr, 18 * dpr);
     ctx.strokeRect(-4 * dpr, -9 * dpr, 8 * dpr, 18 * dpr);
     ctx.restore();
   }
+  if (routeEdOpen) return;
   if (lambo) {
     const lSp = worldToScreen(lambo.x, -lambo.z);
     ctx.save(); ctx.translate(lSp.sx, lSp.sy); ctx.rotate(-lambo.yaw);
@@ -13539,18 +13611,15 @@ $('routeEdToggle').onclick = e => {
   if (!routeEdOpen && lampEditorOpen) setLampEditorMode(false);
   routeEdOpen = !routeEdOpen;
   if (!routeEdOpen) setLampEditorMode(false);
+  else selectRouteVehicle(null);
   $('mapTip').style.display = 'none';
   refreshRouteEditorUI();
   renderWorldMap();
 };
-$('reTabBus').onclick = () => { routeEdTarget = 'bus'; routeEdSelStop = 0; refreshRouteEditorUI(); renderWorldMap(); };
-$('reTabCarriage').onclick = () => {
-  routeEdTarget = 'carriage';
-  routeEdSelStop = 0;
-  if (!routeEdCarriageDraft || !routeEdCarriageDraft.length) {
-    routeEdCarriageDraft = cloneRouteStops((streetVehicleFleet && typeof streetVehicleFleet.getCarriageRouteStops === 'function') ? streetVehicleFleet.getCarriageRouteStops() : []);
-  }
-  refreshRouteEditorUI();
+$('reOverview').onclick = () => selectRouteVehicle(null);
+$('reLoop').onchange = e => {
+  if (!routeEdTarget || routeEdTarget === 'bus') return;
+  carriageDraft(routeEdTarget).closedLoop = e.target.checked;
   renderWorldMap();
 };
 $('reToolSelect').onclick = () => { routeEdTool = 'select'; refreshRouteEditorUI(); };
@@ -13583,7 +13652,8 @@ $('reClearWps').onclick = () => {
 };
 $('reDelStop').onclick = () => {
   const stops = getActiveRouteDraft();
-  if (stops.length <= 2) { routeEditorStatus('Mindestens 2 Stationen erforderlich.'); return; }
+  if (stops.length <= 2 && routeEdTarget === 'bus') { routeEditorStatus('Mindestens 2 Stationen erforderlich.'); return; }
+  if (!stops.length) return;
   stops.splice(routeEdSelStop, 1);
   routeEdSelStop = Math.max(0, Math.min(routeEdSelStop, stops.length - 1));
   refreshRouteEditorUI();
@@ -13597,11 +13667,10 @@ $('reResetBtn').onclick = () => {
     applyActiveRouteDraft(false, false);
     routeEditorStatus('Bus-Route (Linie 2) auf Standard zurückgesetzt.');
   } else {
-    if (streetVehicleFleet && typeof streetVehicleFleet.resetCarriageRouteStops === 'function') {
-      streetVehicleFleet.resetCarriageRouteStops();
-      routeEdCarriageDraft = cloneRouteStops(streetVehicleFleet.getCarriageRouteStops());
-    }
-    routeEditorStatus('Kutschen-Route auf Standard zurückgesetzt.');
+    if (!routeEdTarget) return;
+    streetVehicleFleet?.resetCarriageRoute?.(routeEdTarget);
+    routeEdCarriageDrafts.delete(routeEdTarget);
+    routeEditorStatus('Route dieser Kutsche entfernt.');
   }
   routeEdSelStop = 0;
   refreshRouteEditorUI();
@@ -13618,9 +13687,14 @@ $('reImportFile').addEventListener('change', e => {
     try {
       const parsed = JSON.parse(String(r.result || '{}'));
       const stops = readRouteStops(parsed);
-      routeEdTarget = importTarget;
-      if (importTarget === 'bus') routeEdBusDraft = stops;
-      else routeEdCarriageDraft = stops;
+      const target = parsed.carriageId ?? (parsed.routeType === 'bus' ? 'bus' : importTarget);
+      if (!target || (target === 'bus' && parsed.routeType === 'carriage')) {
+        throw new Error('Wähle zuerst das passende Fahrzeug.');
+      }
+      if (!routeEditorVehicles().some(vehicle => vehicle.id === target)) throw new Error('Unbekannte Kutsche.');
+      if (routeEdTarget !== target) selectRouteVehicle(target);
+      if (target === 'bus') routeEdBusDraft = stops;
+      else routeEdCarriageDrafts.set(target, { stops, closedLoop:parsed.closedLoop !== false });
       routeEdSelStop = 0;
       applyActiveRouteDraft(true);
       refreshRouteEditorUI();
@@ -13750,7 +13824,17 @@ addEventListener('mouseup', e => {
       const point = screenToMapWorld(e.clientX, e.clientY);
       const ll = xzToLL(point.x, point.z);
       const stops = getActiveRouteDraft();
-      if (routeEdTool === 'add_wp' && stops[routeEdSelStop]) {
+      if (routeEdTool === 'select') {
+        const near = routeEditorVehicles().find(vehicle => {
+          const [x,z] = llToXZ(vehicle.lat,vehicle.lon);
+          return Math.hypot(x-point.x,z-point.z)*mapView.scale < 12;
+        });
+        if (near) selectRouteVehicle(near.id);
+        return;
+      }
+      if (!routeEdTarget) return;
+      if (routeEdTool === 'add_wp' && stops.length >= 2 && stops[routeEdSelStop] &&
+          (routeEdClosedLoop() || routeEdSelStop < stops.length-1)) {
         stops[routeEdSelStop].waypointsToNext = stops[routeEdSelStop].waypointsToNext || [];
         stops[routeEdSelStop].waypointsToNext.push({ lat: ll.lat, lon: ll.lon });
         refreshRouteEditorUI();
