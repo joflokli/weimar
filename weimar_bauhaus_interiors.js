@@ -191,7 +191,9 @@
     }, 2, 2);
 
     const bauhausCreamTex = makeTex(256, 256, (ctx, w, h) => {
-      ctx.fillStyle = '#ebd9a8';
+      const dApi = global.WeimarDenkmalTextures;
+      const gs8Denkmal = dApi ? dApi.matchBuilding(110288877, null, null, null) : null;
+      ctx.fillStyle = (gs8Denkmal && gs8Denkmal.palette && gs8Denkmal.palette.wall) || '#e5c872';
       ctx.fillRect(0, 0, w, h);
       for (let i = 0; i < 4200; i++) {
         const d = ((i * 41) % 18) - 9;
@@ -217,7 +219,9 @@
     }, 2, 2);
 
     const terracottaTex = makeTex(256, 256, (ctx, w, h) => {
-      ctx.fillStyle = '#b84d35';
+      const dApi = global.WeimarDenkmalTextures;
+      const gs8Denkmal = dApi ? dApi.matchBuilding(110288877, null, null, null) : null;
+      ctx.fillStyle = (gs8Denkmal && gs8Denkmal.palette && gs8Denkmal.palette.roof) || '#b84a32';
       ctx.fillRect(0, 0, w, h);
       for (let y = 0; y < h; y += 16) {
         const alt = (y / 16) % 2;
@@ -480,7 +484,7 @@
     }
 
     // Wall with a rectangular window band (sill + lintel + glass pane + mullions)
-    function addWindowWallX(wallMat, x0, x1, yFloor, yCeil, zCenter, wallThick, winH = 2.0, sillH = 0.95) {
+    function addWindowWallX(wallMat, x0, x1, yFloor, yCeil, zCenter, wallThick, winH = 2.0, sillH = 0.95, mullionSpacing = 2.6) {
       const ht = wallThick * 0.5;
       addWall(wallMat, x0, x1, yFloor, yFloor + sillH, zCenter - ht, zCenter + ht, true);
       const yWinTop = Math.min(yCeil - 0.25, yFloor + sillH + winH);
@@ -490,7 +494,7 @@
       regWallCollider(x0, x1, yFloor + sillH, yWinTop, zCenter - ht, zCenter + ht);
       // Vertical mullions every ~2.6 m
       const span = Math.abs(x1 - x0);
-      const nMul = Math.max(2, Math.round(span / 2.6));
+      const nMul = Math.max(2, Math.round(span / mullionSpacing));
       for (let i = 0; i <= nMul; i++) {
         const mx = Math.min(x0, x1) + (span * i) / nMul;
         batch.addBox(mats.darkMetal, mx - 0.05, mx + 0.05, yFloor + sillH, yWinTop, zCenter - ht * 0.7, zCenter + ht * 0.7);
@@ -2273,7 +2277,7 @@
   // =========================================================================
   function buildVanDeVeldeBau(input) {
     const kit = createBuildingKit(input);
-    const { mats, batch, addWall, addSlab, addWindowWallX, addWindowWallZ, addDoor, addRamp, addStairFlight, addElevator, addAccessibleWCProps, addWallSign } = kit;
+    const { mats, batch, extraDisposables, addWall, addSlab, addWindowWallX, addWindowWallZ, addDoor, addRamp, addStairFlight, addElevator, addAccessibleWCProps, addWallSign } = kit;
 
     const W = Math.min(42, Math.max(32, input.spanU * 0.85));
     const D = Math.min(22, Math.max(16, input.spanV * 0.44));
@@ -2299,12 +2303,16 @@
     addRamp(-5.2, -1.6, hd + 0.1, hd + 1.9, 0.0, Y_EG, 'u');
     addSlab(mats.concrete, -1.8, 1.8, hd, hd + 2.0, Y_EG, 0.22, true, true, false);
 
-    // EG Exterior Walls & Portal
-    addWindowWallX(mats.extWall, -hw, -1.8, Y_EG, Y_ZG, hd - tExt * 0.5, tExt, 2.4, 0.8);
-    addWindowWallX(mats.extWall, 1.8, hw, Y_EG, Y_ZG, hd - tExt * 0.5, tExt, 2.4, 0.8);
-    addWall(mats.extWall, -1.8, 1.8, Y_EG + 2.55, Y_ZG, hd - tExt, hd);
-    addDoor({ x: 0, y: Y_EG, z: hd - tExt * 0.5, width: 3.1, height: 2.5, double: true, axis: 'x', mat: mats.doorWood, label: 'Eingang Van-de-Velde-Bau' });
-    addWallSign(0, Y_EG + 3.15, hd + 0.14, 0, '#f4efe2', '#22262b', 'VAN-DE-VELDE-BAU', 'Geschwister-Scholl-Str. 7 · UNESCO', 4.2, 0.82);
+    // The jambs, opening, lintel and hinged leaves share the same dimensions.
+    const gateWidth = 3.8, gateHeight = 3.05;
+    const openingEdge = gateWidth*0.5+0.07;
+    addWindowWallX(mats.extWall,-hw,-openingEdge,Y_EG,Y_ZG,hd-tExt*0.5,tExt,2.2,0.9);
+    addWindowWallX(mats.extWall,openingEdge,hw,Y_EG,Y_ZG,hd-tExt*0.5,tExt,2.2,0.9);
+    addWall(mats.extWall,-openingEdge,openingEdge,Y_EG+gateHeight+0.07,Y_ZG,hd-tExt,hd);
+    addDoor({x:0,y:Y_EG,z:hd-tExt*0.5,width:gateWidth,height:gateHeight,double:true,
+      axis:'x',mat:mats.slateFrame,label:'Werkstatt-Tor (Geschwister-Scholl-Str. 7)'});
+    addWallSign(0,Y_EG+gateHeight+0.39,hd+0.04,0,'#f4efe2','#22262b',
+      'VAN-DE-VELDE-BAU','Geschwister-Scholl-Str. 7 · UNESCO',4.2,0.53);
 
     addWindowWallX(mats.extWall, -hw, hw, Y_EG, Y_ZG, -hd + tExt * 0.5, tExt, 2.4, 0.8);
     addWindowWallZ(mats.extWall, -hd, hd, Y_EG, Y_ZG, -hw + tExt * 0.5, tExt, 2.4, 0.8);
@@ -2322,9 +2330,10 @@
       addSlab(mats.oak, 3.5, hw - tExt, -hd + tExt, hd - tExt, lvl.y, 0.26, true, true, false);
       addSlab(mats.terrazzo, -3.5, 3.5, 2.2, hd - tExt, lvl.y, 0.26, true, true, false);
       addWall(mats.accentWall, -3.5, 3.5, lvl.y, lvl.y + 1.02, 2.0, 2.22, true);
-      const winH = Math.min(2.8, (lvl.yNext - lvl.y) - 0.95);
-      addWindowWallX(mats.extWall, -hw, hw, lvl.y, lvl.yNext, hd - tExt * 0.5, tExt, winH, 0.75);
-      addWindowWallX(mats.extWall, -hw, hw, lvl.y, lvl.yNext, -hd + tExt * 0.5, tExt, winH, 0.75);
+      const upper = lvl.y === Y_OG1;
+      const winH = upper ? lvl.yNext-lvl.y-1.11 : Math.min(2.8,lvl.yNext-lvl.y-0.95);
+      addWindowWallX(mats.extWall,-hw,hw,lvl.y,lvl.yNext,hd-tExt*0.5,tExt,winH,0.75,upper?1.65:2.6);
+      addWindowWallX(mats.extWall,-hw,hw,lvl.y,lvl.yNext,-hd+tExt*0.5,tExt,winH,0.75,upper?1.65:2.6);
       addWindowWallZ(mats.extWall, -hd, hd, lvl.y, lvl.yNext, -hw + tExt * 0.5, tExt, winH, 0.75);
       addWindowWallZ(mats.extWall, -hd, hd, lvl.y, lvl.yNext, hw - tExt * 0.5, tExt, winH, 0.75);
       batch.addBox(mats.accessibleFloor, -hw + 2.0, hw - 2.0, lvl.y - 0.01, lvl.y + 0.015, 2.4, 5.2);
@@ -2344,17 +2353,49 @@
       floors: FLOORS
     });
 
-    // Curved Jugendstil Barrel-Vault Roof with Glazed Studio Skylight
-    batch.addBox(mats.roof, -hw - 0.25, hw + 0.25, Y_ROOF, Y_ROOF + 0.34, -hd - 0.25, -3.8);
-    batch.addBox(mats.roof, -hw - 0.25, hw + 0.25, Y_ROOF, Y_ROOF + 0.34, 3.8, hd + 0.25);
-    batch.addBox(mats.glass, -hw + 1.5, hw - 1.5, Y_ROOF + 0.34, Y_ROOF + 0.42, -3.8, 3.8);
-    const vGeo = new THREE.CylinderGeometry(hd * 0.48, hd * 0.48, W * 0.94, 16, 1, false, 0, Math.PI);
-    vGeo.rotateZ(Math.PI / 2);
-    vGeo.scale(1, 2.6 / (hd * 0.48), 1);
-    const vMesh = new THREE.Mesh(vGeo, mats.roof);
-    vMesh.position.set(0, Y_ROOF + 0.34, 0);
-    vMesh.castShadow = true;
-    kit.group.add(vMesh);
+    // The skylight replaces part of the sloped roof surface.
+    const roofD = hd+0.22, roofW = hw+0.22, ridgeH = 2.75;
+    const roofY = z => Y_ROOF+ridgeH*(1-Math.abs(z)/roofD);
+    function roofPanel(x0,x1,z0,z1,material,name,offset=0) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position',new THREE.Float32BufferAttribute([
+        x0,roofY(z0)+offset,z0,x1,roofY(z1)+offset,z1,x1,roofY(z0)+offset,z0,
+        x0,roofY(z0)+offset,z0,x0,roofY(z1)+offset,z1,x1,roofY(z1)+offset,z1
+      ],3));
+      geo.computeVertexNormals();
+      extraDisposables.push(geo);
+      const panel = new THREE.Mesh(geo,material);
+      panel.name = name;
+      panel.castShadow = material===mats.roof;
+      kit.group.add(panel);
+    }
+    const glassZ0=roofD*0.33, glassZ1=roofD*0.67, glassX=hw-1.8;
+    roofPanel(-roofW,roofW,-roofD,0,mats.roof,'GS7 north roof');
+    roofPanel(-roofW,roofW,0,glassZ0,mats.roof,'GS7 south ridge');
+    roofPanel(-roofW,roofW,glassZ1,roofD,mats.roof,'GS7 south eave');
+    roofPanel(-roofW,-glassX,glassZ0,glassZ1,mats.roof,'GS7 west skylight edge');
+    roofPanel(glassX,roofW,glassZ0,glassZ1,mats.roof,'GS7 east skylight edge');
+    const skylight = mats.atelierGlass.clone();
+    skylight.opacity = 0.67;
+    extraDisposables.push(skylight);
+    roofPanel(-glassX,glassX,glassZ0,glassZ1,skylight,'GS7 studio skylight');
+    const mullions = Math.max(2,Math.round(glassX*2/2.1));
+    for (let i=0;i<=mullions;i++) {
+      const x = -glassX+i*glassX*2/mullions;
+      roofPanel(x-0.032,x+0.032,glassZ0,glassZ1,mats.darkMetal,'GS7 skylight mullion',0.035);
+    }
+    for (const sign of [-1,1]) {
+      const geo = new THREE.BufferGeometry();
+      const x=sign*hw;
+      geo.setAttribute('position',new THREE.Float32BufferAttribute([
+        x,Y_ROOF,sign*hd,x,Y_ROOF,-sign*hd,x,Y_ROOF+ridgeH,0
+      ],3));
+      geo.computeVertexNormals();
+      extraDisposables.push(geo);
+      const gable = new THREE.Mesh(geo,mats.extTrim);
+      gable.castShadow = true;
+      kit.group.add(gable);
+    }
 
     return kit.finalize({ halfW: hw, halfD: hd, minY: 0, maxY: Y_ROOF, floorLevels: FLOORS });
   }

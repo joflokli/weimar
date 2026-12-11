@@ -84,7 +84,7 @@
       lat: 50.974790, lon: 11.328310,
       fallbackW: 44.8, fallbackD: 50.9, fallbackRot: -1.0654,
       archetype: 'unescoVelde',
-      wallColor: '#d9c59d', trimColor: '#efe2c2', roofType: 'barrelVault', roofColor: '#5c4c40',
+      wallColor: '#b8bcba', trimColor: '#d0d3d1', roofType: 'gable', roofColor: '#4c4440',
       floors: ['EG', 'ZG', '1.OG'],
       aboveGroundLevels: 2.5, floorH: 4.1,
       hasWalkableInterior: true,
@@ -103,7 +103,7 @@
       lat: 50.974551, lon: 11.329194,
       fallbackW: 93.0, fallbackD: 26.5, fallbackRot: 0.5012,
       archetype: 'unescoHaupt',
-      wallColor: '#ebd9a8', trimColor: '#f5ebd0', roofType: 'barrelVault', roofColor: '#b84d35',
+      wallColor: '#e5c872', trimColor: '#f4ead0', roofType: 'barrelVault', roofColor: '#b84a32',
       floors: ['KG', 'EG', '1.OG', '2.ZG', '2.OG'],
       aboveGroundLevels: 3.5, floorH: 4.1,
       hasWalkableInterior: true,
@@ -434,7 +434,7 @@
       lat: 50.977496, lon: 11.326788,
       fallbackW: 30, fallbackD: 34, fallbackRot: -0.22,
       archetype: 'limonaBrickTower',
-      wallColor: '#9c4b39', trimColor: '#30363c', roofType: 'flat', roofColor: '#565d63',
+      wallColor: '#ad5836', trimColor: '#c88c5c', roofType: 'flat', roofColor: '#3d434a',
       floors: ['KG', 'EG', '1.OG', '2.OG', '3.OG', '4.OG', '5.OG', '6.OG'],
       aboveGroundLevels: 7, floorH: 3.3,
       accessibility: { ramp: true, elevators: 1, accessibleWC: ['EG', '1.OG'], aed: true, restRoom: false, parking: 1, assemblyPoint: true }
@@ -834,7 +834,19 @@
 
     function regMat(m) { materials.push(m); return m; }
 
-    function getFacadeMaterial(spec, floorsCount) {
+    function getFacadeMaterial(spec, floorsCount, osmId) {
+      const denkmalApi = global.WeimarDenkmalTextures;
+      const denkmalSpec = spec.osmIds.includes(osmId) ? denkmalApi?.matchBuilding(osmId) : null;
+      if (denkmalSpec) {
+        const dKey = `denkmal_${denkmalSpec.id}`;
+        if (cache.has(dKey)) return cache.get(dKey);
+        const dTex = denkmalApi.createDenkmalFacadeTexture(THREE, denkmalSpec, aniso);
+        textures.push(dTex);
+        const dMat = regMat(new THREE.MeshStandardMaterial({ map: dTex, roughness: 0.84, metalness: 0.04 }));
+        dMat.userData.isDenkmalFullHeight = true;
+        cache.set(dKey, dMat);
+        return dMat;
+      }
       const key = `${spec.archetype}_${spec.wallColor}_${spec.trimColor}_${floorsCount}`;
       if (cache.has(key)) return cache.get(key);
 
@@ -1118,7 +1130,7 @@
     function pushQuad(ax, az, bx, bz, y0, y1, u0, u1, v0, v1) {
       const dx = bx - ax, dz = bz - az;
       const len = Math.hypot(dx, dz) || 1;
-      const nx = dz / len, nz = -dx / len;
+      const nx = -dz / len, nz = dx / len;
       // Two triangles
       pos.push(ax, y0, az, bx, y0, bz, bx, y1, bz);
       pos.push(ax, y0, az, bx, y1, bz, ax, y1, az);
@@ -1307,7 +1319,7 @@
     group.add(roofGroup);
   }
 
-  function addSignatureAccents(group, spec, orient, baseY, height, matPool) {
+  function addSignatureAccents(group, spec, orient, baseY, height, matPool, outer, groundY) {
     const accent = new THREE.Group();
     accent.position.set(orient.cx, baseY, orient.cz);
     accent.rotation.y = orient.angle;
@@ -1357,15 +1369,33 @@
       accent.add(mint);
     } else if (spec.archetype === 'limonaBrickTower') {
       // Limona (Steubenstraße 8): Rooftop glass pavilion crown + iconic oversized chair sculpture outside
-      const crown = new THREE.Mesh(new THREE.BoxGeometry(orient.spanU * 0.56, 3.8, orient.spanV * 0.48), matPool.shared.glass);
-      crown.position.set(0, height + 2.0, 0);
-      accent.add(crown);
-      const crownRoof = new THREE.Mesh(new THREE.BoxGeometry(orient.spanU * 0.62, 0.35, orient.spanV * 0.54), matPool.shared.darkSteel);
-      crownRoof.position.set(0, height + 4.05, 0);
-      accent.add(crownRoof);
-      // Giant Bauhaus Chair landmark on Steubenstraße forecourt
+      const ca = Math.cos(orient.angle), sa = Math.sin(orient.angle);
+      const toWorld = (x,z) => [orient.cx+x*ca+z*sa,orient.cz-x*sa+z*ca];
+      function inside(x,z) {
+        const [wx,wz] = toWorld(x,z);
+        let hit = false;
+        for (let i=0,j=outer.length-1;i<outer.length;j=i++) {
+          const a=outer[i], b=outer[j], y=-wz;
+          if ((a.y>y)!==(b.y>y) && wx<(b.x-a.x)*(y-a.y)/(b.y-a.y)+a.x) hit = !hit;
+        }
+        return hit;
+      }
+      let w = orient.spanU*0.56, d = orient.spanV*0.48;
+      const supported = () => [-1,0,1].every(x => [-1,0,1].every(z =>
+        inside(x*(w+0.65)/2,z*(d+0.65)/2)));
+      while (w>2 && d>2 && !supported()) { w*=0.82; d*=0.82; }
+      if (w>2 && d>2) {
+        const crown = new THREE.Mesh(new THREE.BoxGeometry(w,3.8,d),matPool.shared.glass);
+        crown.position.set(0,height+2.0,0);
+        accent.add(crown);
+        const crownRoof = new THREE.Mesh(new THREE.BoxGeometry(w+0.65,0.35,d+0.65),matPool.shared.darkSteel);
+        crownRoof.position.set(0,height+4.05,0);
+        accent.add(crownRoof);
+      }
       const chair = new THREE.Group();
-      chair.position.set(-hu * 0.35, 0, hv + 4.2);
+      const x=-hu*0.35, z=hv+4.2;
+      const [wx,wz]=toWorld(x,z);
+      chair.position.set(x,groundY(wx,wz)-baseY,z);
       const legPositions = [[-1.1, -1.1], [1.1, -1.1], [-1.1, 1.1], [1.1, 1.1]];
       for (const [lx, lz] of legPositions) {
         const leg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.6, 0.24), matPool.shared.chairYellow);
@@ -1608,10 +1638,13 @@
       plinthMesh.castShadow = true; plinthMesh.receiveShadow = true;
       bGroup.add(plinthMesh);
 
-      // 2. Photo-Matched Facade Walls
-      const facadeMat = matPool.getFacadeMaterial(spec, Math.round(spec.aboveGroundLevels));
-      const wallGeo = buildPolygonWallsGeo(outer, holes, yPlinthTop, yTop, 12.0, spec.floorH * 2);
-      const wallMesh = new THREE.Mesh(wallGeo, facadeMat);
+      // 2. Photo-Matched / Tokenized Facade Walls
+      const facadeMat = matPool.getFacadeMaterial(spec, Math.round(spec.aboveGroundLevels), osmBldg.id);
+      const isDenkmalFacade = facadeMat.userData.isDenkmalFullHeight;
+      const wallGeo = isDenkmalFacade
+        ? global.WeimarDenkmalTextures.buildPolygonWallsGeo(THREE,outer,holes,yPlinthTop,yTop,15)
+        : buildPolygonWallsGeo(outer,holes,yPlinthTop,yTop,12,spec.floorH*2);
+      const wallMesh = new THREE.Mesh(wallGeo,isDenkmalFacade ? [facadeMat,matPool.shared.trimLight] : facadeMat);
       wallMesh.castShadow = true; wallMesh.receiveShadow = true;
       bGroup.add(wallMesh);
 
@@ -1619,7 +1652,7 @@
       buildRoofForFootprint(bGroup, spec, outer, holes, orient, yTop, matPool);
 
       // 4. Building-Specific Signature Accents (towers, red entrance box, giant Limona chair, etc.)
-      addSignatureAccents(bGroup, spec, orient, baseY, height, matPool);
+      addSignatureAccents(bGroup, spec, orient, baseY, height, matPool, outer, groundY);
 
       // 5. Accessibility Layer (plaque, ramp, disabled parking, assembly point, toggleable badge)
       addAccessibilityElements(bGroup, overlayGroup, spec, orient, baseY, height, matPool, registerWalkableQuad);
