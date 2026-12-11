@@ -1528,7 +1528,11 @@ function detectExtraLandmark(tags, outer, b) {
 
   // Kasseturm (ONLY the real Goetheplatz 10 tower — removes all 5 trash clones!)
   if (name.includes('Kasseturm') || (street === 'Goetheplatz' && hnr === '10')) {
-    return { name: name || 'Kasseturm', style: 'kasseturm', height: 10.8, roof: 'cone', roofColor: '#a34c35', wall: '#e2d2a8', trim: '#9e5c4a', feature: 'kasseturm' };
+    return {
+      name: name || 'Kasseturm', style: 'kasseturm',
+      height: 14.2, upperStoreyHeight: 5.4, roofHeight: 6.0,
+      roof: 'cone', roofColor: '#a34c35', wall: '#e2d2a8', trim: '#9e5c4a', feature: 'kasseturm'
+    };
   }
 
   // mon ami (ONLY the main N-S building > 30 m long, excludes the smaller flank building!)
@@ -5277,56 +5281,187 @@ function buildGauforum(group, b, spec, fh) {
 function buildKasseturm(group, b, spec, fh) {
   const M = schlossMaterials();
   const bb = boundsOf(b.outer);
-  const h = b.height || 10.8;
+  const totalH = b.height; // Wall height shared with the footprint collider.
+  const h3 = spec.upperStoreyHeight;
+  const h = totalH - h3;
   const r = Math.max(5.5, Math.min(8.2, Math.max(bb.dx, bb.dy) * 0.5));
+  const r3 = r + 0.20; // The third storey is 0.40 m wider at the transition.
   const plinthDepth = Math.max(1.5, fh.avgY - fh.minY + 1.5);
 
-  // Warm cream-ochre medieval cylindrical tower plaster + upper ring of dark-wood windows (Photo 5!)
+  // 1st & 2nd level warm cream-ochre medieval cylindrical tower plaster
   const kasseTex = pxCanvasTex(128, 96, (ctx) => {
     ctx.fillStyle = '#e2d2a8'; ctx.fillRect(0, 0, 128, 96);
     for (let i = 0; i < 320; i++) {
       ctx.fillStyle = i % 3 === 0 ? '#d2c093' : (i % 3 === 1 ? '#ecdeb8' : '#dac89b');
       ctx.fillRect((i * 23) % 128, (i * 41) % 96, 3, 2);
     }
-    // Red-sandstone top cornice ring
-    ctx.fillStyle = '#9e5846'; ctx.fillRect(0, 0, 128, 4);
-    ctx.fillStyle = '#b56c58'; ctx.fillRect(0, 4, 128, 2);
+    // Subtle overhang shadow under the cantilevered 3rd level
+    ctx.fillStyle = '#bba87d'; ctx.fillRect(0, 0, 128, 3);
     // Stone base band
     ctx.fillStyle = '#c4b89c'; ctx.fillRect(0, 84, 128, 12);
-    // Ring of upper rectangular club/tower windows
+    // 2nd-level ring of rectangular dark-wood tower windows
     for (let x = 8; x < 120; x += 20) {
-      drawPixelWindow(ctx, x, 11, 9, 15, { panesY: 3, frame: '#8a6f52', glass: '#262b30', sash: '#6e523a' });
+      drawPixelWindow(ctx, x, 14, 9, 15, { panesY: 3, frame: '#8a6f52', glass: '#262b30', sash: '#6e523a' });
     }
     // Iconic small arched barred ground window (Photo 5)
     drawPixelWindow(ctx, 56, 56, 11, 14, { panesY: 3, arch: true, frame: '#b56c58', glass: '#1c2024', sash: '#5a4a3f' });
   });
 
   const cylMat = new THREE.MeshLambertMaterial({ map: kasseTex });
-  const cyl = new THREE.Mesh(new THREE.CylinderGeometry(r, r + 0.15, h + plinthDepth, 24), cylMat);
+  const cyl = new THREE.Mesh(new THREE.CylinderGeometry(r, r + 0.15, h + plinthDepth, 28), cylMat);
   cyl.position.set(bb.cx, (h - plinthDepth) / 2, -bb.cy);
   cyl.castShadow = cyl.receiveShadow = true;
   group.add(cyl);
 
-  // Red-sandstone moulded cornice ring
-  const ring = new THREE.Mesh(new THREE.CylinderGeometry(r + 0.35, r + 0.25, 0.5, 24), M.redSandstone);
-  ring.position.set(bb.cx, h - 0.1, -bb.cy);
+  // Bevelled sandstone corbel transition ring carrying the +40 cm wider 3rd level
+  const corbelRing = new THREE.Mesh(new THREE.CylinderGeometry(r3 + 0.04, r - 0.02, 0.36, 28), M.trimLight);
+  corbelRing.position.set(bb.cx, h - 0.14, -bb.cy);
+  corbelRing.castShadow = corbelRing.receiveShadow = true;
+  group.add(corbelRing);
+
+  // 3rd-level plaster texture (matching cream-ochre + upper club windows + top sandstone frieze)
+  const kasseTex3 = pxCanvasTex(128, 48, (ctx) => {
+    ctx.fillStyle = '#e5d6ae'; ctx.fillRect(0, 0, 128, 48);
+    for (let i = 0; i < 180; i++) {
+      ctx.fillStyle = i % 3 === 0 ? '#d5c497' : (i % 3 === 1 ? '#efe2be' : '#ddc99d');
+      ctx.fillRect((i * 19) % 128, (i * 29) % 48, 3, 2);
+    }
+    ctx.fillStyle = '#9e5846'; ctx.fillRect(0, 0, 128, 4);
+    ctx.fillStyle = '#b56c58'; ctx.fillRect(0, 4, 128, 2);
+    ctx.fillStyle = '#c5b48c'; ctx.fillRect(0, 44, 128, 4);
+    for (let x = 8; x < 120; x += 20) {
+      drawPixelWindow(ctx, x, 13, 9, 20, { panesY: 3, frame: '#7d6146', glass: '#23282d', sash: '#634933' });
+    }
+  });
+  const cyl3Mat = new THREE.MeshLambertMaterial({ map: kasseTex3 });
+  const cyl3 = new THREE.Mesh(new THREE.CylinderGeometry(r3, r3, h3, 28), cyl3Mat);
+  cyl3.position.set(bb.cx, h + h3 / 2, -bb.cy);
+  cyl3.castShadow = cyl3.receiveShadow = true;
+  group.add(cyl3);
+
+  // Red-sandstone moulded cornice ring adjusted to the wider 3rd level
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(r3 + 0.34, r3 + 0.22, 0.48, 28), M.redSandstone);
+  ring.position.set(bb.cx, totalH - 0.10, -bb.cy);
+  ring.castShadow = ring.receiveShadow = true;
   group.add(ring);
 
-  // Steep conical red-terracotta clay-tile roof + iron weathervane (Photo 5!)
-  const coneH = 7.4;
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(r + 0.55, coneH, 24), M.roof);
-  roof.position.set(bb.cx, h + coneH / 2, -bb.cy);
+  // Conical clay-tile roof overhanging the third storey.
+  const coneH = spec.roofHeight;
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(r3 + 0.65, coneH, 28), M.roof);
+  roof.position.set(bb.cx, totalH + coneH / 2, -bb.cy);
   roof.castShadow = true;
   group.add(roof);
 
-  const vane = new THREE.Mesh(new THREE.BoxGeometry(0.10, 2.0, 0.10), M.frameDark);
-  vane.position.set(bb.cx, h + coneH + 0.9, -bb.cy);
-  group.add(vane);
-  const arrow = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.18, 0.08), M.frameDark);
-  arrow.position.set(bb.cx, h + coneH + 1.4, -bb.cy);
-  group.add(arrow);
+  // Wrought-iron Wetterhahn (weathercock) atop the conical roof apex
+  const apexY = totalH + coneH;
+  const wetterGroup = new THREE.Group();
+  wetterGroup.position.set(bb.cx, apexY, -bb.cy);
+  wetterGroup.rotation.y = 0.55; // angled gracefully across Goetheplatz
 
-  // 3 projecting stone corbel brackets (visible on right side of tower in Photo 5!)
+  const ironFinialMat = new THREE.MeshStandardMaterial({ color: 0x24282d, roughness: 0.36, metalness: 0.72 });
+  const copperOrbMat = new THREE.MeshStandardMaterial({ color: 0xb98c3c, roughness: 0.34, metalness: 0.74 });
+
+  // Apex collar + spire rod + gilded finial orb
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.34, 0.36, 12), ironFinialMat);
+  collar.position.y = -0.06;
+  wetterGroup.add(collar);
+  const spireRod = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.052, 2.05, 8), ironFinialMat);
+  spireRod.position.y = 0.98;
+  wetterGroup.add(spireRod);
+  const orb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 8), copperOrbMat);
+  orb.position.y = 0.46;
+  wetterGroup.add(orb);
+
+  // Delicate lower cardinal pointer arms (clearly weathervane, not a church cross)
+  for (const ang of [0, Math.PI / 2]) {
+    const cArm = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.92, 6), ironFinialMat);
+    cArm.rotation.z = Math.PI / 2;
+    cArm.rotation.y = ang;
+    cArm.position.y = 0.88;
+    wetterGroup.add(cArm);
+    for (const s of [-1, 1]) {
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.036, 6, 5), copperOrbMat);
+      tip.position.set(Math.cos(ang) * s * 0.47, 0.88, -Math.sin(ang) * s * 0.47);
+      wetterGroup.add(tip);
+    }
+  }
+
+  // Horizontal arrow bar with triangular arrowhead (+X) & swallowtail fin (-X)
+  const arrowY = 1.56;
+  const arrowBar = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.055, 0.04), ironFinialMat);
+  arrowBar.position.set(0.04, arrowY, 0);
+  wetterGroup.add(arrowBar);
+  const arrowHeadShape = new THREE.Shape();
+  arrowHeadShape.moveTo(0, -0.14);
+  arrowHeadShape.lineTo(0.32, 0);
+  arrowHeadShape.lineTo(0, 0.14);
+  arrowHeadShape.lineTo(0.07, 0);
+  arrowHeadShape.closePath();
+  const arrowHeadGeo = new THREE.ExtrudeGeometry(arrowHeadShape, { depth: 0.04, bevelEnabled: false });
+  arrowHeadGeo.translate(0, 0, -0.02);
+  const arrowHead = new THREE.Mesh(arrowHeadGeo, ironFinialMat);
+  arrowHead.position.set(0.68, arrowY, 0);
+  wetterGroup.add(arrowHead);
+
+  const fletchShape = new THREE.Shape();
+  fletchShape.moveTo(0, 0);
+  fletchShape.lineTo(-0.32, 0.16);
+  fletchShape.lineTo(-0.22, 0);
+  fletchShape.lineTo(-0.32, -0.16);
+  fletchShape.closePath();
+  const fletchGeo = new THREE.ExtrudeGeometry(fletchShape, { depth: 0.04, bevelEnabled: false });
+  fletchGeo.translate(0, 0, -0.02);
+  const fletch = new THREE.Mesh(fletchGeo, ironFinialMat);
+  fletch.position.set(-0.58, arrowY, 0);
+  wetterGroup.add(fletch);
+
+  // Sculpted 3D Wetterhahn (rooster) silhouette perched proudly atop the arrow bar
+  const hahnShape = new THREE.Shape();
+  hahnShape.moveTo(-0.08, 0.00);
+  hahnShape.lineTo(-0.02, 0.00);
+  hahnShape.lineTo(0.02, 0.18);
+  hahnShape.lineTo(0.12, 0.18);
+  hahnShape.lineTo(0.14, 0.00);
+  hahnShape.lineTo(0.20, 0.00);
+  hahnShape.lineTo(0.20, 0.22);
+  hahnShape.lineTo(0.34, 0.34); // puffed breast
+  hahnShape.lineTo(0.40, 0.52); // neck front
+  hahnShape.lineTo(0.46, 0.56); // wattle
+  hahnShape.lineTo(0.44, 0.62);
+  hahnShape.lineTo(0.60, 0.66); // beak tip
+  hahnShape.lineTo(0.45, 0.72); // upper beak
+  hahnShape.lineTo(0.47, 0.80); // comb front
+  hahnShape.lineTo(0.41, 0.86); // comb peak 1
+  hahnShape.lineTo(0.37, 0.79);
+  hahnShape.lineTo(0.32, 0.87); // comb peak 2
+  hahnShape.lineTo(0.28, 0.78);
+  hahnShape.lineTo(0.23, 0.82); // comb back
+  hahnShape.lineTo(0.24, 0.66); // nape
+  hahnShape.lineTo(0.16, 0.50); // back
+  hahnShape.lineTo(-0.10, 0.48);
+  // Sweeping arched rooster tail plumes
+  hahnShape.lineTo(-0.26, 0.78);
+  hahnShape.lineTo(-0.48, 0.84);
+  hahnShape.lineTo(-0.62, 0.66);
+  hahnShape.lineTo(-0.46, 0.70);
+  hahnShape.lineTo(-0.34, 0.58);
+  hahnShape.lineTo(-0.56, 0.56);
+  hahnShape.lineTo(-0.64, 0.38);
+  hahnShape.lineTo(-0.42, 0.44);
+  hahnShape.lineTo(-0.24, 0.32);
+  hahnShape.lineTo(-0.08, 0.22);
+  hahnShape.closePath();
+
+  const hahnGeo = new THREE.ExtrudeGeometry(hahnShape, { depth: 0.06, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.01, bevelSegments: 2 });
+  hahnGeo.translate(0, 0, -0.03);
+  const wetterhahn = new THREE.Mesh(hahnGeo, ironFinialMat);
+  wetterhahn.position.set(0, arrowY + 0.02, 0);
+  wetterGroup.add(wetterhahn);
+
+  wetterGroup.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  group.add(wetterGroup);
+
+  // 3 projecting stone corbel brackets on lower shaft (visible on right side of tower in Photo 5!)
   for (let i = 0; i < 3; i++) {
     const a = -0.3 + i * 0.22;
     const corb = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.45, 1.1), M.trimLight);
