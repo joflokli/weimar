@@ -2728,6 +2728,95 @@ function createWeimarLamborghini(input) {
     rr: ['wheel_rr']
   };
 
+  // Altstadt-Rundfahrt ab Marktplatz.
+  const MARKTPLATZ_ALTSTADT_ROUTE = {
+    startPosition: {"lat": 50.9795, "lon": 11.32976},
+    closedLoop: true,
+    stops: [
+      {"id": "__carriage_start__", "name": "Marktplatz", "lat": 50.9795, "lon": 11.32976, "dirX": 0.9872, "dirZ": -0.1596, "waypointsToNext": [
+        {"lat": 50.97959, "lon": 11.3297865},
+        {"lat": 50.9796226, "lon": 11.330161},
+        {"lat": 50.9796585, "lon": 11.3305962},
+        {"lat": 50.9797202, "lon": 11.3308139},
+        {"lat": 50.9798313, "lon": 11.3311475},
+        {"lat": 50.979865, "lon": 11.3312687},
+        {"lat": 50.979892, "lon": 11.331365}
+      ]},
+      {"id": "kutschen_halt_1", "name": "Stadtschloss", "lat": 50.9796989, "lon": 11.3316544, "dirX": 0.171, "dirZ": 0.9853, "waypointsToNext": [
+        {"lat": 50.9795279, "lon": 11.331675},
+        {"lat": 50.9793982, "lon": 11.3316472},
+        {"lat": 50.9791142, "lon": 11.3316138},
+        {"lat": 50.9790003, "lon": 11.3316333},
+        {"lat": 50.9788618, "lon": 11.3317363},
+        {"lat": 50.9787536, "lon": 11.3318685},
+        {"lat": 50.9786372, "lon": 11.3319667}
+      ]},
+      {"id": "kutschen_halt_3", "name": "Herzogin Anna Amalia Bibliothek", "lat": 50.9785103, "lon": 11.331982, "dirX": 0.1443, "dirZ": 0.9895, "waypointsToNext": [
+        {"lat": 50.978088, "lon": 11.3321217},
+        {"lat": 50.9780687, "lon": 11.3315585},
+        {"lat": 50.9781783, "lon": 11.3309599},
+        {"lat": 50.9782808, "lon": 11.33032}
+      ]},
+      {"id": "kutschen_halt_4", "name": "Frauenplan", "lat": 50.978444, "lon": 11.3292852, "dirX": -0.9663, "dirZ": -0.2575, "waypointsToNext": [
+        {"lat": 50.9784605, "lon": 11.329168},
+        {"lat": 50.9785335, "lon": 11.3291965},
+        {"lat": 50.9786222, "lon": 11.3292268},
+        {"lat": 50.9786649, "lon": 11.328863},
+        {"lat": 50.9787379, "lon": 11.3282405},
+        {"lat": 50.9787817, "lon": 11.3278999},
+        {"lat": 50.9788232, "lon": 11.3275503},
+        {"lat": 50.9788659, "lon": 11.3274594},
+        {"lat": 50.9790678, "lon": 11.3272287},
+        {"lat": 50.9791927, "lon": 11.327112},
+        {"lat": 50.9793417, "lon": 11.326984},
+        {"lat": 50.9795801, "lon": 11.3267501},
+        {"lat": 50.9795752, "lon": 11.3266615},
+        {"lat": 50.979537, "lon": 11.3265545},
+        {"lat": 50.979546, "lon": 11.3263868},
+        {"lat": 50.9796976, "lon": 11.3262299},
+        {"lat": 50.9797414, "lon": 11.3261746}
+      ]},
+      {"id": "kutschen_halt_5", "name": "Theaterplatz", "lat": 50.9797726, "lon": 11.326111, "dirX": 0.8444, "dirZ": -0.5357, "waypointsToNext": [
+        {"lat": 50.979837, "lon": 11.3262987},
+        {"lat": 50.9798692, "lon": 11.3263771},
+        {"lat": 50.979941, "lon": 11.3265283},
+        {"lat": 50.9800139, "lon": 11.3266338},
+        {"lat": 50.9800409, "lon": 11.3266837},
+        {"lat": 50.980057, "lon": 11.326769},
+        {"lat": 50.9801256, "lon": 11.3270123},
+        {"lat": 50.9802053, "lon": 11.3273262}
+      ]},
+      {"id": "kutschen_halt_6", "name": "Donndorfbrunnen", "lat": 50.9802669, "lon": 11.3275435, "dirX": 0.8602, "dirZ": -0.51, "waypointsToNext": [
+        {"lat": 50.9806512, "lon": 11.328508},
+        {"lat": 50.9809119, "lon": 11.329126}
+      ]},
+      {"id": "kutschen_halt_7", "name": "Herderplatz", "lat": 50.9809222, "lon": 11.329299, "dirX": 0.98, "dirZ": -0.199, "waypointsToNext": [
+        {"lat": 50.9809541, "lon": 11.3297862},
+        {"lat": 50.9811215, "lon": 11.3299061},
+        {"lat": 50.9811923, "lon": 11.3306553},
+        {"lat": 50.9812043, "lon": 11.3310701},
+        {"lat": 50.9811852, "lon": 11.3312966}
+      ]},
+      {"id": "kutschen_halt_8", "name": "Marstall", "lat": 50.9811964, "lon": 11.3314437, "dirX": 0.0351, "dirZ": 0.9994, "waypointsToNext": [
+        {"lat": 50.9810405, "lon": 11.3313489},
+        {"lat": 50.9807865, "lon": 11.3311379},
+        {"lat": 50.9804185, "lon": 11.3307948},
+        {"lat": 50.9802283, "lon": 11.3304327},
+        {"lat": 50.980128, "lon": 11.3301265},
+        {"lat": 50.9800589, "lon": 11.3297024},
+        {"lat": 50.9799808, "lon": 11.329272},
+        {"lat": 50.9798928, "lon": 11.3292963},
+        {"lat": 50.9796422, "lon": 11.329307},
+        {"lat": 50.979547, "lon": 11.3293694},
+        {"lat": 50.9794809, "lon": 11.32938},
+        {"lat": 50.979427, "lon": 11.32953},
+        {"lat": 50.979418, "lon": 11.329691},
+        {"lat": 50.979429, "lon": 11.329747},
+        {"lat": 50.979455, "lon": 11.329767}
+      ]},
+    ]
+  };
+
   const WEIMAR_CARRIAGE_DEFS = [
     {
       id: 'carriage_victoria_eisfeld',
@@ -2811,6 +2900,7 @@ function createWeimarLamborghini(input) {
     },
     {
       id: 'carriage_landauer_markt',
+      defaultRoute: MARKTPLATZ_ALTSTADT_ROUTE,
       name: 'Weimarer Gala-Landauer',
       locationName: 'Markt (Marktplatz)',
       isCarriage: true,
@@ -2920,18 +3010,26 @@ function createWeimarLamborghini(input) {
         (Array.isArray(stop.waypointsToNext) && stop.waypointsToNext.every(validCarriagePoint))));
   }
 
-  function loadStoredCarriageRoutes() {
+  function readCarriageRouteOverrides() {
     try {
-      const data = JSON.parse(localStorage.getItem(CARRIAGE_ROUTE_STORAGE_KEY) || '{}');
-      return new Map(WEIMAR_CARRIAGE_DEFS.flatMap(({ id }) => {
-        const route = data[id];
-        return validCarriageStops(route?.stops)
-          ? [[id, { stops: cloneStops(route.stops), closedLoop: route.closedLoop !== false,
-            startPosition:validCarriagePoint(route.startPosition) ? route.startPosition : undefined }]] : [];
-      }));
-    } catch (_) {
-      return new Map();
-    }
+      const saved = JSON.parse(localStorage.getItem(CARRIAGE_ROUTE_STORAGE_KEY) || '{}');
+      if (saved && typeof saved === 'object' && !Array.isArray(saved)) return saved;
+    } catch (_) {}
+    return {};
+  }
+
+  function loadStoredCarriageRoutes() {
+    const saved = readCarriageRouteOverrides();
+    return new Map(WEIMAR_CARRIAGE_DEFS.flatMap(({ id, defaultRoute }) => {
+      const route = saved[id];
+      if (route === null && defaultRoute) return [[id, null]];
+      const selected = validCarriageStops(route?.stops) ? route : defaultRoute;
+      return selected ? [[id, {
+        stops: cloneStops(selected.stops),
+        closedLoop: selected.closedLoop !== false,
+        startPosition: validCarriagePoint(selected.startPosition) ? { ...selected.startPosition } : undefined
+      }]] : [];
+    }));
   }
 
   function routeIndex(index, length, closedLoop) {
@@ -4097,7 +4195,7 @@ function createWeimarLamborghini(input) {
     const carriageRoutes = loadStoredCarriageRoutes();
     const carriageTracks = new Map();
     for (const [id, route] of carriageRoutes) {
-      carriageTracks.set(id, buildCarriagePolyline(route.stops, lastLlToXZ, route.closedLoop));
+      if (route) carriageTracks.set(id, buildCarriagePolyline(route.stops, lastLlToXZ, route.closedLoop));
     }
     let carriageModalCar = null;
     let carriageModalEl = null;
@@ -4522,9 +4620,12 @@ function createWeimarLamborghini(input) {
       return carriageTracks.get(id) || [];
     }
 
-    function persistCarriageRoutes() {
+    function persistCarriageRoute(id) {
       try {
-        localStorage.setItem(CARRIAGE_ROUTE_STORAGE_KEY, JSON.stringify(Object.fromEntries(carriageRoutes)));
+        const saved = readCarriageRouteOverrides();
+        if (carriageRoutes.has(id)) saved[id] = carriageRoutes.get(id);
+        else delete saved[id];
+        localStorage.setItem(CARRIAGE_ROUTE_STORAGE_KEY, JSON.stringify(saved));
       } catch (_) {}
     }
 
@@ -4558,7 +4659,7 @@ function createWeimarLamborghini(input) {
       if (track.length < 2) return false;
       carriageRoutes.set(id, route);
       carriageTracks.set(id, track);
-      persistCarriageRoutes();
+      persistCarriageRoute(id);
       if (active?.id === id && active.occupancy === 'passenger') {
         active.routeIdx = findNearestPolylineIdx(active);
         active.dwellTimer = 0;
@@ -4569,10 +4670,12 @@ function createWeimarLamborghini(input) {
     }
 
     function resetCarriageRoute(id) {
-      carriageRoutes.delete(id);
+      const car = cars.find(item => item.isCarriage && item.id === id);
+      if (car?.def.defaultRoute) carriageRoutes.set(id, null);
+      else carriageRoutes.delete(id);
       carriageTracks.delete(id);
       if (active?.id === id && active.occupancy === 'passenger') active.speed = 0;
-      persistCarriageRoutes();
+      persistCarriageRoute(id);
     }
 
     function findCarriageParking(car, start, yaw) {
