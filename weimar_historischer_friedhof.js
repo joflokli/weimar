@@ -1657,12 +1657,54 @@
         // Recessed dark interior vitrine + white marble recumbent effigy + protective glass pane!
         b.addBox(m.darkGranite, -1.08, +1.08, 1.52, 2.38, -0.18, +0.22);
         b.addBox(m.whiteMarble, -0.92, +0.92, 1.54, 1.72, -0.04, +0.20); // stone bier
-        b.addCenteredBox(m.whiteMarble, -0.10, 1.82, +0.08, 1.48, 0.22, 0.34, 0, 0, 0.04); // recumbent figure!
-        const headG = new THREE.SphereGeometry(0.14, 12, 10);
-        disposables.push(headG);
-        const hm = new THREE.Mesh(headG, m.whiteMarble);
-        hm.position.set(-0.72, 1.88, +0.08);
-        tg.add(hm);
+        const fkStatueBuilder = (typeof window !== 'undefined') && (
+          window.buildFigurenkammerStatue ||
+          (window.WeimarFigurenkammerEngine && window.WeimarFigurenkammerEngine.buildFigurenkammerStatue)
+        );
+        if (typeof fkStatueBuilder === 'function') {
+          const almaEffigy = fkStatueBuilder(THREE, {
+            id: 'alma_von_goethe_effigy',
+            material: m.whiteMarble,
+            targetHeight: 1.36,
+            spec: {
+              frame: 'feminine',
+              coatKind: 'empire',
+              under: 'chemise',
+              legs: 'skirt',
+              shoes: 'slippers',
+              hairStyle: 'updo',
+              headwear: 'none',
+              neckwear: 'none',
+              wrap: 'none',
+              face: 'none',
+              prop: 'none'
+            },
+            pose: {
+              armL: { x: -0.78, y: 0.25, z: 0.36 },
+              armR: { x: -0.78, y: -0.25, z: -0.36 }
+            }
+          });
+          // Recline horizontally on her back along the stone bier (head toward -X, feet toward +X, face up +Y)
+          almaEffigy.rotation.order = 'YXZ';
+          almaEffigy.rotation.set(-Math.PI / 2, Math.PI / 2, 0);
+          almaEffigy.updateMatrixWorld(true);
+          const eb = new THREE.Box3().setFromObject(almaEffigy);
+          const ecx = (eb.min.x + eb.max.x) * 0.5;
+          const ecz = (eb.min.z + eb.max.z) * 0.5;
+          // Center cleanly over stone bier (x = 0, top y = 1.72, strictly behind vitrine glass at z = +0.24)
+          almaEffigy.position.set(-ecx, 1.72 - eb.min.y, 0.01 - ecz);
+          tg.add(almaEffigy);
+          if (almaEffigy.userData && typeof almaEffigy.userData.dispose === 'function') {
+            disposables.push({ dispose: almaEffigy.userData.dispose });
+          }
+        } else {
+          b.addCenteredBox(m.whiteMarble, -0.10, 1.82, +0.08, 1.48, 0.22, 0.34, 0, 0, 0.04); // recumbent figure!
+          const headG = new THREE.SphereGeometry(0.14, 12, 10);
+          disposables.push(headG);
+          const hm = new THREE.Mesh(headG, m.whiteMarble);
+          hm.position.set(-0.72, 1.88, +0.08);
+          tg.add(hm);
+        }
         b.addBox(m.vitrineGlass, -1.06, +1.06, 1.54, 2.36, +0.24, +0.28); // vitrine glass
         // Flanking inscribed dark slate tablets
         for (const [px, py] of [[-2.02, 2.02], [-2.02, 1.55], [-2.02, 1.05], [+2.02, 1.95], [+2.02, 1.25]]) {

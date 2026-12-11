@@ -2065,12 +2065,46 @@ function buildHerderkirche(group, b, spec, wallMat, fh) {
     const ped = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.1, 1.8), trimMat);
     ped.position.set(hx, 1.05, hz);
     group.add(ped);
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.44, 1.85, 8), bronzeMat);
-    body.position.set(hx, 3.0, hz);
-    group.add(body);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), bronzeMat);
-    head.position.set(hx, 4.1, hz);
-    group.add(head);
+    const fkStatueBuilder = window.buildFigurenkammerStatue || (window.WeimarFigurenkammerEngine && window.WeimarFigurenkammerEngine.buildFigurenkammerStatue);
+    if (typeof fkStatueBuilder === 'function') {
+      const herderBronzeMat = new THREE.MeshStandardMaterial({ color: 0x354239, roughness: 0.44, metalness: 0.62 });
+      const herderStatue = fkStatueBuilder(THREE, {
+        id: 'herder_denkmal',
+        material: herderBronzeMat,
+        targetHeight: 2.30,
+        spec: {
+          frame: 'masculine',
+          coatKind: 'goethe',
+          under: 'waistcoat',
+          neckwear: 'jabot',
+          wrap: 'capelet',
+          legs: 'breeches',
+          shoes: 'buckled',
+          hairStyle: 'curls',
+          headwear: 'none',
+          face: 'none',
+          prop: 'book'
+        },
+        pose: {
+          torso: { y: 0.05 },
+          head: { x: 0.04, y: -0.06 },
+          armL: { x: -0.34, y: 0.12, z: 0.04 },
+          armR: { x: -0.62, y: -0.22, z: -0.16 },
+          legL: { x: -0.08 },
+          legR: { x: 0.10 }
+        }
+      });
+      herderStatue.position.set(hx, 2.10, hz);
+      herderStatue.rotation.y = 0; // faces South (+Z) across Herderplatz
+      group.add(herderStatue);
+    } else {
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.44, 1.85, 8), bronzeMat);
+      body.position.set(hx, 3.0, hz);
+      group.add(body);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), bronzeMat);
+      head.position.set(hx, 4.1, hz);
+      group.add(head);
+    }
     const rail = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.7, 3.2), ironMat);
     rail.position.set(hx, 0.35, hz);
     group.add(rail);
@@ -6004,42 +6038,112 @@ function buildDNT(group, b, spec, fh) {
     mon.add(fl);
   }
 
-  const buildPoet = (zPos, tall, isGoethe) => {
-    const p = new THREE.Group();
-    p.position.set(0, 3.78, zPos);
-    for (const lz of [-0.16, 0.16]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 1.15, 7), patinaDark);
-      leg.position.set(0, 0.58, lz);
-      p.add(leg);
-    }
-    const coat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.35, 0.62), patinaMat);
-    coat.position.set(-0.04, 1.45, 0);
-    p.add(coat);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 9, 7), patinaMat);
-    head.position.set(0.02, 2.35 + (tall ? 0.12 : 0), 0);
-    p.add(head);
-    const outerArm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.85, 0.18), patinaMat);
-    outerArm.position.set(0.12, 1.62, isGoethe ? 0.36 : -0.36);
-    outerArm.rotation.z = 0.25;
-    p.add(outerArm);
-    const innerArm = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.17, 0.17), patinaMat);
-    innerArm.position.set(0.24, 1.72, isGoethe ? -0.25 : 0.25);
-    p.add(innerArm);
-    if (!isGoethe) {
-      const scroll = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.52, 6), patinaMat);
-      scroll.rotation.x = Math.PI / 2;
-      scroll.position.set(0.26, 1.25, -0.42);
-      p.add(scroll);
-    }
-    p.traverse(o => { if (o.isMesh) o.castShadow = true; });
-    return p;
-  };
-  mon.add(buildPoet( 0.44, false, true));
-  mon.add(buildPoet(-0.44, true,  false));
-  const wreath = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.055, 6, 12), patinaDark);
-  wreath.rotation.y = Math.PI / 2;
-  wreath.position.set(0.48, 5.48, 0);
-  mon.add(wreath);
+  const fkPoetBuilder = window.buildFigurenkammerStatue || (window.WeimarFigurenkammerEngine && window.WeimarFigurenkammerEngine.buildFigurenkammerStatue);
+  if (typeof fkPoetBuilder === 'function') {
+    const poetBronzeMat = new THREE.MeshStandardMaterial({ color: 0x457569, roughness: 0.46, metalness: 0.58 });
+    const goetheStatue = fkPoetBuilder(THREE, {
+      id: 'goethe_denkmal',
+      material: poetBronzeMat,
+      targetHeight: 2.42,
+      spec: {
+        frame: 'masculine',
+        coatKind: 'goethe',
+        under: 'waistcoat',
+        neckwear: 'cravat',
+        legs: 'breeches',
+        shoes: 'buckled',
+        hairStyle: 'curls',
+        headwear: 'none',
+        wrap: 'none',
+        face: 'none',
+        prop: 'none'
+      },
+      pose: {
+        torso: { y: 0.04 },
+        head: { y: -0.06 },
+        armR: { x: -1.10, y: -0.26, z: -0.08 },
+        armL: { x: -0.18, z: -0.08 },
+        legL: { x: -0.06 },
+        legR: { x: 0.10 }
+      }
+    });
+    goetheStatue.position.set(0, 3.79, 0.44);
+    goetheStatue.rotation.y = Math.PI / 2; // faces East (+X) across Theaterplatz
+    mon.add(goetheStatue);
+
+    const schillerStatue = fkPoetBuilder(THREE, {
+      id: 'schiller_denkmal',
+      material: poetBronzeMat,
+      targetHeight: 2.54,
+      spec: {
+        frame: 'masculine',
+        coatKind: 'redingote',
+        under: 'waistcoat',
+        neckwear: 'jabot',
+        legs: 'trousers',
+        shoes: 'boots',
+        hairStyle: 'long',
+        headwear: 'none',
+        wrap: 'none',
+        face: 'none',
+        prop: 'letters'
+      },
+      pose: {
+        torso: { y: -0.05 },
+        head: { x: -0.04, y: 0.06 },
+        armL: { x: -1.14, y: 0.26, z: 0.08 },
+        armR: { x: -0.42, y: 0.06, z: 0.08 },
+        legL: { x: 0.10 },
+        legR: { x: -0.08 }
+      }
+    });
+    schillerStatue.position.set(0, 3.79, -0.44);
+    schillerStatue.rotation.y = Math.PI / 2; // faces East (+X) across Theaterplatz
+    mon.add(schillerStatue);
+
+    const wreath = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.055, 8, 16), poetBronzeMat);
+    wreath.rotation.y = Math.PI / 2;
+    wreath.position.set(0.56, 5.44, 0);
+    wreath.castShadow = true;
+    mon.add(wreath);
+  } else {
+    const buildPoet = (zPos, tall, isGoethe) => {
+      const p = new THREE.Group();
+      p.position.set(0, 3.78, zPos);
+      for (const lz of [-0.16, 0.16]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 1.15, 7), patinaDark);
+        leg.position.set(0, 0.58, lz);
+        p.add(leg);
+      }
+      const coat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.35, 0.62), patinaMat);
+      coat.position.set(-0.04, 1.45, 0);
+      p.add(coat);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 9, 7), patinaMat);
+      head.position.set(0.02, 2.35 + (tall ? 0.12 : 0), 0);
+      p.add(head);
+      const outerArm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.85, 0.18), patinaMat);
+      outerArm.position.set(0.12, 1.62, isGoethe ? 0.36 : -0.36);
+      outerArm.rotation.z = 0.25;
+      p.add(outerArm);
+      const innerArm = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.17, 0.17), patinaMat);
+      innerArm.position.set(0.24, 1.72, isGoethe ? -0.25 : 0.25);
+      p.add(innerArm);
+      if (!isGoethe) {
+        const scroll = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.52, 6), patinaMat);
+        scroll.rotation.x = Math.PI / 2;
+        scroll.position.set(0.26, 1.25, -0.42);
+        p.add(scroll);
+      }
+      p.traverse(o => { if (o.isMesh) o.castShadow = true; });
+      return p;
+    };
+    mon.add(buildPoet( 0.44, false, true));
+    mon.add(buildPoet(-0.44, true,  false));
+    const wreath = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.055, 6, 12), patinaDark);
+    wreath.rotation.y = Math.PI / 2;
+    wreath.position.set(0.48, 5.48, 0);
+    mon.add(wreath);
+  }
 
   rBox(monX - 1.6, midAudZ - 1.7, monX + 1.6, midAudZ + 1.7, baseY + plazaY + 4.0);
 
@@ -6760,14 +6864,52 @@ function buildRathaus(group, b, spec, fh) {
   fPedCap.position.y = 2.34;
   neptun.add(fPedCap);
 
-  const nLegs = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.46, 1.15, 8), sandMat);
-  nLegs.position.y = 3.0; nLegs.castShadow = true; neptun.add(nLegs);
-  const nTorso = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.0, 0.46), sandMat);
-  nTorso.position.y = 3.95; nTorso.castShadow = true; neptun.add(nTorso);
-  const nHead = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 6), sandMat);
-  nHead.position.y = 4.68; neptun.add(nHead);
-  const nCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.18, 8), goldCrown);
-  nCrown.position.y = 4.94; neptun.add(nCrown);
+  // Neptun-Statue als statischer einfarbiger Sandstein-Figurenkammer-NPC + Dreizack, Triton & Wasserstrahl
+  const fkNeptunBuilder = window.buildFigurenkammerStatue || (window.WeimarFigurenkammerEngine && window.WeimarFigurenkammerEngine.buildFigurenkammerStatue);
+  if (typeof fkNeptunBuilder === 'function') {
+    const neptunStoneMat = new THREE.MeshStandardMaterial({ color: 0xc2b396, roughness: 0.84, metalness: 0.04 });
+    const neptunStatue = fkNeptunBuilder(THREE, {
+      id: 'neptun_marktplatz',
+      material: neptunStoneMat,
+      targetHeight: 2.38,
+      spec: {
+        frame: 'masculine',
+        coatKind: 'none',
+        under: 'none',
+        wrap: 'sarong',
+        legs: 'shorts',
+        shoes: 'barefoot',
+        hairStyle: 'long',
+        headwear: 'none',
+        neckwear: 'none',
+        face: 'beard',
+        prop: 'none'
+      },
+      pose: {
+        torso: { y: -0.06 },
+        head: { x: 0.05, y: 0.06 },
+        armL: { x: -1.16, y: -0.14, z: -0.32 },
+        armR: { x: -0.45, y: 0.12, z: 0.22 },
+        legL: { x: -0.10, z: 0.06 },
+        legR: { x: 0.12, z: -0.06 }
+      }
+    });
+    neptunStatue.position.set(0, 2.45, 0);
+    neptun.add(neptunStatue);
+    const nCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.24, 0.16, 8), neptunStoneMat);
+    nCrown.position.y = 4.86;
+    nCrown.castShadow = true;
+    neptun.add(nCrown);
+  } else {
+    const nLegs = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.46, 1.15, 8), sandMat);
+    nLegs.position.y = 3.0; nLegs.castShadow = true; neptun.add(nLegs);
+    const nTorso = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.0, 0.46), sandMat);
+    nTorso.position.y = 3.95; nTorso.castShadow = true; neptun.add(nTorso);
+    const nHead = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 6), sandMat);
+    nHead.position.y = 4.68; neptun.add(nHead);
+    const nCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.18, 8), goldCrown);
+    nCrown.position.y = 4.94; neptun.add(nCrown);
+  }
 
   const trident = new THREE.Group();
   trident.position.set(-0.62, 3.65, 0.25);

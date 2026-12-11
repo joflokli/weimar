@@ -1907,40 +1907,79 @@
     const evaGroup = new THREE.Group();
     evaGroup.position.set(evaX, Y_EG, evaZ);
     evaGroup.rotation.y = Math.PI + 0.18; // faces visitors entering from North Main Portal!
-    // Smooth cylindrical pale limestone pedestal (r = 0.44, h = 0.82)
+    // Smooth cylindrical pale limestone pedestal (r = 0.44, h = 0.82) + bronze plinth (top y = 0.94)
     const pedGeo = new THREE.CylinderGeometry(0.44, 0.46, 0.82, 24);
     const baseBronGeo = new THREE.CylinderGeometry(0.32, 0.36, 0.12, 16);
-    const legLGeo = new THREE.CylinderGeometry(0.085, 0.065, 0.78, 12);
-    const legRGeo = new THREE.CylinderGeometry(0.085, 0.062, 0.76, 12);
-    const hipGeo = new THREE.SphereGeometry(0.17, 14, 12);
-    const torsoGeo = new THREE.CylinderGeometry(0.16, 0.13, 0.48, 14);
-    const shldGeo = new THREE.SphereGeometry(0.16, 12, 10);
-    const headGeo = new THREE.SphereGeometry(0.115, 14, 12);
-    const armGeo = new THREE.CylinderGeometry(0.052, 0.044, 0.44, 10);
-    extraDisposables.push(pedGeo, baseBronGeo, legLGeo, legRGeo, hipGeo, torsoGeo, shldGeo, headGeo, armGeo);
+    extraDisposables.push(pedGeo, baseBronGeo);
 
     const ped = new THREE.Mesh(pedGeo, trav);
     ped.position.y = 0.41; ped.castShadow = true; ped.receiveShadow = true;
     const bBron = new THREE.Mesh(baseBronGeo, mats.rodinBronze);
     bBron.position.y = 0.88; bBron.castShadow = true;
-    const legL = new THREE.Mesh(legLGeo, mats.rodinBronze);
-    legL.position.set(-0.08, 1.30, 0.02); legL.rotation.z = 0.07; legL.rotation.x = -0.06;
-    const legR = new THREE.Mesh(legRGeo, mats.rodinBronze);
-    legR.position.set(0.09, 1.29, -0.04); legR.rotation.z = -0.10; legR.rotation.x = 0.12;
-    const hip = new THREE.Mesh(hipGeo, mats.rodinBronze);
-    hip.position.set(0.01, 1.66, 0); hip.scale.set(1.05, 0.88, 0.88);
-    const torso = new THREE.Mesh(torsoGeo, mats.rodinBronze);
-    torso.position.set(0.0, 1.94, 0.03); torso.rotation.x = 0.16;
-    const shld = new THREE.Mesh(shldGeo, mats.rodinBronze);
-    shld.position.set(0.0, 2.18, 0.08); shld.scale.set(1.25, 0.65, 0.82);
-    const head = new THREE.Mesh(headGeo, mats.rodinBronze);
-    head.position.set(0.0, 2.34, 0.14); head.rotation.x = 0.42; // iconic bowed head!
-    const armL = new THREE.Mesh(armGeo, mats.rodinBronze);
-    armL.position.set(-0.14, 2.14, 0.16); armL.rotation.z = -0.78; armL.rotation.x = -0.45; // arms folded across chest/head!
-    const armR = new THREE.Mesh(armGeo, mats.rodinBronze);
-    armR.position.set(0.12, 2.18, 0.18); armR.rotation.z = 0.68; armR.rotation.x = -0.58;
-    for (const m of [legL, legR, hip, torso, shld, head, armL, armR]) m.castShadow = true;
-    evaGroup.add(ped, bBron, legL, legR, hip, torso, shld, head, armL, armR);
+    evaGroup.add(ped, bBron);
+
+    const fkStatueBuilder = (typeof window !== 'undefined') && (
+      window.buildFigurenkammerStatue ||
+      (window.WeimarFigurenkammerEngine && window.WeimarFigurenkammerEngine.buildFigurenkammerStatue)
+    );
+    if (typeof fkStatueBuilder === 'function') {
+      // Static single-material Rodin bronze Figurenkammer mannequin in Eva's iconic bowed-head, folded-arms pose
+      const evaStatue = fkStatueBuilder(THREE, {
+        id: 'rodin_eva_bauhaus',
+        material: mats.rodinBronze,
+        targetHeight: 1.66,
+        spec: {
+          frame: 'feminine',
+          coatKind: 'none',
+          under: 'none',
+          legs: 'shorts',
+          shoes: 'barefoot',
+          wrap: 'none',
+          hairStyle: 'bun',
+          headwear: 'none',
+          neckwear: 'none',
+          face: 'none',
+          prop: 'none'
+        },
+        pose: {
+          torso: { x: 0.14, y: 0.06, z: -0.04 },
+          head: { x: 0.44, y: -0.10, z: 0.06 },
+          armL: { x: -1.36, y: 0.34, z: 0.56 },
+          armR: { x: -1.48, y: -0.32, z: -0.52 },
+          legL: { x: -0.10, z: 0.04 },
+          legR: { x: 0.14, z: -0.05 }
+        }
+      });
+      evaStatue.position.set(0, 0.94, 0);
+      evaGroup.add(evaStatue);
+    } else {
+      const legLGeo = new THREE.CylinderGeometry(0.085, 0.065, 0.78, 12);
+      const legRGeo = new THREE.CylinderGeometry(0.085, 0.062, 0.76, 12);
+      const hipGeo = new THREE.SphereGeometry(0.17, 14, 12);
+      const torsoGeo = new THREE.CylinderGeometry(0.16, 0.13, 0.48, 14);
+      const shldGeo = new THREE.SphereGeometry(0.16, 12, 10);
+      const headGeo = new THREE.SphereGeometry(0.115, 14, 12);
+      const armGeo = new THREE.CylinderGeometry(0.052, 0.044, 0.44, 10);
+      extraDisposables.push(legLGeo, legRGeo, hipGeo, torsoGeo, shldGeo, headGeo, armGeo);
+      const legL = new THREE.Mesh(legLGeo, mats.rodinBronze);
+      legL.position.set(-0.08, 1.30, 0.02); legL.rotation.z = 0.07; legL.rotation.x = -0.06;
+      const legR = new THREE.Mesh(legRGeo, mats.rodinBronze);
+      legR.position.set(0.09, 1.29, -0.04); legR.rotation.z = -0.10; legR.rotation.x = 0.12;
+      const hip = new THREE.Mesh(hipGeo, mats.rodinBronze);
+      hip.position.set(0.01, 1.66, 0); hip.scale.set(1.05, 0.88, 0.88);
+      const torso = new THREE.Mesh(torsoGeo, mats.rodinBronze);
+      torso.position.set(0.0, 1.94, 0.03); torso.rotation.x = 0.16;
+      const shld = new THREE.Mesh(shldGeo, mats.rodinBronze);
+      shld.position.set(0.0, 2.18, 0.08); shld.scale.set(1.25, 0.65, 0.82);
+      const head = new THREE.Mesh(headGeo, mats.rodinBronze);
+      head.position.set(0.0, 2.34, 0.14); head.rotation.x = 0.42;
+      const armL = new THREE.Mesh(armGeo, mats.rodinBronze);
+      armL.position.set(-0.14, 2.14, 0.16); armL.rotation.z = -0.78; armL.rotation.x = -0.45;
+      const armR = new THREE.Mesh(armGeo, mats.rodinBronze);
+      armR.position.set(0.12, 2.18, 0.18); armR.rotation.z = 0.68; armR.rotation.x = -0.58;
+      for (const m of [legL, legR, hip, torso, shld, head, armL, armR]) m.castShadow = true;
+      evaGroup.add(legL, legR, hip, torso, shld, head, armL, armR);
+    }
     group.add(evaGroup);
     // Compact pedestal collider so player walks cleanly around Eva without clipping through her
     regWallCollider(evaX - 0.46, evaX + 0.46, Y_EG, Y_EG + 2.55, evaZ - 0.46, evaZ + 0.46);

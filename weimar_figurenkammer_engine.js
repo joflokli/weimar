@@ -974,7 +974,7 @@
   // headwear, neckwear, coat, under, leg, shoe, wrap, prop, face mark, and
   // ghost option builds distinct, clean PBR geometry.
   // ===========================================================================
-  function buildFigurenkammerFigure(THREE, spec) {
+  function buildFigurenkammerFigure(THREE, spec, materialOverride) {
     const isGameNpc = Boolean(spec && spec.colors);
     const body = isGameNpc ? (spec.wheelchair ? 'wheelchair' : (spec.cane ? 'cane' : 'standing')) : (spec.body || 'standing');
     const isFem = (spec && spec.frame) === 'feminine';
@@ -1013,6 +1013,7 @@
     }
 
     function makeMat(hex, opts = {}) {
+      if (materialOverride) return materialOverride;
       const baseCol = new THREE.Color(hex || '#888888');
       if (ghost) {
         baseCol.lerp(new THREE.Color('#cfe4ee'), 0.62);
@@ -1033,6 +1034,7 @@
     }
 
     function makePatternMat(kind, hex, repeatX, repeatY) {
+      if (materialOverride) return materialOverride;
       const col = new THREE.Color(hex || '#1b1b1e');
       if (ghost) col.lerp(new THREE.Color('#cfe4ee'), 0.62);
       const css = '#' + col.getHexString();
@@ -2580,6 +2582,116 @@
     ].join('\n');
   }
 
+  // ===========================================================================
+  // STATIC SKYRIM-MANNEQUIN STATUE BUILDER
+  // Builds a posed figure with one shared material, then grounds and freezes it.
+  // ===========================================================================
+  function buildFigurenkammerStatue(THREE, opts = {}) {
+    const baseSpec = Object.assign({
+      id: opts.id || 'statue_figure',
+      frame: 'masculine',
+      body: 'standing',
+      wheelchair: false,
+      cane: false,
+      ghost: false,
+      hairStyle: 'crop',
+      headwear: 'none',
+      neckwear: 'none',
+      coatKind: 'goethe',
+      under: 'waistcoat',
+      legs: 'trousers',
+      shoes: 'oxfords',
+      wrap: 'none',
+      face: 'none',
+      prop: 'none'
+    }, opts.spec || {});
+    // Statues are always standing solid figures (never animated ghost/wheelchair)
+    baseSpec.body = 'standing';
+    baseSpec.wheelchair = false;
+    baseSpec.cane = false;
+    baseSpec.ghost = false;
+
+    const ownsMat = !opts.material;
+    const statueMat = opts.material || new THREE.MeshStandardMaterial({
+      color: opts.color !== undefined ? opts.color : 0x354239,
+      roughness: opts.roughness !== undefined ? opts.roughness : 0.46,
+      metalness: opts.metalness !== undefined ? opts.metalness : 0.60,
+      side: opts.doubleSide ? THREE.DoubleSide : THREE.FrontSide
+    });
+
+    const fig = buildFigurenkammerFigure(THREE, baseSpec, statueMat);
+    const rig = fig.userData && fig.userData.rig;
+
+    // 1. Apply fixed sculptural pose (Euler x/y/z in radians)
+    if (rig && opts.pose) {
+      const applyEuler = (node, p) => {
+        if (!node || !p) return;
+        if (Number.isFinite(p.x)) node.rotation.x = p.x;
+        if (Number.isFinite(p.y)) node.rotation.y = p.y;
+        if (Number.isFinite(p.z)) node.rotation.z = p.z;
+      };
+      applyEuler(rig.bodyRoot, opts.pose.bodyRoot);
+      applyEuler(rig.pelvis, opts.pose.pelvis);
+      applyEuler(rig.torso, opts.pose.torso);
+      applyEuler(rig.head, opts.pose.head);
+      applyEuler(rig.armL, opts.pose.armL);
+      applyEuler(rig.armR, opts.pose.armR);
+      applyEuler(rig.legL, opts.pose.legL);
+      applyEuler(rig.legR, opts.pose.legR);
+    }
+
+    fig.traverse(obj => {
+      if (!obj.isMesh) return;
+      obj.castShadow = opts.castShadow !== false;
+      obj.receiveShadow = opts.receiveShadow !== false;
+    });
+
+    // 3. Scale cleanly to targetHeight (or uniform scale) & ground flush to y = 0.000
+    const root = new THREE.Group();
+    root.name = `Statue_${baseSpec.id}`;
+    root.add(fig);
+
+    fig.updateMatrixWorld(true);
+    const boxBefore = new THREE.Box3().setFromObject(fig);
+    const curH = boxBefore.max.y - boxBefore.min.y;
+    let sc = Number.isFinite(opts.scale) ? opts.scale : 1.0;
+    if (Number.isFinite(opts.targetHeight) && curH > 0.05) {
+      sc = opts.targetHeight / curH;
+    }
+    fig.scale.setScalar(sc);
+    fig.updateMatrixWorld(true);
+    const boxAfter = new THREE.Box3().setFromObject(fig);
+    const centerX = (boxAfter.min.x + boxAfter.max.x) * 0.5;
+    const centerZ = (boxAfter.min.z + boxAfter.max.z) * 0.5;
+    fig.position.set(
+      opts.centerXZ === false ? 0 : -centerX,
+      -boxAfter.min.y,
+      opts.centerXZ === false ? 0 : -centerZ
+    );
+
+    // 4. Strip ALL animation / movement hooks & freeze child transforms (Skyrim mannequin style)
+    if (fig.userData) {
+      delete fig.userData.rig;
+      fig.userData.isStaticStatue = true;
+    }
+    fig.traverse(obj => {
+      obj.updateMatrix();
+      obj.matrixAutoUpdate = false;
+    });
+    root.userData = {
+      isStaticStatue: true,
+      staticMannequin: true,
+      statueMaterial: statueMat,
+      dispose() {
+        rig?.dispose();
+        if (ownsMat && statueMat && statueMat.dispose) statueMat.dispose();
+      }
+    };
+    return root;
+  }
+
+  global.buildFigurenkammerStatue = buildFigurenkammerStatue;
+
   global.WeimarFigurenkammerEngine = {
     BODY_DEFAULTS,
     SKIN_SWATCHES,
@@ -2594,6 +2706,7 @@
     getPlaceById,
     toGameNpc,
     buildFigurenkammerFigure,
+    buildFigurenkammerStatue,
     animateFigure,
     buildFigurenkammerDriverRig,
     buildFigurenkammerBusPassenger,
