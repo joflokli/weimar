@@ -1,11 +1,7 @@
 // ============================================================================
-// WEIMAR 3D — TOKENIZED HERITAGE BUILDING TEXTURES & 3D ARCHITECTURAL ACCENTS
-// All 37 Kulturdenkmale from gebaeude.json at their exact OSM ways, addresses,
-// and coordinates — synthesized strictly from their merkmale tokens and
-// photo-calibrated Weimar palettes.
-//
+// Weimarer Denkmalfassaden: gezeichnete Pixeltexturen.
 // Include before the main module script in weimar3d_herder_chars_dgm.html:
-//   <script src="weimar_denkmal_textures.js"></script>
+//   <script src="weimar_textures.js"></script>
 // ============================================================================
 (function (global) {
   'use strict';
@@ -289,10 +285,10 @@
       hnrs: ['7', '8', '7/8'],
       osmWayId: 89178911,
       lat: 50.98216, lon: 11.325003,
-      merkmale: ['rotbraune-fassade', 'fensterverdachungen', 'mittelrisalit'],
-      stories: 2.5, floorH: 4.1,
+      merkmale: ['rotbraune-fassade', 'fensterverdachungen', 'mittelrisalit', 'flachdach'],
+      stories: 2, floorH: 6.0, heightOverride: 12.0,
       palette: {
-        wall: '#7e4a44', wall2: '#d2cdc0', trim: '#7e4a44', plinth: '#804c46',
+        wall: '#ab806f', wall2: '#d2cdc0', trim: '#9c7163', plinth: '#804c46',
         frame: '#3d3632', glass: '#263440', roof: '#4c4b4e', accent: '#945b52'
       },
       extras: { postBiMaterial: true, hasClock: true, signText: 'POSTAMT' }
@@ -416,10 +412,10 @@
       osmWayId: 230222759,
       lat: 50.983363, lon: 11.3255,
       merkmale: ['ockerfassade', 'mansarddach', 'gauben'],
-      stories: 3, floorH: 3.6,
+      stories: 2, floorH: 3.7, heightOverride: 7.4,
       palette: {
-        wall: '#d2ab64', wall2: '#c59c54', trim: '#eee5cf', plinth: '#9e9585',
-        frame: '#f0ead8', glass: '#293947', roof: '#4b525a', accent: '#eee5cf'
+        wall: '#d5b78b', wall2: '#c59c54', trim: '#eee5cf', plinth: '#9e9585',
+        frame: '#f0ead8', glass: '#293947', roof: '#a4563c', accent: '#eee5cf'
       }
     },
     {
@@ -528,7 +524,7 @@
       stories: 3, floorH: 3.9,
       palette: {
         wall: '#c7c5b8', wall2: '#bdbab0', trim: '#dcdad0', plinth: '#5b5d5a',
-        frame: '#294438', glass: '#213338', roof: '#8d483c', accent: '#4d5862'
+        frame: '#294438', glass: '#213338', roof: '#827367', accent: '#4d5862'
       },
       extras: { ashlarWall: true, groundArchArcade: true, signText: 'STADTBÜCHEREI' }
     },
@@ -700,15 +696,15 @@
     // Surface material texture
     if (isBrick) {
       const [br, bg, bb] = hexToRgb(pal.wall);
-      const rows = 44, cols = 18;
+      const rows = 80, cols = 26;
       const rh = h / rows, cw = w / cols;
       // Mortar background
-      ctx.fillStyle = ex.limonaBrick ? '#886852' : '#cfc5b6';
+      ctx.fillStyle = shadeHex(pal.wall, 19);
       ctx.fillRect(0, 0, w, h);
       for (let r = 0; r < rows; r++) {
         const off = (r % 2) * (cw * 0.5);
         for (let c = -1; c <= cols; c++) {
-          const jitter = ((r * 17 + c * 11) % 7 - 3) * 6;
+          const jitter = (((r * 17 + c * 11 + 77) % 7) - 3) * 2;
           ctx.fillStyle = `rgb(${Math.max(40, Math.min(240, br + jitter))},${Math.max(20, Math.min(200, bg + jitter * 0.6))},${Math.max(15, Math.min(180, bb + jitter * 0.5))})`;
           ctx.fillRect(c * cw + off + 1, r * rh + 1, cw - 1.8, rh - 1.8);
         }
@@ -1176,6 +1172,45 @@
     ctx.fillRect(x - pad - 2, y + wh + 6, ww + (pad + 2) * 2, 3);
   }
 
+  const facadeBays = {
+    abraham_lincoln_1: 4,
+    abraham_lincoln_23: 3,
+    am_horn_61: 3,
+    am_palais_1: 4,
+    am_schoenblick_4: 3,
+    amalienstrasse_6: 3,
+    belvederer_allee_3: 5,
+    berkaer_strasse_2: 6,
+    brauhausgasse_13: 3,
+    bruehl_28_28a: 4,
+    carl_august_allee_9: 5,
+    cranachstrasse_3: 3,
+    cranachstrasse_30: 3,
+    freiherr_vom_stein_allee_22: 3,
+    friedensgasse_5: 3,
+    geschwister_scholl_7: 1,
+    geschwister_scholl_8: 5,
+    goetheplatz_7_8: 8,
+    gropiusstrasse_8: 4,
+    hegelstrasse_2a: 4,
+    herderplatz_5: 4,
+    herderplatz_8: 3,
+    humboldtstrasse_17: 4,
+    hummelstrasse_4: 3,
+    jakobstrasse_18: 4,
+    karl_liebknecht_5_7_9: 9,
+    karlstrasse_5: 6,
+    lisztstrasse_28: 3,
+    marienstrasse_16: 7,
+    marktstrasse_11: 3,
+    schopenhauerstrasse_2: 3,
+    sophienstiftsplatz_1: 6,
+    steubenstrasse_1: 7,
+    steubenstrasse_8: 4,
+    tiefurter_allee_6: 3,
+    washingtonstrasse_53: 5,
+    windischenstrasse_19_21_23: 10,
+  };
   function drawStoriesAndOpenings(ctx, w, h, spec) {
     const pal = spec.palette;
     const ex = spec.extras || {};
@@ -1447,7 +1482,7 @@
       }
 
       // STANDARD RHYTHMIC BAYS (including bogenloggia side bay, pairedArches, etc.)
-      const bays = hasTok(spec, 'weisse-fassade') ? 3 : (ex.pairedArches ? 4 : (hasShutters ? 3 : 4));
+      const bays = facadeBays[spec.id] || 4;
       const sidePad = (hasTok(spec, 'eckquaderung') || hasTok(spec, 'eckbau') || ex.postBiMaterial) ? 38 : 24;
       const bw = (w - sidePad * 2) / bays;
       const ww = Math.round(Math.min(bw * (hasShutters ? 0.44 : 0.56), hasTok(spec, 'weisse-fassade') ? 96 : 68));
@@ -1513,22 +1548,213 @@
     }
   }
 
-  function createDenkmalFacadeTexture(THREE, spec, maxAnisotropy) {
-    const c = document.createElement('canvas');
-    c.width = 512;
-    c.height = 512;
-    const ctx = c.getContext('2d');
-    drawWallBase(ctx, 512, 512, spec);
-    drawPlinthAndRustication(ctx, 512, 512, spec);
-    drawQuoinsAndTimbering(ctx, 512, 512, spec);
-    drawStoriesAndOpenings(ctx, 512, 512, spec);
+  // Integer texels and a restricted palette keep reveals, joints and frames
+  // legible near the wall. Mipmaps handle the same texture at street distance.
+  function pixelTexture(THREE, source, height = 144) {
+    const canvas = document.createElement('canvas');
+    canvas.height = Math.min(height, source.height);
+    canvas.width = Math.max(1, Math.round(source.width * canvas.height / source.height));
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    for (let i=0; i<pixels.data.length; i+=4) {
+      for (let c=0; c<3; c++) pixels.data[i+c] = Math.round(pixels.data[i+c]/8)*8;
+    }
+    ctx.putImageData(pixels, 0, 0);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.magFilter = THREE.NearestFilter;
+    texture.minFilter = THREE.NearestMipmapLinearFilter;
+    return texture;
+  }
 
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.ClampToEdgeWrapping;
-    tex.anisotropy = Math.min(8, maxAnisotropy || 4);
-    tex.needsUpdate = true;
+  function paintLandmark(ctx, spec, w, h, aspect, side, elevation) {
+    const id = spec.id;
+    function rect(x,y,width,height,color) {
+      ctx.fillStyle=color;
+      ctx.fillRect(Math.round(x),Math.round(y),Math.round(x+width)-Math.round(x),Math.round(y+height)-Math.round(y));
+    }
+    function opening(cx, y, width, height, arched, divisions, frame, pane) {
+      const x=Math.round(cx-width/2), radius=arched ? Math.min(width/2,height*.42) : 0;
+      const shape=(offset,color)=>{
+        for(let row=offset;row<height-offset;row++) {
+          const r=Math.max(0,radius-offset), dy=Math.max(0,radius-row);
+          const inset=row<radius ? Math.ceil(r-Math.sqrt(Math.max(0,r*r-dy*dy))) : 0;
+          rect(x+offset+inset,y+row,width-2*(offset+inset),1,color);
+        }
+      };
+      shape(0,frame); shape(2,pane);
+      if(arched && width>10){
+        const spring=y+radius, center=x+width/2;
+        for(const slope of [-.78,-.38,0,.38,.78]){
+          const reach=Math.max(2,radius-3)/Math.sqrt(1+slope*slope);
+          for(let k=1;k<reach;k++)rect(center+k*slope,spring-k,1,1,frame);
+        }
+      }
+      for(let j=1;j<divisions;j++)rect(x+j*width/divisions,y+radius+1,1,height-radius-2,frame);
+      rect(x+2,y+Math.max(radius,height*.4),width-4,1,frame);
+      rect(x-1,y+height,width+2,1,'#858579');
+    }
+    if(id==='goetheplatz_7_8') {
+      const stone='#ac8172', light='#d0aa93', shadow='#795951';
+      rect(0,0,w,h,'#e1d4b8');
+      rect(0,68,w,76,stone);
+      for(let y=72;y<h;y+=6){
+        rect(0,y,w,1,shadow);
+        for(let x=(y%12?0:9);x<w;x+=19)rect(x,y+1,1,5,'#9b7468');
+      }
+      const band=y=>{rect(0,y,w,3,shadow);rect(0,y,w,1,light);};
+      band(5);band(68);band(75);band(131);
+      if(side){
+        for(const cx of [.23,.73]){
+          opening(cx*w,24,w*.19,36,true,2,shadow,'#526169');
+          opening(cx*w,83,w*.22,39,true,2,shadow,'#4e5c60');
+        }
+        return true;
+      }
+      const groups=[[.065,'pair'],[.163,'wing'],[.237,'wing'],[.310,'wing'],[.383,'wing'],
+        [.442,'hall'],[.500,'hall'],[.558,'hall'],[.617,'wing'],[.690,'wing'],[.763,'wing'],[.837,'wing'],[.935,'pair']];
+      rect(w*.406,0,w*.188,68,stone);
+      for(const [x,type] of groups){
+        const cx=x*w,ww=w*(type==='pair'?.055:.045);
+        if(type==='pair'){
+          rect(cx-w*.063,0,w*.126,68,stone);
+          for(const d of [-.014,.014])opening(cx+d*w,31,w*.025,30,true,1,shadow,'#525e61');
+        }else{
+          const hall=type==='hall', y=hall?18:32;
+          opening(cx,y,ww,hall?43:29,hall,2,shadow,'#485864');
+          if(!hall)for(let k=0;k<8;k++)rect(cx-(k+1)*ww/13,y-10+k,(k+1)*ww/6.5,1,k<6?stone:shadow);
+        }
+        opening(cx,81,ww,42,true,2,shadow,'#47555a');
+        rect(cx-ww*.46,133,ww*.92,7,'#726b60');
+      }
+      for(const x of [.065,.935]){
+        rect((x-.058)*w,8,.116*w,2,light);
+        rect((x-.055)*w,14,.11*w,1,shadow);
+        for(const offset of [-.04,.04])rect((x+offset)*w,19,2,45,light);
+      }
+      return true;
+    }
+    if(id==='karl_liebknecht_5_7_9'){
+      rect(0,0,w,h,'#dbc19b');
+      const framed=(cx,y,width,height,arch=false)=>{
+        rect(cx-width/2-2,y-2,width+4,height+4,'#c6a980');
+        opening(cx,y,width,height,arch,2,'#dcd3b9','#576568');
+        rect(cx-width/2-1,y+height,width+2,2,'#97816b');
+      };
+      rect(0,0,w,5,'#846c54');rect(0,71,w,2,'#ac8f71');rect(0,139,w,5,'#a69886');
+      if(side){
+        for(const x of [.20,.50,.80]){framed(x*w,16,.14*w,43);framed(x*w,90,.14*w,39);}
+        return true;
+      }
+      for(const [lo,hi,count,part] of [[0,.265,9,'wing'],[.265,.365,2,'link'],[.365,.635,7,'center'],[.635,.735,2,'link'],[.735,1,9,'wing']]){
+        const pitch=w*(hi-lo)/count;
+        if(part!=='wing'){
+          for(let y=77;y<139;y+=6)rect(w*lo,y,w*(hi-lo),1,'#baa180');
+          if(part==='link'){rect(w*lo,23,w*(hi-lo),24,'#c5ad89');rect(w*lo+3,26,w*(hi-lo)-6,18,'#d7c3a2');}
+        }
+        for(let i=0;i<count;i++){
+          const cx=w*lo+(i+.5)*pitch;
+          if(part!=='link')framed(cx,13,pitch*.45,46);
+          const door=(part==='wing'&&i===4)||(part==='center'&&i===3);
+          framed(cx,82,pitch*(part==='wing'?.45:.60),door?57:46,part!=='wing');
+          if(door){rect(cx-pitch*.18,99,pitch*.36,37,'#796f60');rect(cx,99,1,37,'#ab9a80');}
+        }
+      }
+      return true;
+    }
+    if(id==='am_horn_61') {
+      rect(0,0,w,h,'#e6e2d6'); rect(0,0,w,3,'#63645e'); rect(0,3,w,2,'#b8b7ac');
+      rect(0,h-4,w,4,'#aaa79d');
+      const windows={
+        west:[[.19,.095,1],[.49,.17,3],[.695,.09,1]],
+        sued:[[.13,.09,1],[.39,.17,2],[.70,.10,1]],
+        ost:[[.37,.095,1],[.59,.16,2]],
+        nord:[[.18,.075,1],[.36,.135,2],[.68,.083,1]]
+      };
+      for(const [cx,span,lights] of windows[elevation || 'west']){
+        const width=w*span,x=w*cx-width/2, y=h*.18;
+        rect(x-2,y-2,width+4,h*.44+4,'#cbc7ba');
+        rect(x,y,width,h*.44,'#686d68');
+        rect(x+2,y+2,width-4,h*.44-4,cx<.3?'#67766d':'#9ba9a4');
+        for(let k=1;k<lights;k++)rect(x+width*k/lights,y+1,2,h*.44-2,'#edeadd');
+        rect(x-2,h*.62,width+4,2,'#eeece0');
+      }
+      if(elevation==='nord'){
+        rect(w*.474,h*.17,w*.10,h*.80,'#807e74');
+        rect(w*.48,h*.19,w*.085,h*.77,'#aaa896');
+        rect(w*.492,h*.22,w*.062,h*.28,'#767f78');
+        rect(w*.545,h*.64,2,2,'#4c5049');
+      }
+      return true;
+    }
+    if(side || !['steubenstrasse_1','schopenhauerstrasse_2'].includes(id))return false;
+    const library=id==='steubenstrasse_1';
+    rect(0,0,w,h,library?'#c5bfaa':'#d6cebb');
+    for(let y=5;y<h;y+=6){
+      rect(0,y,w,1,'#b5b09f');
+      if(y>h*.55)for(let x=(y%12?0:7);x<w;x+=15)rect(x,y+1,1,5,'#b9b3a3');
+    }
+    const band=(y)=>{rect(0,y,w,2,'#8e8d80');rect(0,y-2,w,2,'#e2ddcc');};
+    band(4);rect(0,h-6,w,6,'#88897d');
+    if(library) {
+      band(36);band(81);
+      for(let i=0;i<7;i++){
+        const step=w/7.4,cx=w/2+(i-3)*step;
+        opening(cx,87,step*.73,48,true,4,'#575b4e','#354741');
+        opening(cx,46,step*.36,26,true,2,'#6c6d59','#455954');
+        for(let joint=0;joint<9;joint++){
+          const angle=(joint+1)*Math.PI/10, rx=step*.37, ry=Math.min(rx,48*.42);
+          for(let k=1;k<4;k++)rect(cx+Math.cos(angle)*(rx+k),87+ry-Math.sin(angle)*(ry+k),1,1,'#968f7d');
+        }
+        rect(cx-step*.25,42,step*.50,3,'#e7dfca');
+        for(const shift of [-.24,.24])opening(cx+step*shift,9,step*.25,20,false,2,'#585e53','#425655');
+      }
+      rect(w*.36,73,w*.28,9,'#d7cfbb');
+      ctx.fillStyle='#353b33';ctx.font='bold 8px serif';ctx.textAlign='center';ctx.fillText('STADTBÜCHEREI',w/2,80);
+    } else {
+      const hall=w*Math.min(.46,1.98/aspect);
+      for(const s of [-1,1]){
+        const span=(w-hall)/2, count=Math.max(2,Math.round(span/20));
+        for(let i=0;i<count;i++){
+          const cx=w/2+s*(hall/2+span*(i+.5)/count);
+          for(const y of [42,102])opening(cx,y,span/count*.53,22,false,2,'#ada899','#53605b');
+        }
+      }
+      const left=(w-hall)/2;
+      rect(left,3,hall,h-7,'#c7c1af');
+      for(let y=8;y<h-5;y+=6)rect(left,y,hall,1,'#afa99b');
+      for(let i=0;i<3;i++){
+        const cx=w/2+(i-1)*hall*.285;
+        opening(cx,15,hall*.17,65,true,3,'#e7dfcc','#405162');
+        opening(cx,102,hall*.10,31,false,2,'#b3b09e','#435051');
+      }
+      for(const f of [.07,.35,.64,.92])rect(left+hall*f,7,3,77,'#e1dac6');
+      band(88);
+      rect(w/2-3,73,6,6,'#ebe5ce');rect(w/2,74,1,2,'#44483c');
+    }
+    return true;
+  }
+
+  function createDenkmalFacadeTexture(THREE,spec,maxAnisotropy,options={}) {
+    const ratio=options.aspect || 1;
+    const c=document.createElement('canvas');
+    c.height=144; c.width=Math.max(112,Math.min(1536,Math.round(144*ratio)));
+    const ctx=c.getContext('2d');
+    if(!paintLandmark(ctx,spec,c.width,c.height,ratio,options.side,options.elevation)){
+      const original=document.createElement('canvas');
+      original.width=original.height=512;
+      const g=original.getContext('2d');
+      drawWallBase(g,512,512,spec);
+      drawPlinthAndRustication(g,512,512,spec);
+      drawQuoinsAndTimbering(g,512,512,spec);
+      drawStoriesAndOpenings(g,512,512,spec);
+      ctx.drawImage(original,0,0,c.width,c.height);
+    }
+    const tex=pixelTexture(THREE,c);
+    tex.name=options.elevation || (options.side ? 'seitenwand' : 'fassade');
+    tex.wrapS=THREE.RepeatWrapping;
+    tex.anisotropy=Math.min(4,maxAnisotropy || 1);
     return tex;
   }
 
@@ -1591,10 +1817,11 @@
       }
     }
 
-    const tex = new THREE.CanvasTexture(c);
+    const tex = pixelTexture(THREE,c);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
+    tex.name='dach';
     tex.repeat.set(3, 3);
     tex.anisotropy = Math.min(8, maxAnisotropy || 4);
     tex.needsUpdate = true;
@@ -1623,7 +1850,7 @@
       ctx.font = 'bold 34px Georgia, serif';
       ctx.fillText(text, 256, 50);
     }
-    const tex = new THREE.CanvasTexture(c);
+    const tex = pixelTexture(THREE,c);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = Math.min(8, maxAnisotropy || 4);
     tex.needsUpdate = true;
@@ -1654,17 +1881,21 @@
     });
   }
 
-  function buildPolygonWallsGeo(THREE,outer,holes,yBottom,yTop,tileW,frontage) {
+  function buildPolygonWallsGeo(THREE,outer,holes,yBottom,yTop,tileW,frontage,additionalFaces=[]) {
+    const panels = [[],[],[],...additionalFaces.map(()=>[])];
     const pos = [], normals = [], uvs = [];
     const geometry = new THREE.BufferGeometry();
-    function addPanel(ax,ay,bx,by,u,material) {
+    function addPanel(ax,ay,bx,by,u,material,u0=0) {
       const dx=bx-ax,dy=by-ay,len=Math.hypot(dx,dy);
       if (len<0.02) return;
-      geometry.addGroup(pos.length/3,6,material);
+      panels[material].push({ax,ay,bx,by,u,u0});
+    }
+    function writePanel({ax,ay,bx,by,u,u0}) {
+      const dx=bx-ax,dy=by-ay,len=Math.hypot(dx,dy);
       pos.push(ax,yBottom,-ay,bx,yBottom,-by,bx,yTop,-by,
         ax,yBottom,-ay,bx,yTop,-by,ax,yTop,-ay);
       for (let j=0;j<6;j++) normals.push(dy/len,0,dx/len);
-      uvs.push(0,0,u,0,u,1,0,0,u,1,0,1);
+      uvs.push(u0,0,u,0,u,1,u0,0,u,1,u0,1);
     }
     for (const [idx,raw] of [outer,...holes].entries()) {
       const ring = cleanRing(raw);
@@ -1673,20 +1904,23 @@
       for (let i=0;i<ring.length;i++) {
         const a = ring[i], b = ring[(i+1)%ring.length];
         const len = Math.hypot(b.x-a.x,b.y-a.y);
-        const repeats = Math.max(1,Math.round(len/tileW));
-        const isFront = idx===0 && a===frontage?.a && b===frontage.b;
-        if (isFront && len>tileW*2) {
-          const ax = (a.x+b.x)*0.5, ay = (a.y+b.y)*0.5;
-          const dx = (b.x-a.x)*tileW/(2*len), dy = (b.y-a.y)*tileW/(2*len);
-          const sideRepeats = Math.max(1,Math.round((len-tileW)/(tileW*2)));
-          addPanel(a.x,a.y,ax-dx,ay-dy,sideRepeats,0);
-          addPanel(ax-dx,ay-dy,ax+dx,ay+dy,1,2);
-          addPanel(ax+dx,ay+dy,b.x,b.y,sideRepeats,0);
-        } else {
-          addPanel(a.x,a.y,b.x,b.y,isFront?1:repeats,isFront?2:len<3.2?1:0);
+        const sideIndex=idx===0 ? additionalFaces.findIndex(f=>f?.members?.has(a)) : -1;
+        if(sideIndex>=0){
+          const [u0,u1]=additionalFaces[sideIndex].members.get(a);
+          addPanel(a.x,a.y,b.x,b.y,u1,3+sideIndex,u0);
+          continue;
         }
+        const repeats = Math.max(1,Math.round(len/tileW));
+        const span = idx===0 && frontage?.members?.get(a);
+        const isFront = !!span || (idx===0 && a===frontage?.a && b===frontage.b);
+        addPanel(a.x,a.y,b.x,b.y,isFront ? (span ? span[1] : 1) : repeats,isFront ? 2 : len<3.2 ? 1 : 0,span ? span[0] : 0);
       }
     }
+    panels.forEach((batch, material) => {
+      if (!batch.length) return;
+      geometry.addGroup(pos.length/3,batch.length*6,material);
+      batch.forEach(writePanel);
+    });
     geometry.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
     geometry.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
     geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
@@ -1720,6 +1954,68 @@
       const b = ring[(i+1)%ring.length];
       return {a,b,len:Math.hypot(b.x-a.x,b.y-a.y)};
     }).sort((a,b) => b.len-a.len);
+  }
+
+  // OSM often splits one street elevation at shallow setbacks. Keep every
+  // survey vertex, but use continuous UVs over its contiguous frontage.
+  function joinFrontage(outer, edge, isOpen) {
+    if (!edge) return null;
+    const ring=cleanRing(outer);
+    if (signedArea2D(ring)<0) ring.reverse();
+    const start=ring.indexOf(edge.a), count=ring.length;
+    const ux=(edge.b.x-edge.a.x)/edge.len, uy=(edge.b.y-edge.a.y)/edge.len;
+    const along=p=>(p.x-edge.a.x)*ux+(p.y-edge.a.y)*uy;
+    const lateral=p=>(p.x-edge.a.x)*uy-(p.y-edge.a.y)*ux;
+    const members=new Map();
+    function include(i) {
+      const a=ring[i], b=ring[(i+1)%count], len=Math.hypot(b.x-a.x,b.y-a.y);
+      if (members.has(a) || along(b)-along(a)<0.975*len ||
+          Math.max(Math.abs(lateral(a)),Math.abs(lateral(b)))>0.42) return false;
+      if (isOpen && ![0.2,0.5,0.8].every(t => isOpen(a.x+(b.x-a.x)*t+uy,
+          a.y+(b.y-a.y)*t-ux))) return false;
+      members.set(a,[along(a),along(b)]);
+      return true;
+    }
+    members.set(edge.a,[0,edge.len]);
+    for (const step of [-1,1]) {
+      for (let j=1;j<count;j++) if (!include((start+count+step*j)%count)) break;
+    }
+    const spans=Array.from(members.values());
+    const lo=Math.min(...spans.map(s=>s[0])), hi=Math.max(...spans.map(s=>s[1]));
+    for (const span of spans) {span[0]=(span[0]-lo)/(hi-lo);span[1]=(span[1]-lo)/(hi-lo);}
+    return {a:{x:edge.a.x+ux*lo,y:edge.a.y+uy*lo},b:{x:edge.a.x+ux*hi,y:edge.a.y+uy*hi},len:hi-lo,members};
+  }
+
+  // The station forecourt is south of the tracks. Its frontage steps
+  // back several times; every south-facing bay shares one elevation.
+  function easternStreetElevation(edges) {
+    const east=edges.filter(({a,b,len})=>len>1 && (b.y-a.y)/len>.92);
+    if(!east.length)return null;
+    const axis=east[0], dx=(axis.b.x-axis.a.x)/axis.len,dy=(axis.b.y-axis.a.y)/axis.len;
+    const along=p=>dx*p.x+dy*p.y, across=p=>dy*p.x-dx*p.y;
+    const outer=Math.max(...east.map(e=>across(e.a)));
+    const faces=east.filter(e=>outer-across(e.a)<2.7 && outer-across(e.b)<2.7);
+    if(!faces.length)return null;
+    const min=Math.min(...faces.map(e=>along(e.a))), max=Math.max(...faces.map(e=>along(e.b)));
+    const point=u=>({x:u*dx+outer*dy,y:u*dy-outer*dx});
+    const members=new Map(faces.map(e=>[e.a,[(along(e.a)-min)/(max-min),(along(e.b)-min)/(max-min)]]));
+    return {a:point(min),b:point(max),len:max-min,members};
+  }
+
+  function stationForecourt(edges, isOpen) {
+    const south=edges.filter(({a,b,len})=>len>1.5 && (b.x-a.x)/len>0.95);
+    if (!south.length) return null;
+    const minY=Math.min(...south.map(({a,b})=>(a.y+b.y)/2));
+    const bays=south.filter(({a,b})=>(a.y+b.y)/2<minY+5.25 &&
+      isOpen((a.x+b.x)/2,(a.y+b.y)/2-0.65));
+    if (!bays.length) return null;
+    const anchor=bays[0], dx=(anchor.b.x-anchor.a.x)/anchor.len, dy=(anchor.b.y-anchor.a.y)/anchor.len;
+    const station=p=>p.x*dx+p.y*dy;
+    const lo=Math.min(...bays.map(e=>station(e.a))), hi=Math.max(...bays.map(e=>station(e.b)));
+    const offset=Math.min(...bays.flatMap(e=>[e.a,e.b].map(p=>p.y*dx-p.x*dy)));
+    const point=u=>({x:u*dx-offset*dy,y:u*dy+offset*dx});
+    const members=new Map(bays.map(e=>[e.a,[(station(e.a)-lo)/(hi-lo),(station(e.b)-lo)/(hi-lo)]]));
+    return {a:point(lo),b:point(hi),len:hi-lo,members};
   }
 
   function computeOrient(outer, edge) {
@@ -1776,7 +2072,7 @@
     const faces = THREE.ShapeUtils.triangulateShape(contour, cutouts);
     const points = contour.concat(...cutouts);
     const box = new THREE.Box2().setFromPoints(contour);
-    const divisions = Math.max(2, Math.min(22, Math.ceil(box.getSize(new THREE.Vector2()).length() / 4)));
+    const divisions = Math.max(2, Math.min(14, Math.ceil(box.getSize(new THREE.Vector2()).length() / 4)));
     const pos = [], uv = [];
     function point(a, b, c, i, j) {
       const u = i / divisions, v = j / divisions;
@@ -1851,11 +2147,12 @@
 
     const supported = (x,y,w,d) => [-1,0,1].every(ix => [-1,0,1].every(iz => contains(
       x+ix*w*0.5*ca-iz*d*0.5*sa,y+ix*w*0.5*sa+iz*d*0.5*ca)));
-    if (hasAnyTok(spec, ['erhoehter-mittelbau','dachaufsatz','turmaufsatz','symmetrische-front'])) {
+    if (hasAnyTok(spec, ['erhoehter-mittelbau','dachaufsatz','turmaufsatz'])) {
       const isTower = hasTok(spec,'turmaufsatz');
       const isPavilion = hasTok(spec,'dachaufsatz');
-      let w = isTower ? 2.8 : Math.min(hu, isPavilion ? 14 : 7.6);
-      let d = isTower ? 2.8 : Math.min(hv, isPavilion ? 10 : 7.6);
+      const horn = spec.id === "am_horn_61";
+      let w = horn ? Math.min(hu*0.90,hv*0.90) : isTower ? 2.8 : Math.min(hu, isPavilion ? 14 : 7.6);
+      let d = horn ? w : isTower ? 2.8 : Math.min(hv, isPavilion ? 10 : 7.6);
       const cx = orient.cx, cy = -orient.cz;
       while (w>1.3 && d>1.3 && !supported(cx,cy,w+0.35,d+0.35)) { w *= 0.8; d *= 0.8; }
       if (w>1.3 && d>1.3) {
@@ -1864,7 +2161,7 @@
         rt.position.set(cx,roofY(cx,cy)-0.25,-cy);
         rt.rotation.y = orient.angle;
         group.add(rt);
-        const h = isTower ? 2.4 : isPavilion ? 3.6 : 2.3;
+        const h = horn ? 1.95 : isTower ? 2.4 : isPavilion ? 3.6 : 2.3;
         box(rt,w,h,d,isPavilion?mats.glass:mats.wallSolid,0,h/2,0);
         if (isTower) {
           mesh(rt,new THREE.ConeGeometry(w*0.58,2.7,8),mats.roof,0,h+1.35,0);
@@ -1872,8 +2169,12 @@
           box(rt,w+0.32,0.22,d+0.32,mats.roof,0,h+0.09,0);
           if (!isPavilion) {
             for (const side of [-1,1]) {
-              box(rt,w*0.78,0.7,0.08,mats.glass,0,h*0.65,side*d/2);
-              box(rt,0.08,0.7,d*0.78,mats.glass,side*w/2,h*0.65,0);
+              box(rt,w*0.78,0.7,0.08,mats.glass,0,h*0.65,side*(d/2+0.025));
+              box(rt,0.08,0.7,d*0.78,mats.glass,side*(w/2+0.025),h*0.65,0);
+              for (const along of (spec.id === "am_horn_61" ? [-0.13,0.13] : [-0.24,0,0.24])) {
+                box(rt,0.065,0.74,0.10,mats.trim,w*along,h*0.65,side*(d/2+0.055));
+                box(rt,0.10,0.74,0.065,mats.trim,side*(w/2+0.055),h*0.65,d*along);
+              }
             }
           }
         }
@@ -1881,6 +2182,37 @@
     }
 
     // Orient every facade detail on the same real wall as its texture.
+    if (frontage && spec.id === 'schopenhauerstrasse_2') {
+      // Raised entrance hall and four sloping roof planes, nested inside the
+      // station footprint. The lateral wings retain their lower eave.
+      const {a,b,len}=frontage, dx=(b.x-a.x)/len, dy=(b.y-a.y)/len;
+      const width=Math.min(len*0.46,height*1.98);
+      const project=(u,v)=>[a.x+dx*(len/2+u)-dy*v,a.y+dy*(len/2+u)+dx*v];
+      let depth=Math.min(11,orient.spanV*0.72);
+      const corners=()=>[[-width/2,3.8],[width/2,3.8],[width/2,depth],[-width/2,depth]];
+      while(depth>5 && !corners().every(([u,v])=>contains(...project(u,v)))) depth-=0.5;
+      if(depth>5) {
+        const roofBase=eaveY+0.65;
+        const verts=[],uv=[];
+        function triangle(a,b,c) {
+          for(const [u,v,h] of [a,b,c]) {
+            const [x,y]=project(u,v);verts.push(x,h,-y);uv.push(u/6,v/6);
+          }
+        }
+        const ring=corners().map(([u,v])=>[u,v,roofBase]);
+        const ridgeY=roofBase+Math.min(6.6,depth*0.64);
+        const left=[-width*0.26,(depth+3.8)/2,ridgeY],right=[width*0.26,(depth+3.8)/2,ridgeY];
+        triangle(ring[0],ring[1],right);triangle(ring[0],right,left);
+        triangle(ring[1],ring[2],right);triangle(ring[2],ring[3],left);
+        triangle(ring[2],left,right);triangle(ring[3],ring[0],left);
+        const geo=new THREE.BufferGeometry();
+        geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
+        geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.computeVertexNormals();
+        mesh(group,geo,mats.roof).name='Empfangshalle_Walmdach';
+        const rim=corners().map(([u,v])=>{const [x,y]=project(u,v);return {x,y};});
+        mesh(group,buildPolygonWallsGeo(THREE,rim,[],eaveY,roofBase,8),mats.wallSolid);
+      }
+    }
     if (!frontage) return Math.max(0,new THREE.Box3().setFromObject(group).max.y-eaveY);
     const {a,b,len} = frontage;
     const angle = Math.atan2(b.y-a.y,b.x-a.x);
@@ -1890,22 +2222,147 @@
     front.rotation.y = angle;
     group.add(front);
     const wallWidth = len;
-    function pediment(w,h,d,x,y,z) {
+    function pediment(w,h,d,x,y,z,material=mats.trim) {
       const shape = new THREE.Shape();
       shape.moveTo(-w/2,0); shape.lineTo(w/2,0); shape.lineTo(0,h); shape.closePath();
       const geo = new THREE.ExtrudeGeometry(shape,{depth:d,bevelEnabled:false});
       geo.translate(0,0,-d/2);
-      mesh(front,geo,mats.trim,x,y,z);
+      mesh(front,geo,material,x,y,z);
     }
 
+    if(spec.id==='goetheplatz_7_8'){
+      const L=wallWidth, portico=L*.204;
+      box(front,L,.22,.38,mats.trim,0,.03,.10);
+      for(const x of [-.442,.442]){
+        box(front,L*.117,1.22,2.1,mats.trim,L*x,.60,-.94);
+        box(front,L*.121,.15,2.18,mats.wallSolid,L*x,1.27,-.94);
+      }
+      box(front,portico,.44,.74,mats.trim,0,.03,.29);
+      pediment(portico,1.52,.62,0,.24,.31);
+      for(const u of [-.095,-.031,.031,.095]){
+        const x=L*u;
+        mesh(front,new THREE.CylinderGeometry(.20,.25,height*.43,12),mats.trim,x,-height*.255,.30);
+        box(front,.60,.21,.65,mats.wallSolid,x,-height*.04,.28);
+      }
+      box(front,portico*.45,.95,.50,mats.trim,0,1.95,-.16);
+      mesh(front,new THREE.CircleGeometry(.48,24),mats.plinth,0,2.09,.12);
+      mesh(front,new THREE.CircleGeometry(.40,24),mats.wallSolid,0,2.09,.14);
+      box(front,.055,.26,.04,mats.glass,0,2.18,.18);
+      const hand=box(front,.24,.055,.04,mats.glass,.08,2.12,.18);hand.rotation.z=.45;
+      const landing=portico*.34, rise=.94;
+      box(front,landing,rise,1.35,mats.plinth,0,-height+rise*.5,.71);
+      box(front,landing+.14,.12,.17,mats.trim,0,-height+rise+.64,1.30);
+      for(let i=0;i<=6;i++)box(front,.09,.59,.13,mats.wallSolid,landing*(i/6-.5),-height+rise+.31,1.30);
+      for(const side of [-1,1])for(let i=0;i<6;i++){
+        const stepH=rise*(6-i)/7;
+        box(front,.32,stepH,1.33,mats.plinth,side*(landing*.5+.16+i*.32),-height+stepH*.5,.71);
+      }
+      for(const y of [-height*.49,-height*.51]){
+        box(front,L,.12,.27,mats.trim,0,y,.10);
+      }
+      return Math.max(0,new THREE.Box3().setFromObject(group).max.y-eaveY);
+    }
+    if(spec.id==='karl_liebknecht_5_7_9'){
+      const L=wallWidth;
+      // The centre block has one more floor than the mansarded wing ranges.
+      const W=L*.27,D=Math.min(11,L*.14),H=3.0;
+      box(front,W,H,D,mats.wallSolid,0,H/2,-D/2-.24);
+      for(let i=0;i<7;i++){
+        const x=W*((i+.5)/7-.5);
+        box(front,1.14,1.93,.11,mats.trim,x,1.55,-.16);
+        box(front,.96,1.70,.12,mats.glass,x,1.55,-.10);
+        box(front,.055,1.70,.13,mats.trim,x,1.55,-.05);
+        box(front,.96,.06,.13,mats.trim,x,1.85,-.05);
+      }
+      box(front,W+.28,.19,D+.22,mats.trim,0,H,-D/2-.24);
+      // Four roof planes meet on a longitudinal ridge.
+      const corners=[[-W/2,H+.09,-.10],[W/2,H+.09,-.10],[W/2,H+.09,-D-.36],[-W/2,H+.09,-D-.36]];
+      const r0=[-W*.34,H+2.6,-D/2],r1=[W*.34,H+2.6,-D/2];
+      const verts=[],uv=[];
+      for(const tri of [[corners[0],corners[1],r1],[corners[0],r1,r0],[corners[1],corners[2],r1],[corners[2],corners[3],r0],[corners[2],r0,r1],[corners[3],corners[0],r0]]){
+        for(const [x,y,z] of tri){verts.push(x,y,z);uv.push(x/8,z/8);}
+      }
+      const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
+      geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.computeVertexNormals();mesh(front,geo,mats.roof);
+      pediment(W*.52,1.62,.65,0,H+.05,-.10);
+      const dx=Math.cos(angle), dy=Math.sin(angle);
+      roof.updateMatrixWorld(true);
+      const roofRay = new THREE.Raycaster(new THREE.Vector3(),new THREE.Vector3(0,-1,0));
+      const project=(x,z)=>[front.position.x+x*dx+z*dy,-front.position.z+x*dy-z*dx];
+      function supportingSetback(x) {
+        for(let distance=0.95;distance<=3.35;distance+=0.2) {
+          if([-0.70,0.70].every(side=>[distance-0.77,distance+0.77].every(d=>
+            contains(...project(x+side,-d))))) return distance;
+        }
+        return null;
+      }
+      for(const lo of [0,.735]){
+        for(let i=0;i<9;i++){
+          const x=L*(lo+.265*(i+.5)/9-.5);
+          const setback=supportingSetback(x);
+          if(setback===null) continue;
+          function roofSurface(u,v) {
+            const [wx,wy]=project(u,v);
+            roofRay.ray.origin.set(wx,eaveY+ridge+1,-wy);
+            return roofRay.intersectObject(roof)[0]?.point.y ?? roofY(wx,wy);
+          }
+          const y=roofSurface(x,-setback)-eaveY-.29;
+          const bottom=Math.min(y,...[-.59,.59].flatMap(side=>[-.70,.70].map(depth=>
+            roofSurface(x+side,-setback+depth)-eaveY-.06)));
+          const bodyHeight=y+1.48-bottom;
+          box(front,1.18,bodyHeight,1.40,mats.wallSolid,x,bottom+bodyHeight/2,-setback).name='Bertuchhaus_Dormer';
+          box(front,.80,1.05,.05,mats.glass,x,y+.71,-setback+.72);
+          box(front,.06,1.04,.06,mats.trim,x,y+.71,-setback+.75);
+          pediment(1.38,.36,1.54,x,y+1.48,-setback,mats.roof);
+        }
+      }
+      return Math.max(0,new THREE.Box3().setFromObject(group).max.y-eaveY);
+    }
+
+    if(spec.id === 'schopenhauerstrasse_2'){
+      const width=Math.min(wallWidth*.23,height*1.05);
+      box(front,width,.15,1.35,mats.plinth,0,-height*.64,.7);
+    }
+    if(spec.id === 'am_horn_61'){
+      const northFace=joinFrontage(outer,getFootprintEdges(outer).find(({a,b,len})=>(a.x-b.x)/len>.85));
+      if(northFace){
+        const {a,b,len}=northFace, dx=(b.x-a.x)/len,dy=(b.y-a.y)/len;
+        const entry=new THREE.Group();
+        entry.rotation.y=Math.atan2(dy,dx);
+        entry.position.set(a.x+.522*len*dx,baseY,-a.y-.522*len*dy);
+        group.add(entry);
+        box(entry,1.9,.14,.95,mats.plinth,0,.07,.45);
+        box(entry,1.76,.14,.68,mats.plinth,0,.21,.33);
+      }
+      box(front,.075,height-.2,.09,mats.plinth,wallWidth*.27,-height*.5,.06);
+      box(front,.43,1.0,.48,mats.wallSolid,-wallWidth*.31,.47,-2.5);
+      box(front,.48,.10,.53,mats.roof,-wallWidth*.31,.98,-2.5);
+    }
+    if(spec.id === 'steubenstrasse_1'){
+      const width=wallWidth*.20, x=wallWidth*.37;
+      box(front,width,.15,1.42,mats.dormerSlate,x,-height+2.9,.72);
+      for(const side of [-1,1])box(front,.085,2.9,.085,mats.dormerSlate,x+side*(width/2-.14),-height+1.45,1.32);
+    }
+    if (wallWidth > 5 && hasAnyTok(spec,['dachgesims','dachueberstand','gesimsbaender','horizontale-gesimse'])) {
+      box(front,wallWidth,0.17,0.38,mats.trim,0,-0.10,0.08);
+      box(front,wallWidth,0.09,0.24,mats.wallSolid,0,-0.23,0.05);
+    }
+    if (spec.id === 'freiherr_vom_stein_allee_22' && wallWidth>6) {
+      const w=Math.min(wallWidth*0.34,6.6),h=w*0.59,x=-wallWidth*0.18;
+      pediment(w,h,0.64,x,0,-0.23);
+      const inset=new THREE.Shape();
+      inset.moveTo(-w*0.42,0);inset.lineTo(w*0.42,0);inset.lineTo(0,h*0.86);inset.closePath();
+      mesh(front,new THREE.ShapeGeometry(inset),mats.wallSolid,x,0.04,0.10);
+    }
     const hasGable = hasAnyTok(spec,['dreiecksgiebel','giebel','spitzgiebel','geschweifter-giebel','ziergiebel','zwerchhaus']);
-    if (wallWidth>=4 && (hasGable || hasTok(spec,'mittelrisalit'))) {
+    if (wallWidth>=4 && ((hasGable && !['belvederer_allee_3','freiherr_vom_stein_allee_22'].includes(spec.id)) || hasTok(spec,'mittelrisalit'))) {
       const w = Math.min(wallWidth*0.64,hasTok(spec,'mittelrisalit') ? 10 : 6.2);
       const h = hasTok(spec,'spitzgiebel') ? 3.6 : Math.min(2.8,w*0.39);
       if (hasTok(spec,'mittelrisalit')) {
-        box(front,w,height,0.95,mats.wallSolid,0,-height/2,0.34);
-        for (const offset of [-0.35,-0.12,0.12,0.35]) {
-          mesh(front,new THREE.CylinderGeometry(0.23,0.28,height*0.52,8),mats.trim,w*offset,-height*0.26,0.85);
+        // Narrow engaged piers leave the stonework and upper openings visible.
+        box(front,w,0.22,0.56,mats.trim,0,-0.11,0.21);
+        for (const offset of [-0.47,0.47]) {
+          mesh(front,new THREE.CylinderGeometry(0.23,0.28,height*0.52,8),mats.trim,w*offset,-height*0.26,0.11);
         }
       } else if (hasTok(spec,'zwerchhaus')) {
         box(front,w,1.35,1.65,mats.wallSolid,0,0.68,-0.7);
@@ -1919,7 +2376,8 @@
     }
 
     if (!flat && wallWidth>=6 && (hasAnyTok(spec,['gauben','giebelgauben']) || ex.hasDormers)) {
-      const count = Math.min(4,Math.max(2,Math.floor(wallWidth/6)));
+      const library = spec.id==='steubenstrasse_1';
+      const count = library ? 5 : Math.min(4,Math.max(2,Math.floor(wallWidth/6)));
       const cos = Math.cos(angle), sin = Math.sin(angle);
       const wx = front.position.x, wy = -front.position.z;
       const setback = 1.2;
@@ -1928,22 +2386,42 @@
         const onRoof = (u,v) => [wx+u*cos-v*sin,wy+u*sin+v*cos];
         if (![-0.85,0.85].every(dx => [0.4,2.6].every(d => contains(...onRoof(x+dx,d))))) continue;
         const y = roofY(...onRoof(x,setback))-eaveY-0.32;
-        box(front,1.55,1.6,1.8,mats.wallSolid,x,y+0.8,-setback);
+        box(front,1.55,1.6,1.8,library ? mats.dormerSlate : mats.wallSolid,x,y+0.8,-setback).name='Gaube_'+(i+1);
         box(front,0.92,0.88,0.07,mats.glass,x,y+0.86,-setback+0.91);
-        pediment(1.75,0.74,2.0,x,y+1.56,-setback);
+        pediment(1.75,0.74,2.0,x,y+1.56,-setback,library ? mats.dormerSlate : mats.trim);
       }
     }
 
-    if (wallWidth>=5 && hasAnyTok(spec,['erker','abgeschraegte-ecke','bogenloggia','eckturm'])) {
+    if (wallWidth>=5 && hasAnyTok(spec,['erker','bogenloggia','eckturm'])) {
       const tower = hasTok(spec,'eckturm');
       const groundFeature = hasTok(spec,'bogenloggia');
       const w = Math.min(tower ? 3.0 : 3.7,wallWidth*0.42);
-      const x = wallWidth*0.19;
+      const x = tower ? wallWidth*0.5-w*0.62 : wallWidth*0.19;
       const h = tower ? height+1.8 : groundFeature ? 3.7 : height*0.43;
       const bottom = tower || groundFeature ? -height : -height*0.65;
       if (tower) {
         mesh(front,new THREE.CylinderGeometry(w/2,w/2,h,10),mats.wallSolid,x,bottom+h/2,-0.45);
+        for (let floor=0; floor<spec.stories; floor++) {
+          const y = bottom + height*(floor+0.58)/spec.stories;
+          for (const turn of [-1,0,1]) {
+            const angle=turn*Math.PI/5, radius=w*0.5;
+            const pane=box(front,w*0.21,h/spec.stories*0.46,0.07,mats.glass,
+              x+Math.sin(angle)*radius,y,-0.45+Math.cos(angle)*radius);
+            pane.rotation.y=angle;
+          }
+        }
         mesh(front,new THREE.ConeGeometry(w*0.56,2.5,10),mats.roof,x,bottom+h+1.25,-0.45);
+      } else if (groundFeature) {
+        // Open loggia, with a curved soffit and two load-bearing jambs.
+        const radius=w*0.38, spring=h-radius-0.18, depth=0.85;
+        for (const sign of [-1,1]) {
+          box(front,w/2-radius,spring,depth,mats.trim,x+sign*(w/4+radius/2),bottom+spring/2,depth/2);
+        }
+        const arch=new THREE.Shape();
+        arch.moveTo(-w/2,spring); arch.lineTo(-radius,spring);
+        arch.absarc(0,spring,radius,Math.PI,0,true);
+        arch.lineTo(w/2,spring); arch.lineTo(w/2,h); arch.lineTo(-w/2,h); arch.closePath();
+        mesh(front,new THREE.ExtrudeGeometry(arch,{depth,bevelEnabled:false,curveSegments:16}),mats.trim,x,bottom,0);
       } else {
         box(front,w,h,1.1,mats.wallSolid,x,bottom+h/2,0.32);
         box(front,w*0.66,h*0.45,0.06,mats.glass,x,bottom+h*0.59,0.88);
@@ -1951,7 +2429,7 @@
       }
     }
 
-    if (ex.signText && wallWidth>=3) {
+    if (ex.signText && wallWidth>=3 && spec.id !== 'steubenstrasse_1') {
       const tex = createSignTexture(THREE,ex.signText,ex.signSub,spec.palette.wall,'#2b2822',mats.maxAnisotropy);
       const mat = new THREE.MeshLambertMaterial({map:tex});
       mats.extraMats.push(mat);
@@ -1999,19 +2477,21 @@
       };
     }
 
-    function getMaterialSetForBuilding(spec) {
-      if (matCache.has(spec.id)) return matCache.get(spec.id);
+    function getMaterialSetForBuilding(spec, aspect) {
+      const key = spec.id + '/' + (aspect ? aspect.toFixed(2) : 'default');
+      if (matCache.has(key)) return matCache.get(key);
       const pal = spec.palette;
       const sideSpec = sideFacadeSpec(spec);
-      const wallTex = regTex(createDenkmalFacadeTexture(THREE,sideSpec,maxAnisotropy));
+      const wallTex = regTex(createDenkmalFacadeTexture(THREE,sideSpec,maxAnisotropy,{side:true,aspect:1}));
       const wallMat = regMat(new THREE.MeshLambertMaterial({map:wallTex}));
-      const frontMat = sideSpec===spec ? wallMat : regMat(new THREE.MeshLambertMaterial({
-        map:regTex(createDenkmalFacadeTexture(THREE,spec,maxAnisotropy))
+      const frontMat = regMat(new THREE.MeshLambertMaterial({
+        map:regTex(createDenkmalFacadeTexture(THREE,spec,maxAnisotropy,{aspect}))
       }));
       const roofTex = regTex(createDenkmalRoofTexture(THREE, spec, maxAnisotropy));
 
       const set = {
         wall:wallMat, front:frontMat,
+        dormerSlate:spec.id === "steubenstrasse_1" ? regMat(new THREE.MeshLambertMaterial({color:0x46525b})) : null,
         roof: regMat(new THREE.MeshLambertMaterial({ map: roofTex })),
         wallSolid: regMat(new THREE.MeshLambertMaterial({ color: new THREE.Color(pal.wall) })),
         trim: regMat(new THREE.MeshLambertMaterial({ color: new THREE.Color(pal.trim || '#e6dfd0') })),
@@ -2021,21 +2501,24 @@
         extraMats: materials,
         extraTex: textures
       };
-      matCache.set(spec.id, set);
+      matCache.set(key, set);
       return set;
     }
 
     function mountOsmBuilding(osmBldg, spec) {
-      if (!osmBldg || !osmBldg.outer || osmBldg.outer.length < 3 || !spec) return null;
+      if (!osmBldg || !osmBldg.outer || osmBldg.outer.length < 3 || !spec || mountedIds.has(spec.id)) return null;
       const outer = cleanRing(osmBldg.outer);
       const holes = (osmBldg.holes || []).map(cleanRing).filter(ring => ring.length >= 3);
       if (outer.length < 3) return null;
       const edges = getFootprintEdges(outer);
-      const frontage = chooseFrontage(edges,
-        (x,y) => !opts.isFacadeBlocked?.(osmBldg,x,y),
-        opts.getStreetDistance ? (x,y) => opts.getStreetDistance(spec.street,x,y) : null);
+      const open = (x,y) => !opts.isFacadeBlocked?.(osmBldg,x,y);
+      const west = spec.id === 'am_horn_61' && edges.find(({a,b,len})=>(b.y-a.y)/len < -0.85);
+      const streetPair=['goetheplatz_7_8','karl_liebknecht_5_7_9'].includes(spec.id);
+      const frontage = (streetPair && easternStreetElevation(edges)) || (west && joinFrontage(outer,west,open)) || (spec.id === 'schopenhauerstrasse_2' && stationForecourt(edges,open)) || joinFrontage(outer,chooseFrontage(edges,
+        open,
+        opts.getStreetDistance ? (x,y) => opts.getStreetDistance(spec.street,x,y) : null),open);
       const orient = computeOrient(outer, edges[0]);
-      const mats = getMaterialSetForBuilding(spec);
+
 
       // Ground height sampling across footprint vertices
       let minG = Infinity, sumG = 0;
@@ -2055,6 +2538,7 @@
         height = Math.max(4.2, spec.stories * (spec.floorH || 3.5));
       }
 
+      const mats = getMaterialSetForBuilding(spec, frontage ? frontage.len / height : undefined);
       const bGroup = new THREE.Group();
       bGroup.name = `Denkmal_${spec.id}_${osmBldg.id || 'osm'}`;
       bGroup.userData = {
@@ -2075,9 +2559,19 @@
       bGroup.add(plinthMesh);
 
       // 2. Meter-normalized UV-mapped tokenized facade walls
-      const tileWidth = Math.max(9.5, Math.min(18, spec.stories * 4.4));
-      const wallGeo = regGeo(buildPolygonWallsGeo(THREE, outer, holes, yPlinthTop, baseY + height,tileWidth,mats.front===mats.wall ? null : frontage));
-      const wallMesh = new THREE.Mesh(wallGeo,[mats.wall,mats.wallSolid,mats.front]);
+      const tileWidth = spec.id === "am_horn_61" ? 30 : Math.max(9.5, Math.min(18, spec.stories * 4.4));
+      const otherFaces=[], wallMaterials=[mats.wall,mats.wallSolid,mats.front];
+      if(spec.id==='am_horn_61'){
+        for(const [elevation,nx,ny] of [['nord',0,1],['ost',1,0],['sued',0,-1]]){
+          const edge=edges.find(({a,b,len})=>((b.y-a.y)*nx-(b.x-a.x)*ny)/len>.85);
+          const face=joinFrontage(outer,edge);
+          otherFaces.push(face);
+          const map=regTex(createDenkmalFacadeTexture(THREE,spec,maxAnisotropy,{aspect:(face?.len || 12)/height,elevation}));
+          wallMaterials.push(regMat(new THREE.MeshLambertMaterial({map})));
+        }
+      }
+      const wallGeo=regGeo(buildPolygonWallsGeo(THREE,outer,holes,yPlinthTop,baseY+height,tileWidth,frontage,otherFaces));
+      const wallMesh=new THREE.Mesh(wallGeo,wallMaterials);
       wallMesh.castShadow = true; wallMesh.receiveShadow = true;
       bGroup.add(wallMesh);
 
@@ -2129,9 +2623,17 @@
   const ALL_TOKENS = Array.from(new Set(DENKMAL_BUILDINGS.reduce((acc, b) => acc.concat(b.merkmale), [])));
 
   global.WeimarDenkmalTextures = {
+    pixelTexture,
     BUILDINGS: DENKMAL_BUILDINGS,
     TOKENS: ALL_TOKENS,
     matchBuilding,
+    selectFrontage(outer, normal) {
+      const edges=getFootprintEdges(cleanRing(outer));
+      if (!normal) return joinFrontage(outer,edges[0]);
+      const facing=edges.filter(({a,b,len}) =>
+        ((b.y-a.y)*normal.x-(b.x-a.x)*normal.y)/len > 0.75);
+      return joinFrontage(outer,facing[0] || edges[0]);
+    },
     createDenkmalManager,
     createDenkmalFacadeTexture,
     createDenkmalRoofTexture,

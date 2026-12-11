@@ -822,7 +822,7 @@
       c.width = w; c.height = h;
       const ctx = c.getContext('2d');
       draw(ctx, w, h);
-      const tex = new THREE.CanvasTexture(c);
+      const tex = (global.WeimarDenkmalTextures?.pixelTexture?.(THREE,c,128) || new THREE.CanvasTexture(c));
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
@@ -834,13 +834,13 @@
 
     function regMat(m) { materials.push(m); return m; }
 
-    function getFacadeMaterial(spec, floorsCount, osmId) {
+    function getFacadeMaterial(spec, floorsCount, osmId, surface) {
       const denkmalApi = global.WeimarDenkmalTextures;
       const denkmalSpec = spec.osmIds.includes(osmId) ? denkmalApi?.matchBuilding(osmId) : null;
       if (denkmalSpec) {
-        const dKey = `denkmal_${denkmalSpec.id}`;
+        const dKey = `denkmal_${denkmalSpec.id}_${surface?.side ? "side" : "front"}_${surface?.aspect?.toFixed(2) || "default"}`;
         if (cache.has(dKey)) return cache.get(dKey);
-        const dTex = denkmalApi.createDenkmalFacadeTexture(THREE, denkmalSpec, aniso);
+        const dTex = denkmalApi.createDenkmalFacadeTexture(THREE, denkmalSpec, aniso, surface);
         textures.push(dTex);
         const dMat = regMat(new THREE.MeshStandardMaterial({ map: dTex, roughness: 0.84, metalness: 0.04 }));
         dMat.userData.isDenkmalFullHeight = true;
@@ -1018,6 +1018,7 @@
           }
         }
       }, 2, 2);
+      tex.name='dach';
       const m = regMat(new THREE.MeshStandardMaterial({
         map: tex,
         roughness: roofType === 'flat' ? 0.92 : 0.72,
@@ -1218,6 +1219,41 @@
     const cx = cu * Math.cos(angle) - cv * Math.sin(angle);
     const cy = cu * Math.sin(angle) + cv * Math.cos(angle);
     return { cx, cz: -cy, angle, spanU: maxU - minU, spanV: maxV - minV };
+  }
+
+  // GS7 has two perpendicular wings. Fit the street wing on its own
+  // cross-section, then pick the transverse gable at the far end of the return.
+  function workshopOrientation(outer) {
+    if (outer.length<8) return computeOrient(outer);
+    const edges=outer.map((a,i)=>{
+      const b=outer[(i+1)%outer.length],dx=b.x-a.x,dy=b.y-a.y;
+      return {dx,dy,length:Math.hypot(dx,dy)};
+    }).filter(e=>Math.abs(e.dx)>Math.abs(e.dy)*1.3).sort((a,b)=>b.length-a.length);
+    if (!edges.length) return computeOrient(outer);
+    const e=edges[0], sign=e.dx>0 ? -1 : 1;
+    const angle=Math.atan2(e.dy*sign,e.dx*sign), c=Math.cos(angle), s=Math.sin(angle);
+    const ring=outer.map(p=>({x:p.x*c+p.y*s,z:p.x*s-p.y*c}));
+    const maxZ=Math.max(...ring.map(p=>p.z)),minZ=Math.min(...ring.map(p=>p.z));
+    const elevationEdges=ring.map((a,i)=>({a,b:ring[(i+1)%ring.length]}))
+      .filter(({a,b})=>Math.abs(b.z-a.z)<0.6 && Math.abs(b.x-a.x)>3);
+    const faces=elevationEdges.map(({a,b})=>({z:(a.z+b.z)/2,length:Math.abs(b.x-a.x)}));
+    const coverage=z=>faces.reduce((sum,f)=>sum+(Math.abs(f.z-z)<.7 ? f.length : 0),0);
+    function primary(list) {return list.sort((a,b)=>coverage(b.z)-coverage(a.z))[0];}
+    const front=primary(faces.filter(f=>f.z>maxZ-5));
+    const rear=primary(faces.filter(f=>f.z<maxZ-8 && f.z>minZ+8));
+    const end=elevationEdges.find(({a,b})=>Math.abs((a.z+b.z)/2-minZ)<1);
+    if (!front || !rear || !end) return computeOrient(outer);
+    const cz=(front.z+rear.z)/2;
+    const crossings=[];
+    ring.forEach((a,i)=>{
+      const b=ring[(i+1)%ring.length];
+      if ((a.z>cz)!==(b.z>cz)) crossings.push(a.x+(b.x-a.x)*(cz-a.z)/(b.z-a.z));
+    });
+    if(crossings.length<2)return computeOrient(outer);
+    const left=Math.min(...crossings),right=Math.max(...crossings),cx=(left+right)/2;
+    return {cx:cx*c+cz*s,cz:-cx*s+cz*c,angle,spanU:right-left,spanV:front.z-rear.z,
+      workshopReturn:{left:Math.min(end.a.x,end.b.x)-cx,right:Math.max(end.a.x,end.b.x)-cx,
+        back:(end.a.z+end.b.z)/2-cz}};
   }
 
   function buildRoofForFootprint(group, spec, outer, holes, orient, eaveY, matPool) {
@@ -1567,7 +1603,7 @@
       matchedIds.add(spec.id);
       const outer = osmBldg.outer;
       const holes = osmBldg.holes || [];
-      const orient = computeOrient(outer);
+      const orient = spec.id === "gs7" ? workshopOrientation(outer) : computeOrient(outer);
 
       // Ground sampling across footprint corners so sloped terrain never leaves gaps
       let minG = Infinity, avgG = 0;
@@ -1606,6 +1642,7 @@
           centerZ: orient.cz,
           baseY,
           rotY: orient.angle,
+          workshopReturn: orient.workshopReturn,
           spanU: orient.spanU,
           spanV: orient.spanV,
           height,
@@ -1639,12 +1676,23 @@
       bGroup.add(plinthMesh);
 
       // 2. Photo-Matched / Tokenized Facade Walls
-      const facadeMat = matPool.getFacadeMaterial(spec, Math.round(spec.aboveGroundLevels), osmBldg.id);
-      const isDenkmalFacade = facadeMat.userData.isDenkmalFullHeight;
-      const wallGeo = isDenkmalFacade
-        ? global.WeimarDenkmalTextures.buildPolygonWallsGeo(THREE,outer,holes,yPlinthTop,yTop,15)
-        : buildPolygonWallsGeo(outer,holes,yPlinthTop,yTop,12,spec.floorH*2);
-      const wallMesh = new THREE.Mesh(wallGeo,isDenkmalFacade ? [facadeMat,matPool.shared.trimLight] : facadeMat);
+      const api = global.WeimarDenkmalTextures;
+      const heritage = spec.osmIds.includes(osmBldg.id) && api?.matchBuilding(osmBldg.id);
+      const levels = Math.round(spec.aboveGroundLevels);
+      let wallMesh;
+      if (heritage && api.selectFrontage) {
+        const front = api.selectFrontage(outer, spec.id === 'steuben8' ? {x:0,y:-1} : null);
+        const side = matPool.getFacadeMaterial(spec, levels, osmBldg.id, {side:true,aspect:1});
+        const face = matPool.getFacadeMaterial(spec, levels, osmBldg.id, {aspect:front?.len/(yTop-yPlinthTop)});
+        const geometry = api.buildPolygonWallsGeo(THREE,outer,holes,yPlinthTop,yTop,15,front);
+        wallMesh = new THREE.Mesh(geometry,[side,matPool.shared.trimLight,face]);
+      } else {
+        const mat = matPool.getFacadeMaterial(spec,levels,osmBldg.id);
+        const geometry = mat.userData.isDenkmalFullHeight
+          ? api.buildPolygonWallsGeo(THREE,outer,holes,yPlinthTop,yTop,15)
+          : buildPolygonWallsGeo(outer,holes,yPlinthTop,yTop,12,spec.floorH*2);
+        wallMesh = new THREE.Mesh(geometry,mat.userData.isDenkmalFullHeight ? [mat,matPool.shared.trimLight] : mat);
+      }
       wallMesh.castShadow = true; wallMesh.receiveShadow = true;
       bGroup.add(wallMesh);
 

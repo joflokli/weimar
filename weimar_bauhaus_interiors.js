@@ -116,7 +116,7 @@
       const c = document.createElement('canvas');
       c.width = w; c.height = h;
       draw(c.getContext('2d'), w, h);
-      const t = new THREE.CanvasTexture(c);
+      const t = (global.WeimarDenkmalTextures?.pixelTexture?.(THREE,c,128) || new THREE.CanvasTexture(c));
       t.colorSpace = THREE.SRGBColorSpace;
       t.wrapS = THREE.RepeatWrapping;
       t.wrapT = THREE.RepeatWrapping;
@@ -339,6 +339,41 @@
         transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide
       }))
     };
+
+    if (spec.id === 'gs7' || spec.id === 'gs8') {
+      const workshop = spec.id === 'gs7';
+      const glass = workshop ? mats.glass : mats.atelierGlass;
+      const pane = makeTex(128,128,(ctx,w,h) => {
+        const sky=ctx.createLinearGradient(0,0,w*0.24,h);
+        sky.addColorStop(0,workshop ? '#65798c' : '#c0d0cc');
+        sky.addColorStop(0.55,workshop ? '#49586d' : '#8caaa8');
+        sky.addColorStop(1,workshop ? '#35404e' : '#6a8183');
+        ctx.fillStyle=sky;ctx.fillRect(0,0,w,h);
+        // Slight variations between panes, without an opaque photograph behind the glass.
+        for (let col=0;col<4;col++) {
+          ctx.fillStyle=['#ffffff0d','#242c3510','#d3e2d80a','#28304108'][col];
+          ctx.fillRect(col*w/4,0,w/4,h);
+        }
+      });
+      glass.color.set(0xffffff); glass.map=pane;
+      glass.roughness=workshop ? 0.32 : 0.23; glass.opacity=workshop ? 0.53 : 0.41;
+      if (workshop) {
+        mats.slateFrame.color.set('#59616b');
+        const slate=makeTex(96,96,(ctx,w,h)=>{
+          ctx.fillStyle='#484a49';ctx.fillRect(0,0,w,h);
+          for(let row=0;row<12;row++)for(let col=-1;col<8;col++){
+            const x=col*12+(row%2)*6,y=row*8;
+            ctx.fillStyle=['#545858','#646663','#555956','#5d615f'][(row*7+col+9)%4];
+            ctx.fillRect(x+1,y+1,11,7);ctx.fillStyle='#70736e';ctx.fillRect(x+1,y+1,10,1);
+          }
+        });
+        mats.roof.map=slate;mats.roof.color.set(0xffffff);
+      }
+      for(const [key,name] of Object.entries({extWall:'aussenputz',glass:'werkstattglas',bauhausCream:'cremeputz',
+        atelierGlass:'atelierglas',terracottaRoof:'dachziegel',travertine:'travertin',verdigrisCopper:'kupfer',roof:'dach'})){
+        if(mats[key].map)mats[key].map.name=name;
+      }
+    }
 
     function makePlaque(bg, fg, title, sub) {
       const t = makeTex(256, 96, (ctx, w, h) => {
@@ -2276,18 +2311,18 @@
   //    Walkable levels: EG, ZG, 1.OG + North-Light Atelier Studios & Elevator
   // =========================================================================
   function buildVanDeVeldeBau(input) {
-    const kit = createBuildingKit(input);
+    const kit = createBuildingKit({...input,spec:{...input.spec,wallColor:"#c6c4ba"}});
     const { mats, batch, extraDisposables, addWall, addSlab, addWindowWallX, addWindowWallZ, addDoor, addRamp, addStairFlight, addElevator, addAccessibleWCProps, addWallSign } = kit;
 
-    const W = Math.min(42, Math.max(32, input.spanU * 0.85));
-    const D = Math.min(22, Math.max(16, input.spanV * 0.44));
+    const W = input.workshopReturn ? input.spanU : Math.min(42, Math.max(32, input.spanU * 0.85));
+    const D = input.workshopReturn ? input.spanV : Math.min(22, Math.max(16, input.spanV * 0.44));
     const hw = W * 0.5, hd = D * 0.5;
     const tExt = 0.40, tInt = 0.22;
 
     const Y_EG = 0.45;
-    const Y_ZG = 4.25;
-    const Y_OG1 = 7.65;
-    const Y_ROOF = 12.10;
+    const Y_ZG = 3.85;
+    const Y_OG1 = 6.95;
+    const Y_ROOF = 10.15;
 
     const FLOORS = [
       { index: 0, code: 'EG', label: 'EG · Werkstätten & Foyer', yLocal: Y_EG },
@@ -2300,21 +2335,99 @@
     // EG Slab + Accessible Ramp
     addSlab(mats.terrazzo, -hw + tExt, hw - tExt, -hd + tExt, hd - tExt, Y_EG, 0.26, true, true, false);
     batch.addBox(mats.accessibleFloor, -hw + 2.0, hw - 2.0, Y_EG - 0.01, Y_EG + 0.015, -1.8, 1.8);
-    addRamp(-5.2, -1.6, hd + 0.1, hd + 1.9, 0.0, Y_EG, 'u');
-    addSlab(mats.concrete, -1.8, 1.8, hd, hd + 2.0, Y_EG, 0.22, true, true, false);
-
-    // The jambs, opening, lintel and hinged leaves share the same dimensions.
-    const gateWidth = 3.8, gateHeight = 3.05;
-    const openingEdge = gateWidth*0.5+0.07;
-    addWindowWallX(mats.extWall,-hw,-openingEdge,Y_EG,Y_ZG,hd-tExt*0.5,tExt,2.2,0.9);
-    addWindowWallX(mats.extWall,openingEdge,hw,Y_EG,Y_ZG,hd-tExt*0.5,tExt,2.2,0.9);
-    addWall(mats.extWall,-openingEdge,openingEdge,Y_EG+gateHeight+0.07,Y_ZG,hd-tExt,hd);
-    addDoor({x:0,y:Y_EG,z:hd-tExt*0.5,width:gateWidth,height:gateHeight,double:true,
+    // Two distinct elevations share a continuous eave. The low workshop wing
+    // has grouped lights under a tiled apron. The end hall has one steel band.
+    const joint=W*0.055, gateX=(joint+hw)/2, gateWidth=3.8, gateHeight=3.1;
+    const edge=gateWidth/2+0.07;
+    addRamp(gateX-5.2,gateX-1.6,hd+0.1,hd+1.9,0,Y_EG,'u');
+    addSlab(mats.concrete,gateX-1.8,gateX+1.8,hd,hd+2,Y_EG,0.22,true,true,false);
+    function solid(x0,x1,y0,y1) {
+      addWall(mats.extWall,x0,x1,y0,y1,hd-tExt,hd);
+    }
+    function lights(groups,lightsPerGroup,y0,y1,sill,openingHeight) {
+      const step=(joint+hw)/groups;
+      for(let i=0;i<groups;i++) {
+        const base=-hw+step*i;
+        let cursor=base;
+        for(let j=0;j<lightsPerGroup;j++) {
+          const left=base+step*(.13+j*.24),right=left+step*.14;
+          solid(cursor,left,y0,y1);
+          addWindowWallX(mats.extWall,left,right,y0,y1,hd-tExt/2,tExt,openingHeight,sill,1.0);
+          cursor=right;
+        }
+        solid(cursor,base+step,y0,y1);
+      }
+    }
+    lights(5,2,Y_EG,Y_ZG,.92,1.75);
+    solid(joint,gateX-edge,Y_EG,Y_ZG);
+    solid(gateX+edge,hw,Y_EG,Y_ZG);
+    solid(gateX-edge,gateX+edge,Y_EG+gateHeight+.07,Y_ZG);
+    addDoor({x:gateX,y:Y_EG,z:hd-tExt*.5,width:gateWidth,height:gateHeight,double:true,
       axis:'x',mat:mats.slateFrame,label:'Werkstatt-Tor (Geschwister-Scholl-Str. 7)'});
-    addWallSign(0,Y_EG+gateHeight+0.39,hd+0.04,0,'#f4efe2','#22262b',
-      'VAN-DE-VELDE-BAU','Geschwister-Scholl-Str. 7 · UNESCO',4.2,0.53);
-
-    addWindowWallX(mats.extWall, -hw, hw, Y_EG, Y_ZG, -hd + tExt * 0.5, tExt, 2.4, 0.8);
+    // Folded timber shutter at the jamb, with horizontal battens.
+    batch.addBox(mats.slateFrame,gateX-edge-1.45,gateX-edge-.12,Y_EG+.08,Y_EG+gateHeight,hd,hd+.09);
+    for(const dy of [.25,1.55,2.85])batch.addBox(mats.darkMetal,gateX-edge-1.45,gateX-edge-.12,Y_EG+dy,Y_EG+dy+.055,hd+.09,hd+.12);
+    solid(-hw,joint,Y_ZG,Y_OG1);
+    lights(5,3,Y_OG1,Y_ROOF,.28,2.28);
+    const band=(hw-joint)*.68, bandL=gateX-band/2, bandR=gateX+band/2;
+    solid(joint,bandL,Y_ZG,Y_ROOF);
+    solid(bandR,hw,Y_ZG,Y_ROOF);
+    addWindowWallX(mats.extWall,bandL,bandR,Y_ZG,Y_ROOF,hd-tExt/2,tExt,3.55,1.9,band/12);
+    // Glazing bars sit inside the reveal; the sill stands proud of the render.
+    batch.addBox(mats.extTrim,bandL-.12,bandR+.12,Y_ZG+1.76,Y_ZG+1.9,hd-.1,hd+.12);
+    function apron(x0,x1,top,depth,drop) {
+      const geometry=new THREE.BufferGeometry();
+      geometry.setAttribute('position',new THREE.Float32BufferAttribute([
+        x0,top,hd,x0,top-drop,hd+depth,x1,top,hd,
+        x1,top,hd,x0,top-drop,hd+depth,x1,top-drop,hd+depth
+      ],3));
+      const repeat=(x1-x0)/4;
+      geometry.setAttribute('uv',new THREE.Float32BufferAttribute([0,1,0,0,repeat,1,repeat,1,0,0,repeat,0],2));
+      geometry.computeVertexNormals();
+      const mesh=new THREE.Mesh(geometry,mats.roof);
+      extraDisposables.push(geometry);kit.group.add(mesh);mesh.castShadow=true;
+    }
+    apron(-hw,joint,Y_OG1-.17,1.16,1.38);
+    apron(bandL-.30,bandR+.30,Y_ZG+5.66,.58,.38);
+    const wing=input.workshopReturn;
+    function rearElevation(y0,y1,winH,sill) {
+      const wall=(l,r)=>addWindowWallX(mats.extWall,l,r,y0,y1,-hd+tExt/2,tExt,winH,sill);
+      if(!wing){wall(-hw,hw);return;}
+      const passage=(wing.left+wing.right)/2;
+      wall(-hw,passage-1);wall(passage+1,hw);
+      addWall(mats.extWall,passage-1,passage+1,y0+2.35,y1,-hd,-hd+tExt);
+    }
+    rearElevation(Y_EG,Y_ZG,2.4,.8);
+    if(wing) {
+      const {left,right,back}=wing;
+      batch.addBox(mats.extPlinth,left,right,-3.2,Y_EG,back,-hd);
+      for(const [floor,ceil] of [[Y_EG,Y_ZG],[Y_ZG,Y_OG1],[Y_OG1,Y_ROOF]]){
+        addSlab(mats.terrazzo,left,right,back,-hd+tExt,floor,.24,true,true,false);
+        for(const x of [left+tExt/2,right-tExt/2]) {
+          const pitch=(-hd-back)/5;
+          for(let i=0;i<5;i++){
+            const start=back+i*pitch;
+            addWall(mats.extWall,x-tExt/2,x+tExt/2,floor,ceil,start,start+pitch*.35);
+            addWindowWallZ(mats.extWall,start+pitch*.35,start+pitch, floor,ceil,x,tExt,ceil-floor-1.25,.84);
+          }
+        }
+        addWindowWallX(mats.extWall,left,right,floor,ceil,back+tExt/2,tExt,ceil-floor-1.4,.9,1.4);
+      }
+      const mid=(left+right)/2;
+      for(const end of [left,right]){
+        const geometry=new THREE.BufferGeometry();
+        const pts=[end,Y_ROOF,back,mid,Y_ROOF+1.6,back,mid,Y_ROOF+1.6,-hd,
+                   end,Y_ROOF,back,mid,Y_ROOF+1.6,-hd,end,Y_ROOF,-hd];
+        geometry.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
+        geometry.setAttribute('uv',new THREE.Float32BufferAttribute([0,0,2,0,2,6,0,0,2,6,0,6],2));
+        if(end===left)geometry.setIndex([0,2,1,3,5,4]);
+        geometry.computeVertexNormals();extraDisposables.push(geometry);
+        const panel=new THREE.Mesh(geometry,mats.roof);panel.castShadow=true;kit.group.add(panel);
+      }
+      const g=new THREE.BufferGeometry();
+      g.setAttribute('position',new THREE.Float32BufferAttribute([left,Y_ROOF,back,mid,Y_ROOF+1.6,back,right,Y_ROOF,back],3));
+      g.computeVertexNormals();extraDisposables.push(g);kit.group.add(new THREE.Mesh(g,mats.extTrim));
+    }
     addWindowWallZ(mats.extWall, -hd, hd, Y_EG, Y_ZG, -hw + tExt * 0.5, tExt, 2.4, 0.8);
     addWindowWallZ(mats.extWall, -hd, hd, Y_EG, Y_ZG, hw - tExt * 0.5, tExt, 2.4, 0.8);
 
@@ -2332,8 +2445,7 @@
       addWall(mats.accentWall, -3.5, 3.5, lvl.y, lvl.y + 1.02, 2.0, 2.22, true);
       const upper = lvl.y === Y_OG1;
       const winH = upper ? lvl.yNext-lvl.y-1.11 : Math.min(2.8,lvl.yNext-lvl.y-0.95);
-      addWindowWallX(mats.extWall,-hw,hw,lvl.y,lvl.yNext,hd-tExt*0.5,tExt,winH,0.75,upper?1.65:2.6);
-      addWindowWallX(mats.extWall,-hw,hw,lvl.y,lvl.yNext,-hd+tExt*0.5,tExt,winH,0.75,upper?1.65:2.6);
+      rearElevation(lvl.y,lvl.yNext,winH,.75);
       addWindowWallZ(mats.extWall, -hd, hd, lvl.y, lvl.yNext, -hw + tExt * 0.5, tExt, winH, 0.75);
       addWindowWallZ(mats.extWall, -hd, hd, lvl.y, lvl.yNext, hw - tExt * 0.5, tExt, winH, 0.75);
       batch.addBox(mats.accessibleFloor, -hw + 2.0, hw - 2.0, lvl.y - 0.01, lvl.y + 0.015, 2.4, 5.2);
@@ -2354,7 +2466,7 @@
     });
 
     // The skylight replaces part of the sloped roof surface.
-    const roofD = hd+0.22, roofW = hw+0.22, ridgeH = 2.75;
+    const roofD = hd+0.22, roofW = hw+0.22, ridgeH = 1.65;
     const roofY = z => Y_ROOF+ridgeH*(1-Math.abs(z)/roofD);
     function roofPanel(x0,x1,z0,z1,material,name,offset=0) {
       const geo = new THREE.BufferGeometry();
@@ -2362,6 +2474,9 @@
         x0,roofY(z0)+offset,z0,x1,roofY(z1)+offset,z1,x1,roofY(z0)+offset,z0,
         x0,roofY(z0)+offset,z0,x0,roofY(z1)+offset,z1,x1,roofY(z1)+offset,z1
       ],3));
+      geo.setAttribute('uv',new THREE.Float32BufferAttribute([
+        x0/5,z0/5,x1/5,z1/5,x1/5,z0/5,x0/5,z0/5,x0/5,z1/5,x1/5,z1/5
+      ],2));
       geo.computeVertexNormals();
       extraDisposables.push(geo);
       const panel = new THREE.Mesh(geo,material);
@@ -2397,7 +2512,7 @@
       kit.group.add(gable);
     }
 
-    return kit.finalize({ halfW: hw, halfD: hd, minY: 0, maxY: Y_ROOF, floorLevels: FLOORS });
+    return kit.finalize({ halfW: hw, halfD: wing ? Math.max(hd,-wing.back) : hd, minY: 0, maxY: Y_ROOF+ridgeH, floorLevels: FLOORS });
   }
 
   // =========================================================================
