@@ -11754,6 +11754,7 @@ async function initializeStreetVehicleFleet() {
     THREE,
     scene,
     camera,
+    xzToLL,
     getGroundY: (x, z, refY) => lamboSurfaceHeight(x, z, refY),
     getPlayer: () => player,
     setPlayer: p => {
@@ -12633,6 +12634,7 @@ let routeEdSelStop = 0;
 let routeEdDrag = null;
 let routeEdBusDraft = null;
 const routeEdCarriageDrafts = new Map();
+const CARRIAGE_START_ID = '__carriage_start__';
 
 function xzToLL(x, z) {
   return { lat: LAT - z / MZ, lon: LON + x / MX };
@@ -12659,7 +12661,7 @@ function cloneRouteStops(list) {
 function routeEditorVehicles() {
   const starts = [{ id:'bus', label:'Bus · Linie 2', lat:50.9816202, lon:11.3251929 }];
   for (const car of streetVehicleFleet?.carriages ?? []) {
-    const { lat, lon } = car.def.fixedLocation;
+    const { lat, lon } = streetVehicleFleet.getCarriageRoute?.(car.id)?.startPosition ?? car.def.fixedLocation;
     starts.push({ id:car.id, label:car.def.locationName, lat, lon });
   }
   return starts;
@@ -12668,7 +12670,8 @@ function routeEditorVehicles() {
 function carriageDraft(id) {
   if (!routeEdCarriageDrafts.has(id)) {
     const route = streetVehicleFleet?.getCarriageRoute?.(id);
-    routeEdCarriageDrafts.set(id, { stops:cloneRouteStops(route?.stops), closedLoop:route?.closedLoop ?? true });
+    routeEdCarriageDrafts.set(id, { stops:cloneRouteStops(route?.stops), closedLoop:route?.closedLoop ?? true,
+      startPosition:route?.startPosition });
   }
   return routeEdCarriageDrafts.get(id);
 }
@@ -12685,7 +12688,8 @@ function routeEdClosedLoop() {
 }
 
 function selectRouteVehicle(id) {
-  routeEdTarget = id === routeEdTarget ? null : id;
+  if (id && id === routeEdTarget) return;
+  routeEdTarget = id;
   routeEdTool = 'select';
   routeEdSelStop = 0;
   routeEdDrag = null;
@@ -12791,6 +12795,7 @@ function refreshRouteEditorUI() {
   $('reLoop').checked = routeEdClosedLoop();
   const stops = getActiveRouteDraft();
   $('reToolWp').disabled = stops.length < 2;
+  $('reDelStop').disabled = stops[routeEdSelStop]?.id === CARRIAGE_START_ID;
   $('reExportBtn').disabled = stops.length < 2;
   $('reApplyBtn').disabled = stops.length < 2;
   $('reResetBtn').textContent = routeEdTarget === 'bus' ? 'Standard' : 'Route entfernen';
@@ -12888,10 +12893,19 @@ function applyActiveRouteDraft(showMsg = true, persist = true) {
     if (showMsg) routeEditorStatus(`Bus-Route (Linie 2) aktualisiert (${cloned.length} Haltestellen).`);
   } else {
     const cloned = cloneRouteStops(stops);
-    if (streetVehicleFleet?.setCarriageRoute?.(routeEdTarget, cloned, routeEdClosedLoop())) {
-      if (showMsg) routeEditorStatus(`Kutschen-Route aktualisiert (${cloned.length} Stationen, gerade Linien).`);
+    const requested = carriageDraft(routeEdTarget).startPosition;
+    if (streetVehicleFleet?.setCarriageRoute?.(routeEdTarget, cloned, routeEdClosedLoop(), requested)) {
+      const applied = streetVehicleFleet.getCarriageRoute(routeEdTarget);
+      routeEdCarriageDrafts.set(routeEdTarget, applied);
+      if (showMsg) {
+        const adjusted = requested && Math.hypot(requested.lat-applied.startPosition.lat,
+          requested.lon-applied.startPosition.lon) > 0.000001;
+        routeEditorStatus(adjusted
+          ? 'Route gespeichert. Der Startpunkt wurde auf die nächste freie Position verschoben.'
+          : 'Route mit Kutschenstart gespeichert.');
+      }
     } else if (showMsg) {
-      routeEditorStatus('Die Kutschenroute braucht mindestens zwei unterschiedliche Positionen.');
+      routeEditorStatus('Route nicht gespeichert. Prüfe, ob der Kutschenstart frei ist und die Stopps auseinanderliegen.');
     }
   }
   renderWorldMap();
@@ -12908,6 +12922,7 @@ function exportActiveRouteJson() {
     routeType: routeEdTarget === 'bus' ? 'bus' : 'carriage',
     routeName: $('reVehicleName').textContent,
     carriageId: routeEdTarget === 'bus' ? undefined : routeEdTarget,
+    startPosition:routeEdTarget === 'bus' ? undefined : carriageDraft(routeEdTarget).startPosition,
     closedLoop,
     exportedAt: new Date().toISOString(),
     stops: stops.map(s => ({
@@ -13058,7 +13073,8 @@ function renderWorldMap() {
   // Kutschen auf der Karte anzeigen
   if (streetVehicleFleet && Array.isArray(streetVehicleFleet.carriages)) {
     for (const k of streetVehicleFleet.carriages) {
-      const [x,z] = routeEdOpen ? llToXZ(k.def.fixedLocation.lat, k.def.fixedLocation.lon) : [k.x,k.z];
+      const start = streetVehicleFleet.getCarriageRoute?.(k.id)?.startPosition ?? k.def.fixedLocation;
+      const [x,z] = routeEdOpen ? llToXZ(start.lat,start.lon) : [k.x,k.z];
       const kSp = worldToScreen(x, -z);
       ctx.save(); ctx.translate(kSp.sx, kSp.sy); ctx.rotate(-k.yaw);
       ctx.fillStyle = k.carriageMode === 'horse' ? '#d49a3a' : '#4ec2ff';
@@ -13653,8 +13669,9 @@ $('reClearWps').onclick = () => {
 $('reDelStop').onclick = () => {
   const stops = getActiveRouteDraft();
   if (stops.length <= 2 && routeEdTarget === 'bus') { routeEditorStatus('Mindestens 2 Stationen erforderlich.'); return; }
-  if (!stops.length) return;
+  if (!stops.length || stops[routeEdSelStop]?.id === CARRIAGE_START_ID) return;
   stops.splice(routeEdSelStop, 1);
+  if (stops.length === 1 && stops[0].id === CARRIAGE_START_ID) stops.length = 0;
   routeEdSelStop = Math.max(0, Math.min(routeEdSelStop, stops.length - 1));
   refreshRouteEditorUI();
   renderWorldMap();
@@ -13694,7 +13711,13 @@ $('reImportFile').addEventListener('change', e => {
       if (!routeEditorVehicles().some(vehicle => vehicle.id === target)) throw new Error('Unbekannte Kutsche.');
       if (routeEdTarget !== target) selectRouteVehicle(target);
       if (target === 'bus') routeEdBusDraft = stops;
-      else routeEdCarriageDrafts.set(target, { stops, closedLoop:parsed.closedLoop !== false });
+      else {
+        if (parsed.startPosition !== undefined && !routePointValid(parsed.startPosition)) {
+          throw new Error('Ungültiger Kutschenstartpunkt.');
+        }
+        routeEdCarriageDrafts.set(target, { stops, closedLoop:parsed.closedLoop !== false,
+          startPosition:parsed.startPosition && {lat:Number(parsed.startPosition.lat),lon:Number(parsed.startPosition.lon)} });
+      }
       routeEdSelStop = 0;
       applyActiveRouteDraft(true);
       refreshRouteEditorUI();
@@ -13730,7 +13753,8 @@ $('worldMap').addEventListener('mousedown', e => {
     const node = pickRouteNode(e.clientX, e.clientY);
     if (node) {
       routeEdSelStop = node.stopIdx;
-      routeEdDrag = { ...node, moved: false };
+      const start = node.kind === 'stop' && getActiveRouteDraft()[node.stopIdx].id === CARRIAGE_START_ID;
+      routeEdDrag = start ? null : { ...node, moved: false };
       refreshRouteEditorUI();
       renderWorldMap();
       return;
@@ -13840,6 +13864,17 @@ addEventListener('mouseup', e => {
         refreshRouteEditorUI();
         renderWorldMap();
       } else if (routeEdTool === 'add_stop') {
+        if (routeEdTarget !== 'bus' && !stops.length) {
+          const start = routeEditorVehicles().find(vehicle => vehicle.id === routeEdTarget);
+          if (!start) return;
+          if (Math.hypot(start.lat-ll.lat,start.lon-ll.lon) < 0.000001) {
+            routeEditorStatus('Hier ist bereits der Kutschenstart. Setze den ersten Halt etwas weiter.');
+            return;
+          }
+          carriageDraft(routeEdTarget).startPosition = {lat:start.lat,lon:start.lon};
+          stops.push({id:CARRIAGE_START_ID,name:`Start · ${start.label}`,lat:start.lat,lon:start.lon,
+            dirX:0,dirZ:1,waypointsToNext:[]});
+        }
         const insIdx = Math.min(stops.length, routeEdSelStop + 1);
         stops.splice(insIdx, 0, {
           id: (routeEdTarget === 'bus' ? 'stop_' : 'k_') + Date.now().toString(36),

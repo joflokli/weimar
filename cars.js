@@ -2892,6 +2892,7 @@ function createWeimarLamborghini(input) {
   ];
 
   const CARRIAGE_ROUTE_STORAGE_KEY = 'weimar_carriage_routes_v2';
+  const CARRIAGE_START_ID = '__carriage_start__';
 
   function cloneStops(stops) {
     return (stops || []).map(s => ({
@@ -2925,7 +2926,8 @@ function createWeimarLamborghini(input) {
       return new Map(WEIMAR_CARRIAGE_DEFS.flatMap(({ id }) => {
         const route = data[id];
         return validCarriageStops(route?.stops)
-          ? [[id, { stops: cloneStops(route.stops), closedLoop: route.closedLoop !== false }]] : [];
+          ? [[id, { stops: cloneStops(route.stops), closedLoop: route.closedLoop !== false,
+            startPosition:validCarriagePoint(route.startPosition) ? route.startPosition : undefined }]] : [];
       }));
     } catch (_) {
       return new Map();
@@ -3021,6 +3023,7 @@ function createWeimarLamborghini(input) {
     }
     const un = uniform.length;
     if (un < 2) return [];
+    if (closedLoop) uniform.unshift(uniform.pop());
     for (let i = 0; i < un; i++) {
       const p0 = uniform[routeIndex(i-1, un, closedLoop)];
       const p2 = uniform[routeIndex(i+1, un, closedLoop)];
@@ -4511,7 +4514,8 @@ function createWeimarLamborghini(input) {
 
     function getCarriageRoute(id) {
       const route = carriageRoutes.get(id);
-      return route ? { stops: cloneStops(route.stops), closedLoop: route.closedLoop } : { stops: [], closedLoop: true };
+      return route ? { stops: cloneStops(route.stops), closedLoop: route.closedLoop,
+        startPosition:route.startPosition && {...route.startPosition} } : { stops: [], closedLoop: true };
     }
 
     function getCarriagePolyline(id) {
@@ -4524,9 +4528,32 @@ function createWeimarLamborghini(input) {
       } catch (_) {}
     }
 
-    function setCarriageRoute(id, stops, closedLoop = true) {
-      if (!cars.some(car => car.isCarriage && car.id === id) || !validCarriageStops(stops)) return false;
-      const route = { stops: cloneStops(stops), closedLoop };
+    function anchorRouteAt(car, route, start) {
+      const first = route.stops[0];
+      if (first.id === CARRIAGE_START_ID ||
+          Math.hypot(first.lat-start.lat,first.lon-start.lon) < 0.000001) {
+        Object.assign(first, start, { id:CARRIAGE_START_ID });
+      } else {
+        route.stops.unshift({ ...start, id:CARRIAGE_START_ID, name:`Start · ${car.def.locationName}`,
+          dirX:0, dirZ:1, streetHint:'', waypointsToNext:[] });
+      }
+      route.startPosition = start;
+    }
+
+    function setCarriageRoute(id, stops, closedLoop = true, startPosition) {
+      const car = cars.find(item => item.isCarriage && item.id === id);
+      if (!car || !validCarriageStops(stops) ||
+          (startPosition !== undefined && !validCarriagePoint(startPosition))) return false;
+      const loc = car.def.fixedLocation;
+      const requested = startPosition ?? carriageRoutes.get(id)?.startPosition ?? {lat:loc.lat,lon:loc.lon};
+      const route = { stops:cloneStops(stops), closedLoop };
+      anchorRouteAt(car, route, requested);
+      const points = buildCarriagePolyline(route.stops, lastLlToXZ, closedLoop);
+      if (points.length < 2) return false;
+      const heading = Math.atan2(points[1].x-points[0].x,points[1].z-points[0].z);
+      const parked = findCarriageParking(car,requested,heading);
+      if (!parked) return false;
+      anchorRouteAt(car, route, parked.start);
       const track = buildCarriagePolyline(route.stops, lastLlToXZ, closedLoop);
       if (track.length < 2) return false;
       carriageRoutes.set(id, route);
@@ -4535,6 +4562,8 @@ function createWeimarLamborghini(input) {
       if (active?.id === id && active.occupancy === 'passenger') {
         active.routeIdx = findNearestPolylineIdx(active);
         active.dwellTimer = 0;
+      } else if (active?.id !== id) {
+        applyCarriageParking(car,parked);
       }
       return true;
     }
@@ -4546,55 +4575,62 @@ function createWeimarLamborghini(input) {
       persistCarriageRoutes();
     }
 
-    function parkCarriages(llToXZ) {
-      if (typeof llToXZ === 'function') {
-        lastLlToXZ = llToXZ;
-        for (const [id, route] of carriageRoutes) {
-          carriageTracks.set(id, buildCarriagePolyline(route.stops, lastLlToXZ, route.closedLoop));
+    function findCarriageParking(car, start, yaw) {
+      if (!lastLlToXZ) return null;
+      const raw = lastLlToXZ(start.lat,start.lon);
+      const base = Array.isArray(raw) ? { x:raw[0], z:raw[1] } : raw;
+      if (!base || !Number.isFinite(base.x) || !Number.isFinite(base.z)) return null;
+      const radii = [0,2.5,5,8,11.5,15.5,20,26];
+      for (const radius of radii) {
+        if (radius && !options.xzToLL) break;
+        const steps = radius === 0 ? 1 : 12;
+        for (let k=0;k<steps;k++) {
+          const angle = k/steps*Math.PI*2;
+          const x = base.x+Math.cos(angle)*radius;
+          const z = base.z+Math.sin(angle)*radius;
+          const surface = sampleSurface(car,x,z,yaw);
+          if (!blockedByWorld(car,x,z,yaw,surface.y)) {
+            return {x,z,yaw,surface,start:radius ? options.xzToLL(x,z) : start};
+          }
         }
       }
-      const proj = lastLlToXZ;
-      if (typeof proj !== 'function') return 0;
+      return null;
+    }
+
+    function applyCarriageParking(car, parking) {
+      const {x,z,yaw,surface} = parking;
+      car.speed = 0;
+      car.steerAngle = 0;
+      car.occupancy = 'parked';
+      car.setPose(x,surface.y,z,yaw,surface.pitch,surface.roll);
+      car.root.visible = true;
+      car.carriageRig?.setCoachmanVisible(true);
+    }
+
+    function parkCarriages(llToXZ) {
+      if (typeof llToXZ === 'function') lastLlToXZ = llToXZ;
+      if (!lastLlToXZ) return 0;
       let parked = 0;
-      const radii = [0, 2.5, 5.0, 8.0, 11.5, 15.5, 20.0, 26.0];
       for (const car of cars) {
-        if (!car.def || !car.def.fixedLocation) continue;
         const loc = car.def.fixedLocation;
-        const raw = proj(loc.lat, loc.lon);
-        const base = Array.isArray(raw) ? { x: raw[0], z: raw[1] } : raw;
-        if (!base || !Number.isFinite(base.x) || !Number.isFinite(base.z)) continue;
-        const yaw = Number(loc.yaw || 0);
-        let placed = false;
-        for (const r of radii) {
-          const steps = r === 0 ? 1 : 12;
-          for (let k = 0; k < steps; k++) {
-            const ang = (k / steps) * Math.PI * 2;
-            const x = base.x + Math.cos(ang) * r;
-            const z = base.z + Math.sin(ang) * r;
-            const surf = sampleSurface(car, x, z, yaw, undefined);
-            if (blockedByWorld(car, x, z, yaw, surf.y)) continue;
-            car.speed = 0;
-            car.steerAngle = 0;
-            car.occupancy = 'parked';
-            car.setPose(x, surf.y, z, yaw, surf.pitch, surf.roll);
-            car.root.visible = true;
-            if (car.carriageRig) car.carriageRig.setCoachmanVisible(true);
-            parked++;
-            placed = true;
-            break;
-          }
-          if (placed) break;
+        if (!loc) continue;
+        const route = carriageRoutes.get(car.id);
+        const start = route?.startPosition ?? {lat:loc.lat,lon:loc.lon};
+        if (route) anchorRouteAt(car,route,start);
+        const track = route ? buildCarriagePolyline(route.stops,lastLlToXZ,route.closedLoop) : [];
+        const yaw = track.length >= 2 ? Math.atan2(track[1].x-track[0].x,track[1].z-track[0].z) : loc.yaw || 0;
+        const safe = findCarriageParking(car,start,yaw);
+        if (safe && route) {
+          anchorRouteAt(car,route,safe.start);
+          carriageTracks.set(car.id,buildCarriagePolyline(route.stops,lastLlToXZ,route.closedLoop));
+        } else if (!safe) {
+          carriageTracks.delete(car.id);
         }
-        if (!placed) {
-          const surf = sampleSurface(car, base.x, base.z, yaw, undefined);
-          car.speed = 0;
-          car.steerAngle = 0;
-          car.occupancy = 'parked';
-          car.setPose(base.x, surf.y, base.z, yaw, surf.pitch, surf.roll);
-          car.root.visible = true;
-          if (car.carriageRig) car.carriageRig.setCoachmanVisible(true);
-          parked++;
-        }
+        const raw = lastLlToXZ(start.lat,start.lon);
+        const {x,z} = Array.isArray(raw) ? {x:raw[0],z:raw[1]} : raw;
+        if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
+        applyCarriageParking(car,safe ?? {x,z,yaw,surface:sampleSurface(car,x,z,yaw)});
+        parked++;
       }
       return parked;
     }
