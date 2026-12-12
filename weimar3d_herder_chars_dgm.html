@@ -327,6 +327,7 @@ body.in-menu #ui,body.in-menu #compass,body.in-menu #mini,body.in-menu #streetba
 <script src="weimar_bauhaus_campus.js"></script>
 <script src="weimar_bauhaus_interiors.js"></script>
 <script src="weimar_historischer_friedhof.js"></script>
+<script src="weimar_jakobskirche.js"></script>
 <script src="weimar_figurenkammer_engine.js"></script>
 <script src="weimar_npcs.js"></script>
 <script src="weimar_player_figurenkammer.js"></script>
@@ -1731,12 +1732,8 @@ const FAST_TRAVEL = [
     ]
   }
 ];
-if (window.WeimarBauhausCampus && typeof window.WeimarBauhausCampus.getFastTravelGroup === 'function') {
-  FAST_TRAVEL.push(window.WeimarBauhausCampus.getFastTravelGroup());
-  FAST_TRAVEL.push(window.WeimarBauhausCampus.getFastTravelGroup());
-if (window.WeimarHistorischerFriedhof && typeof window.WeimarHistorischerFriedhof.getFastTravelGroup === 'function') {
-  FAST_TRAVEL.push(window.WeimarHistorischerFriedhof.getFastTravelGroup());
-}
+for (const site of [window.WeimarBauhausCampus, window.WeimarHistorischerFriedhof, window.WeimarJakobskirche]) {
+  if (typeof site?.getFastTravelGroup === 'function') FAST_TRAVEL.push(site.getFastTravelGroup());
 }
 
 function pixelCanvasTexture(kind, spec) {
@@ -7692,6 +7689,8 @@ function clearWorld() {
   if (bauhausCampus) { bauhausCampus.dispose(); bauhausCampus = null; }
   if (figurenkammer) { figurenkammer.dispose(); figurenkammer = null; }
   if (historischerFriedhof) { historischerFriedhof.dispose(); historischerFriedhof = null; }
+  if (jakobskirche) { jakobskirche.dispose(); jakobskirche = null; }
+  jakobLastBellAnn = '';
   bauhausWalkableSurfaces = [];
   bauhausInteriorColliders = [];
   bauhausLastState = null;
@@ -7771,6 +7770,7 @@ function llToXZ(lat, lon) {
 function canPlantTree(x, z) {
   const N = -z;
   if (historischerFriedhof && historischerFriedhof.containsXZ(x, z)) return false;
+  if (jakobskirche?.containsXZ(x, z)) return false;
   if (ilmClosest(x, z).dist <= 12.0) return false;
   for (const [dx, dz] of [[0, 0], [2.2, 0], [-2.2, 0], [0, 2.2], [0, -2.2]]) {
     if (buildingAt(x + dx, z + dz)) return false;
@@ -8505,6 +8505,8 @@ let playerFigurenkammer = null;
 let osmStepSegments = [];
 let claimedBusNpcIds = new Set();
 let historischerFriedhof = null;
+let jakobskirche = null;
+let jakobLastBellAnn = '';
 let bauhausWalkableSurfaces = [];
 let bauhausInteriorColliders = [];
 let bauhausLastState = null;
@@ -8542,6 +8544,7 @@ function blockedByBauhausInterior(x, z, feet, radius = 0.35) {
     if (feet + 1.65 <= c.yMin || feet >= c.yMax - 0.12) continue;
     if (bauhausCampus && bauhausCampus.isColliderPassable(c)) continue;
     if (historischerFriedhof && historischerFriedhof.isColliderPassable(c)) continue;
+    if (jakobskirche?.isColliderPassable(c)) continue;
     const dx = x - c.cx, dz = z - c.cz;
     const u = dx * c.ux + dz * c.uz;
     const v = dx * c.vx + dz * c.vz;
@@ -8813,6 +8816,15 @@ async function build(data) {
   }
 
 
+  if (window.WeimarJakobskirche?.createJakobskircheManager) {
+    jakobskirche = window.WeimarJakobskirche.createJakobskircheManager({
+      THREE, scene, groundY: terrainHeight, llToXZ,
+      maxAnisotropy: renderer.capabilities.getMaxAnisotropy(),
+      registerWalkableQuad: q => bauhausWalkableSurfaces.push(q),
+      registerInteriorCollider: c => bauhausInteriorColliders.push(c)
+    });
+  }
+
   let count = 0, seen = 0, landmarkCount = 0;
   for (const w of list) {
     if (w.skip) continue;
@@ -8828,7 +8840,9 @@ async function build(data) {
     try {
       const buwSpec = bauhausCampus ? bauhausCampus.matchOsmBuilding(id, tags, outer) : null;
       const hfSpec = (!buwSpec && historischerFriedhof) ? historischerFriedhof.matchOsmBuilding(id, tags, outer) : null;
-      const denkmalSpec = !buwSpec && !hfSpec && w.osmType === 'way' &&
+      const jkSpec = !buwSpec && !hfSpec && w.osmType === 'way'
+        ? jakobskirche?.matchOsmBuilding(id, tags) : null;
+      const denkmalSpec = !buwSpec && !hfSpec && !jkSpec && w.osmType === 'way' &&
         (!isLandmark || spec.style === 'bauhausCube')
         ? denkmalTextures?.matchOsmBuilding(id) : null;
       let skipOuterAabb = !!(spec && spec.noAabb);
@@ -8847,6 +8861,11 @@ async function build(data) {
           if (res.skipOuterCollider) skipOuterAabb = true;
         }
         landmarkCount++
+      } else if (jkSpec) {
+        const res = jakobskirche.mountOsmBuilding(b, jkSpec);
+        effectiveHeight = res?.height ?? jkSpec.height;
+        skipOuterAabb ||= jkSpec.skipOuterCollider;
+        landmarkCount++;
       } else if (denkmalSpec) {
         const result = denkmalTextures.mountOsmBuilding(b, denkmalSpec);
         if (result) {
@@ -8892,6 +8911,7 @@ async function build(data) {
   await new Promise(r => setTimeout(r, 0));
   if (bauhausCampus) bauhausCampus.mountMissingFallbacks();
   if (historischerFriedhof) historischerFriedhof.mountMissingFallbacks();
+  jakobskirche?.mountMissingFallbacks();
   flushTiles();
   if (!wohnpalaisRuntime && typeof window.createWohnpalaisRathenauplatz === 'function') {
     const [wpX, wpZ] = llToXZ(50.986242, 11.325337);
@@ -11590,6 +11610,8 @@ window.addEventListener('keydown', e => {
       if (msgBuw) { status(msgBuw); return; }
       const msgHf = historischerFriedhof ? historischerFriedhof.handleInteractKey(player) : null;
       if (msgHf) { status(msgHf); return; }
+      const msgJakob = jakobskirche?.handleInteractKey(player);
+      if (msgJakob) { status(msgJakob); return; }
       const msgNpc = figurenkammer ? figurenkammer.handleInteractKey(player) : null;
       if (msgNpc) { status(msgNpc); return; }
       for (const bn of busNPCs) {
@@ -11667,8 +11689,10 @@ function fastTravelTo(place, plz) {
       const bb = boundsOf(lm.outer);
       lookX = bb.cx;
       lookZ = -bb.cy;
-      tx = bb.cx;
-      tz = -bb.minY + 12;
+      if (!place.useExactPosition) {
+        tx = bb.cx;
+        tz = -bb.minY + 12;
+      }
     }
   }
 
@@ -13272,6 +13296,18 @@ function animate() {
   }
 
 
+  const jakobState = jakobskirche?.update(dt, player, gameHour, timeScale, isTimeFrozen());
+  if (jakobState) {
+    if (jakobState.inBuilding && jakobState.floorLabel && !freeCam) {
+      const street = $('streetName');
+      if (street) street.textContent = jakobState.floorLabel;
+    }
+    if (jakobState.bellAnnouncement && jakobState.bellAnnouncement !== jakobLastBellAnn) {
+      status(jakobState.bellAnnouncement);
+    }
+    jakobLastBellAnn = jakobState.bellAnnouncement || '';
+  }
+
   const figurenkammerState = figurenkammer?.update(dt, player);
 
   if (!inBus || freeCam) updateBus(dt);
@@ -13294,12 +13330,15 @@ function animate() {
   }
 
   if (streetVehicleFleet) streetVehicleFleet.update(dt, keys);
-  if (!inBus && !inLambo && !freeCam && !busModalOpen && !streetVehicleFleet?.inVehicle &&
-      figurenkammerState?.promptText) {
-    const promptEl = $('busPrompt');
-    if (promptEl && promptEl.style.display !== 'block') {
-      promptEl.textContent = figurenkammerState.promptText;
-      promptEl.style.display = 'block';
+  if (!inBus && !inLambo && !freeCam && !busModalOpen && !streetVehicleFleet?.inVehicle) {
+    const prompt = $('busPrompt');
+    if (prompt && jakobState?.promptText &&
+        !lambo?.isNearPlayer(player.x, player.z) && !linienbus?.isNearPlayer(player.x, player.z)) {
+      prompt.textContent = jakobState.promptText;
+      prompt.style.display = 'block';
+    } else if (prompt && figurenkammerState?.promptText && prompt.style.display !== 'block') {
+      prompt.textContent = figurenkammerState.promptText;
+      prompt.style.display = 'block';
     }
   }
 
@@ -13509,6 +13548,10 @@ function run(line) {
         out = 'DGM-Mix = ' + nv + ' - Gelaende aktualisiert; Gebaeude passen nach Seiten-Neuladen';
       }
     }
+  }
+  else if (c === 'glocken' || c === 'ring jakob') {
+    if (jakobskirche) { jakobskirche.triggerBellPeal(); out = 'Vollgeläut St. Jakobskirche ausgelöst'; }
+    else out = 'Jakobskirche noch nicht geladen';
   }
   else if (c === 'kutschen') {
     const carriages = streetVehicleFleet?.carriages ?? [];
