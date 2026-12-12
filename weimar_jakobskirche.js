@@ -750,12 +750,12 @@
     }, false);
     const foliageTex = makeCanvasTex(256, 256, (ctx, w, h) => {
       const rng = mulberry32(601);
-      for (let i = 0; i < 175; i++) {
+      for (let i = 0; i < 295; i++) {
         const angle = rng() * Math.PI * 2, radius = Math.sqrt(rng()) * 108;
         const x = w / 2 + Math.cos(angle) * radius;
         const y = h / 2 + Math.sin(angle) * radius * 0.9;
-        const length = 6 + 13 * rng();
-        const v = 50 + Math.round(66 * rng());
+        const length = 9 + 15 * rng();
+        const v = 65 + Math.round(68 * rng());
         ctx.save();
         ctx.translate(x, y);
         ctx.rotate(angle + (rng() - 0.5) * 2.8);
@@ -809,14 +809,14 @@
       lesene: stdMat({ map: plasterTex, color: 0xe7c69a, roughness: 0.94 }),
       glazing: stdMat({ map: paneTex, roughness: 0.36, emissive: 0x9eb7cc, emissiveMap: paneTex, emissiveIntensity: 0.20 }),
       lawn: stdMat({ map: lawnTex, roughness: 1 }),
-      foliage: stdMat({ map: foliageTex, side: THREE.DoubleSide, alphaTest: 0.58, roughness: 1 }),
+      foliage: stdMat({ map: foliageTex, side: THREE.DoubleSide, alphaTest: 0.29, roughness: 1 }),
       galleryTrim: stdMat({ color: 0xc3ac7f, roughness: 0.78 }),
       ochreStucco: stdMat({ map: ochreTex, roughness: 0.88, metalness: 0.0 }),
       kassenStucco: stdMat({ map: kassenStuccoTex, roughness: 0.86, metalness: 0.0 }),
       sandstone: stdMat({ map: sandstoneTex, roughness: 0.84, metalness: 0.02 }),
       sandstoneDark: stdMat({ map: sandstoneTex, color: 0xbba98c, roughness: 0.90, metalness: 0.02 }),
       wallStone: stdMat({ map: wallStoneTex, roughness: 0.92, metalness: 0.0 }),
-      slate: stdMat({ map: slateTex, roughness: 0.68, metalness: 0.14 }),
+      slate: stdMat({ map: slateTex, side: THREE.DoubleSide, roughness: 0.68, metalness: 0.14 }),
       clayTile: stdMat({ map: clayTileTex, roughness: 0.78, metalness: 0.04 }),
       interiorWhite: stdMat({ map: interiorWhiteTex, roughness: 0.84, metalness: 0.0 }),
       emporePanel: stdMat({ map: emporePanelTex, roughness: 0.78, metalness: 0.02 }),
@@ -837,7 +837,7 @@
       crimsonVelvet: stdMat({ color: 0x7c181f, roughness: 0.92, metalness: 0.02 }),
       altarLinen: stdMat({ color: 0xf7f4ed, roughness: 0.88, metalness: 0.0 }),
       alabasterSculpture: stdMat({ color: 0xf6f1e4, roughness: 0.42, metalness: 0.08 }),
-      gildedGold: stdMat({ color: 0xe2b84c, roughness: 0.24, metalness: 0.88 }),
+      gildedGold: stdMat({ color: 0xe2b84c, roughness: 0.24, metalness: 0.5 }),
       organTin: stdMat({ color: 0xd0d5da, roughness: 0.22, metalness: 0.86 }),
       wroughtIron: stdMat({ color: 0x26292e, roughness: 0.46, metalness: 0.78 }),
       bellBronze1964: stdMat({ color: 0x9b7a48, roughness: 0.32, metalness: 0.84 }),
@@ -1086,7 +1086,7 @@
         const pane = new THREE.Mesh(paneGeo, m.glazing);
         pane.position.set(x, (y0 + y1) / 2, zOut - side * 0.19 + face * 0.003);
         pane.rotation.y = face > 0 ? 0 : Math.PI;
-        pane.scale.set(width - 0.025, height - 0.025, 1);
+        pane.scale.set(width + 0.028, height + 0.028, 1);
         pane.receiveShadow = true;
         group.add(pane);
       }
@@ -1114,7 +1114,7 @@
       [TX0 - 0.14, TX0 + 0.20, 1.07, TZ1 + 0.14],
       [TX0, TX1, TZ0 - 0.14, TZ0 + 0.20],
       [TX0, TX1, TZ1 - 0.20, TZ1 + 0.14],
-      [NX0, NX1, NZ0 - 0.12, NZ0 + 0.20],
+      [NX0 - 0.05, NX1 + 0.12, NZ0 - 0.12, NZ0 + 0.20],
       [NX0, 1.30, NZ1 - 0.20, NZ1 + 0.12],
       [3.50, NX1, NZ1 - 0.20, NZ1 + 0.12]
     ]) {
@@ -1205,9 +1205,9 @@
       for (const x of [NX0 + 0.30, -8.13, -4.10, 0.15, 4.42, NX1 - 0.29]) {
         const width = x === NX0 + 0.30 || x === NX1 - 0.29 ? 0.58 : 0.52;
         const trim = z + side * 0.12;
-        batch.addBox(m.lesene, x - width / 2, x + width / 2, 0.25, NAVE_H, Math.min(z, trim), Math.max(z, trim));
+        batch.addBox(m.lesene, x - width / 2, x + width / 2, 0.85, NAVE_H, Math.min(z, trim), Math.max(z, trim));
       }
-      for (const [y, height, depth] of [[12.12, 0.13, 0.17], [12.26, 0.13, 0.24], [12.41, 0.20, 0.38]]) {
+      for (const [y, height, depth] of [[12.12, 0.13, 0.17], [12.26, 0.13, 0.24], [12.40, 0.20, 0.38]]) {
         const trim = z + side * depth;
         batch.addBox(m.lesene, NX0 - 0.18, NX1 + 0.18, y, y + height, Math.min(z, trim), Math.max(z, trim));
       }
@@ -1243,15 +1243,15 @@
     });
 
     // High Pitched Baroque Dark-Slate Gable Roof (y = 12.60 -> 20.40, matching Photos 0:05, 1:00, 1:11!)
-    const overX = 0.32, overZ = 0.48;
+    const overX = 0.36, overZ = 0.56;
     // South & North roof slopes (double-sided outer slate + inner timber underside)
-    batch.addTriQuad(m.slate, [NX0 - overX, NAVE_H - 0.08, NZ1 + overZ], [NX1 + overX, NAVE_H - 0.08, NZ1 + overZ], [NX1 + overX, RIDGE_H, NZC], [NX0 - overX, RIDGE_H, NZC], 0.28);
-    batch.addTriQuad(m.slate, [NX1 + overX, NAVE_H - 0.08, NZ0 - overZ], [NX0 - overX, NAVE_H - 0.08, NZ0 - overZ], [NX0 - overX, RIDGE_H, NZC], [NX1 + overX, RIDGE_H, NZC], 0.28);
+    batch.addTriQuad(m.slate, [NX0 - overX, NAVE_H, NZ1 + overZ], [NX1 + overX, NAVE_H, NZ1 + overZ], [NX1 + overX, RIDGE_H, NZC], [NX0 - overX, RIDGE_H, NZC], 0.28);
+    batch.addTriQuad(m.slate, [NX1 + overX, NAVE_H, NZ0 - overZ], [NX0 - overX, NAVE_H, NZ0 - overZ], [NX0 - overX, RIDGE_H, NZC], [NX1 + overX, RIDGE_H, NZC], 0.28);
     // Ridge lead/slate cap
     batch.addBox(m.slate, NX0 - overX, NX1 + overX, RIDGE_H - 0.12, RIDGE_H + 0.18, NZC - 0.18, NZC + 0.18);
     // East & West ochre-plastered gable triangles (Photo 1:00 shows prominent tall ochre East Gable!)
-    batch.addTri(m.ochreStucco, [NX1, NAVE_H, NZ1 + 0.05], [NX1, NAVE_H, NZ0 - 0.05], [NX1, RIDGE_H, NZC], 0.22);
-    batch.addTri(m.ochreStucco, [NX0, NAVE_H, NZ0 - 0.05], [NX0, NAVE_H, NZ1 + 0.05], [NX0, RIDGE_H, NZC], 0.22);
+    batch.addTri(m.ochreStucco, [NX1, NAVE_H, NZ1 + overZ], [NX1, NAVE_H, NZ0 - overZ], [NX1, RIDGE_H, NZC], 0.22);
+    batch.addTri(m.ochreStucco, [NX0, NAVE_H, NZ0 - overZ], [NX0, NAVE_H, NZ1 + overZ], [NX0, RIDGE_H, NZC], 0.22);
     // East gable oval attic window + sandstone coping
     batch.addCyl(m.sandstone, NX1 + 0.06, 15.8, NZC, 0.72, 0.72, 0.16, 14, 0, 0, Math.PI * 0.5);
     batch.addCyl(m.windowGlass, NX1 + 0.11, 15.8, NZC, 0.54, 0.54, 0.12, 14, 0, 0, Math.PI * 0.5);
@@ -1298,9 +1298,11 @@
       mat: m.darkOak, label: 'Sakristei (Goethes Trauzimmer, 1806)'
     });
     // Sakristei outer walls (North z=-6.68, East x=+18.54, South internal partition z=-0.58, West join x=+8.78)
-    addSplitWallZ(NX1 - 0.05, 18.54, 0.20, SAK_H, -6.68, -1, true);
+    addSplitWallZ(NX1, 18.54, 0.20, SAK_H, -6.68, -1, true);
     addSplitWallX(0.20, SAK_H, -6.68, -0.58, 18.54, +1, true);
     addSplitWallZ(NX1 - 0.05, 18.54, 0.20, SAK_H, -0.58, +1, true);
+    // Close the return between the recessed nave and the north wall.
+    addWall(m.navePlaster,NX1,NX1+WALL_T,0.20,SAK_H,-6.20,NZ0,true);
     // Interior vaulted plaster ceiling inside Sakristei
     batch.addBox(m.interiorWhite, NX1 + 0.10, 18.12, 4.75, 5.10, -6.25, -0.92);
 
@@ -1314,8 +1316,8 @@
       batch.addBox(m.sandstone, px - 0.32, px + 0.32, SAK_H - 0.42, SAK_H - 0.05, pz - 0.32, pz + 0.32); // capital
     }
     // Moulded Baroque cornice wrapping entire East Annex
-    batch.addBox(m.sandstone, NX1 - 0.10, 18.78, SAK_H - 0.26, SAK_H + 0.12, -6.92, -0.45);
-    batch.addBox(m.sandstone, NX1 - 0.10, 17.72, SAK_H - 0.26, SAK_H + 0.12, -0.60, 3.66);
+    batch.addBox(m.sandstone, NX1 - 0.10, 18.78, SAK_H - 0.26, SAK_H - 0.01, -6.92, -0.45);
+    batch.addBox(m.sandstone, NX1 - 0.10, 18.78, SAK_H - 0.26, SAK_H - 0.01, -0.45, 3.66);
 
     // Arched Wrought-Iron-Barred Window on East Wall of Sakristei (directly from Photo 0:26!)
     batch.addBox(m.sandstone, 18.42, 18.68, 1.55, 4.15, -4.55, -2.75);
@@ -1333,11 +1335,11 @@
     batch.addBox(m.windowGlass, 17.42, 17.56, 1.90, 3.70, 0.85, 2.00, 0.4);
 
     // Steep Dark-Slate Hipped Roof over East Annex (Photos 0:26, 0:29, 1:00)
-    const arX0 = NX1 - 0.1, arX1 = 18.80, arZ0 = -6.92, arZ1 = 3.68;
-    const arRX0 = NX1 + 0.1, arRX1 = 15.20, arRZ = -1.60;
-    batch.addTriQuad(m.slate, [arX0, SAK_H, arZ1], [arX1 - 1.0, SAK_H, arZ1], [arRX1, SAK_RIDGE, arRZ], [arRX0, SAK_RIDGE, arRZ], 0.28);
+    const arX0 = NX1 - 0.1, arX1 = 18.94, arZ0 = -7.06, arZ1 = 3.81;
+    const arRX0 = NX1 - 0.1, arRX1 = 15.20, arRZ = -1.60;
+    batch.addTriQuad(m.slate, [arX0, SAK_H, arZ1], [arX1, SAK_H, arZ1], [arRX1, SAK_RIDGE, arRZ], [arRX0, SAK_RIDGE, arRZ], 0.28);
     batch.addTriQuad(m.slate, [arX1, SAK_H, arZ0], [arX0, SAK_H, arZ0], [arRX0, SAK_RIDGE, arRZ], [arRX1, SAK_RIDGE, arRZ], 0.28);
-    batch.addTri(m.slate, [arX1 - 1.0, SAK_H, arZ1], [arX1, SAK_H, arZ0], [arRX1, SAK_RIDGE, arRZ], 0.28);
+    batch.addTri(m.slate, [arX1, SAK_H, arZ1], [arX1, SAK_H, arZ0], [arRX1, SAK_RIDGE, arRZ], 0.28);
     // Historic brick/slate chimney on Sakristei roof (Photo 0:26)
     batch.addBox(m.sandstoneDark, 12.1, 12.85, SAK_H + 1.5, SAK_RIDGE + 1.4, -5.2, -4.45);
 
@@ -1479,9 +1481,9 @@
       // West Empore floor (full width across west end of nave)
       addSlab(m.honeyWood, empWestX0, empWestX1, empWallNorth, empWallSouth, ey, 0.22, true, false, false);
       // North Empore floor
-      addSlab(m.honeyWood, empWestX1 - 0.05, empEastEnd, empWallNorth, -2.35, ey, 0.22, true, false, false);
+      addSlab(m.honeyWood, empWestX1, empEastEnd, empWallNorth, -2.35, ey, 0.22, true, false, false);
       // South Empore floor
-      addSlab(m.honeyWood, empWestX1 - 0.05, empEastEnd, 2.85, empWallSouth, ey, 0.22, true, false, false);
+      addSlab(m.honeyWood, empWestX1, empEastEnd, 2.85, empWallSouth, ey, 0.22, true, false, false);
 
       const soffit = ey - 0.23;
       batch.addBox(m.interiorWhite, empWestX0, empWestX1, soffit - 0.027, soffit, empWallNorth, empWallSouth);
@@ -1724,8 +1726,8 @@
     addWall(m.ochreStucco, TX1 - WALL_T, TX1, 3.22, SQ_TOP, TZ0, 2.05, true, 0.22);
     // Spandrel beams above each Empore doorway (z ∈ [+2.05, +3.58]) + solid strip z ∈ [+3.58, TZ1]
     addWall(m.ochreStucco, TX1 - WALL_T, TX1, 3.22, SQ_TOP, 3.58, TZ1, true, 0.22);
-    addWall(m.interiorWhite, TX1 - WALL_T, TX1, EMP_Y[0] + 2.25, EMP_Y[1], 2.05, 3.58, true, 0.22);
-    addWall(m.interiorWhite, TX1 - WALL_T, TX1, EMP_Y[1] + 2.25, EMP_Y[2], 2.05, 3.58, true, 0.22);
+    addWall(m.interiorWhite, TX1 - WALL_T, TX1, EMP_Y[0] + 2.25, EMP_Y[1] - 0.18, 2.05, 3.58, true, 0.22);
+    addWall(m.interiorWhite, TX1 - WALL_T, TX1, EMP_Y[1] + 2.25, EMP_Y[2] - 0.18, 2.05, 3.58, true, 0.22);
     addWall(m.ochreStucco, TX1 - WALL_T, TX1, EMP_Y[2] + 2.25, SQ_TOP, 2.05, 3.58, true, 0.22);
 
     // Crisp Pale-Sandstone Corner Lesenes, Stringcourses & Vertically Aligned Tower Windows (Photos 0:05, 0:08, 0:45!)
@@ -1735,7 +1737,9 @@
       }
     }
     for (const cy of [SQ_TOP]) {
-      batch.addBox(m.sandstone, TX0 - 0.24, TX1 + 0.24, cy - 0.24, cy + 0.16, TZ0 - 0.24, TZ1 + 0.24);
+      // Keep the cornice around the outside of the shaft, clear of the stairway.
+      for (const z of [TZ0, TZ1]) batch.addBox(m.sandstone, TX0 - 0.24, TX1 + 0.24, cy - 0.24, cy + 0.16, z - 0.24, z + 0.24);
+      for (const x of [TX0, TX1]) batch.addBox(m.sandstone, x - 0.24, x + 0.24, cy - 0.24, cy + 0.16, TZ0 + 0.24, TZ1 - 0.24);
     }
     // Vertically aligned sandstone-framed windows on West, South & North tower faces
     for (const wy of [7.8, 13.8]) {
@@ -1773,6 +1777,15 @@
     batch.addTri(m.slate, cSW, oP(2), oP(3), 0.32);
     batch.addTri(m.slate, cNW, oP(4), oP(5), 0.32);
     batch.addTri(m.slate, cNE, oP(6), oP(7), 0.32);
+    // Guard the sloped transition up to the octagonal wall.
+    for (let i=0; i<8; i++) {
+      const [x,z]=octPtsOuter[i], [u,v]=octPtsOuter[(i+1)%8];
+      const a=kit.toWorld(x,z), b=kit.toWorld(u,v);
+      const len=Math.hypot(u-x,v-z), ux=(b.wx-a.wx)/len, uz=(b.wz-a.wz)/len;
+      ctx.registerInteriorCollider?.({cx:(a.wx+b.wx)/2, cz:(a.wz+b.wz)/2,
+        ux,uz,vx:-uz,vz:ux,halfU:len/2+0.04,halfV:0.065,
+        yMin:baseY+SQ_TOP,yMax:baseY+OCT_BASE,jakobId:'Jakobskirche_Skirt'});
+    }
     // Clean square overhang soffit eaves around SQ_TOP
     batch.addBox(m.slate, TX0 - 0.24, TX1 + 0.24, SQ_TOP - 0.08, SQ_TOP + 0.08, TZ0 - 0.24, TZ0 + 0.35);
     batch.addBox(m.slate, TX0 - 0.24, TX1 + 0.24, SQ_TOP - 0.08, SQ_TOP + 0.08, TZ1 - 0.35, TZ1 + 0.24);
@@ -1978,6 +1991,7 @@
     // G. CONTINUOUS WALKABLE TOWER STAIRCASE (Ground -> 3 Emporen -> Clockwork
     //    -> Glockenstube -> Türmerstube)
     // =========================================================================
+    const OIN = 1.04, OOUT = 1.94;
     const SX0 = TX0 + WALL_T + 0.02; // -18.81
     const SX1 = TX1 - WALL_T - 0.02; // -13.40
     const SZ0 = TZ0 + WALL_T + 0.02; // -3.15
@@ -1985,10 +1999,10 @@
     const CX0 = -17.42, CX1 = -14.78; // Central stair well shaft X (2.64 m)
     const CZ0 = -1.72, CZ1 = 2.08;   // Central stair well shaft Z (3.80 m)
 
-    // 4 Sturdy Full-Height Oak Corner Posts framing the inner stair well (y = 0.28..20.10)
+    // Posts terminate before the narrower upper flights turn across them.
     for (const px of [CX0, CX1]) {
       for (const pz of [CZ0, CZ1]) {
-        batch.addBox(m.darkOak, px - 0.11, px + 0.11, FLOOR_Y, OCT_BASE, pz - 0.11, pz + 0.11);
+        batch.addBox(m.darkOak, px - 0.11, px + 0.11, FLOOR_Y, 16.34, pz - 0.11, pz + 0.11);
       }
     }
 
@@ -2011,14 +2025,16 @@
       // NE Corner Landing
       addSlab(m.honeyWood, CX1, SX1, SZ0, CZ0, y3, 0.18, true, false, false);
       // 4. East Flight (NE -> SE, z increases: yAtMin(CZ0)=y3, yAtMax(CZ1)=yEnd)
-      addStairFlight(CX1, SX1, CZ0, CZ1, y3, yEnd, 'v', m.honeyWood, 6);
+      const arrivalZ = yEnd === 16.50 ? TZC + OIN : CZ1;
+      addStairFlight(CX1, SX1, CZ0, arrivalZ, y3, yEnd, 'v', m.honeyWood, 6);
       // SE Corner Landing (aligns directly with Empore doorways!)
-      addSlab(m.honeyWood, CX1, SX1, CZ1, SZ1, yEnd, 0.18, true, false, false);
+      addSlab(m.honeyWood, CX1, SX1, arrivalZ, SZ1, yEnd, 0.18, true, false, false);
       // Subtle oak inner handrails along the stair well void (visual + gentle fall-guard!)
       batch.addBox(m.darkOak, CX0, CX1, y1 + 0.85, y1 + 0.94, CZ1 - 0.04, CZ1 + 0.04);
       batch.addBox(m.darkOak, CX0 - 0.04, CX0 + 0.04, y2 + 0.85, y2 + 0.94, CZ0, CZ1);
       batch.addBox(m.darkOak, CX0, CX1, y3 + 0.85, y3 + 0.94, CZ0 - 0.04, CZ0 + 0.04);
-      batch.addBox(m.darkOak, CX1 - 0.04, CX1 + 0.04, yEnd + 0.85, yEnd + 0.94, CZ0, CZ1);
+      // End the last rail before the crossover to the narrower upper stairs.
+      batch.addBox(m.darkOak, CX1 - 0.04, CX1 + 0.04, yEnd + 0.85, yEnd + 0.94, CZ0, yEnd === 16.50 ? TZC + 0.65 : CZ1);
     }
 
     // 1. Ground Vestibule -> 1st Empore (0.28 -> 3.30m):
@@ -2036,15 +2052,15 @@
 
     // 3. Compact Octagonal-Core Ascent Helper (16.50m -> Glockenstube 20.10m -> Türmerwohnung 23.90m):
     //    Hugs a 1.04..1.94m ring around (TXC, TZC) so every landing stays well inside the octagonal wall colliders!
-    const OIN = 1.04, OOUT = 1.94;
     function addOctagonTurn(yStart, yEnd, connectFromOuterSE) {
       const span = yEnd - yStart;
       // Put 30% of rise on final East flight (>1.08m > 0.95m snap threshold) so NE landing NEVER prematurely snaps up!
       const y3 = yEnd - Math.max(span * 0.30, 1.08);
       const y1 = yStart + (y3 - yStart) * (0.22 / 0.70);
-      const y2 = yStart + (y3 - yStart) * (0.46 / 0.70);
+      const y2 = yStart + Math.min(span * 0.46, span - 2.12); // Keep 1.94 m free below the next landing.
       if (connectFromOuterSE) {
-        addSlab(m.honeyWood, TXC + OIN, SX1, TZC + OIN, SZ1, yStart, 0.18, true, false, false);
+        addSlab(m.honeyWood, TXC + OIN, CX1, TZC + OIN, SZ1, yStart, 0.18, true, false, false);
+
       }
       // South flight (SE -> SW)
       addStairFlight(TXC - OIN, TXC + OIN, TZC + OIN, TZC + OOUT, y1, yStart, 'u', m.honeyWood, 5);
@@ -2053,7 +2069,7 @@
       addStairFlight(TXC - OOUT, TXC - OIN, TZC - OIN, TZC + OIN, y2, y1, 'v', m.honeyWood, 6);
       addSlab(m.honeyWood, TXC - OOUT, TXC - OIN, TZC - OOUT, TZC - OIN, y2, 0.16, true, false, false);
       // North flight (NW -> NE)
-      addStairFlight(TXC - OIN, TXC + OIN, TZC - OOUT, TZC - OIN, y2, y3, 'u', m.honeyWood, 5);
+      addStairFlight(TXC - OIN, TXC + OIN, TZC - OOUT, TZC - OIN, y2, y3, 'u', m.honeyWood, 6);
       addSlab(m.honeyWood, TXC + OIN, TXC + OOUT, TZC - OOUT, TZC - OIN, y3, 0.16, true, false, false);
       // East flight (NE -> SE, emerging cleanly through floor hatch onto SE landing!)
       addStairFlight(TXC + OIN, TXC + OOUT, TZC - OIN, TZC + OIN, y3, yEnd, 'v', m.honeyWood, 6);
@@ -2062,14 +2078,25 @@
 
     // Threshold connector bridges from SE Tower Landings through the East Tower Wall onto Emporen 1, 2, 3!
     for (const ey of EMP_Y) {
-      addSlab(m.honeyWood, TX1 - WALL_T - 0.05, NX0 + WALL_T + 0.08, 2.08, 3.56, ey, 0.18, true, false, false);
+      addSlab(m.honeyWood, SX1, empWestX0, 2.05, 3.53, ey, 0.18, true, false, false);
     }
 
     // Historic Tower Clockwork Mechanism on Central Timber Deck at y = 12.90m
     addSlab(m.darkOak, CX0 + 0.08, CX1 - 0.08, CZ0 + 0.08, CZ1 - 0.08, 12.90, 0.16, true, false, false);
-    batch.addBox(m.wroughtIron, TXC - 0.72, TXC + 0.72, 12.90, 14.35, TZC - 0.45, TZC + 0.45);
-    batch.addCyl(m.gildedGold, TXC, 13.75, TZC, 0.46, 0.46, 0.08, 16, Math.PI * 0.5, 0, 0);
-    batch.addCyl(m.gildedGold, TXC + 0.44, 13.55, TZC + 0.25, 0.28, 0.28, 0.08, 14, Math.PI * 0.5, 0, 0);
+    addWall(m.darkOak, TXC - 0.78, TXC + 0.78, 12.90, 14.35, TZC - 0.40, TZC + 0.40, true);
+    for (const sign of [-1,1]) {
+      for (const [dx,y,r,n] of [[-0.29,13.76,0.405,24],[0.37,13.52,0.26,16]]) {
+        const x=TXC+dx, z=TZC+sign*0.46;
+        batch.addCyl(m.gildedGold,x,y,z,r,r,0.084,32,Math.PI/2);
+        batch.addCyl(m.darkOak,x,y,z+sign*0.04,r-0.05,r-0.05,0.018,32,Math.PI/2);
+        for (let i=0;i<4;i++) batch.addCenteredBox(m.gildedGold,x,y,z+sign*0.055,r*1.94,0.034,0.022,0,0,i*Math.PI/4);
+        for (let i=0;i<n;i++) {
+          const a=i*2*Math.PI/n;
+          batch.addCenteredBox(m.gildedGold,x+Math.cos(a)*r,y+Math.sin(a)*r,z,0.065,0.046,0.068,0,0,a);
+        }
+        batch.addCyl(m.sandstone,x,y,z,0.075,0.075,0.22,12,Math.PI/2);
+      }
+    }
 
     // =========================================================================
     // H. GLOCKENSTUBE (y = 20.10m) — Heavy Oak Glockenstuhl + 3 HISTORIC BELLS!
@@ -2187,8 +2214,7 @@
     const bellPlaqueMat = m.makePlaqueMat([
       'GLOCKENSTUBE ST. JAKOB',
       'Glocke g¹ · Melchior Möhring, Erfurt (1631)',
-      'Glocken fis¹ & h¹ · F. Schilling, Apolda (1964)',
-      'Schlägt zu jeder vollen Spielstunde'
+      'Glocken fis¹ & h¹ · F. Schilling, Apolda (1964)'
     ]);
     const bellPlaqueGeo = new THREE.PlaneGeometry(1.45, 0.72);
     disposables.push(bellPlaqueGeo);
@@ -2212,7 +2238,7 @@
     });
     addInteractable({
       id: 'bell_rope_ground', lx: TX0 + 1.05, ly: FLOOR_Y, lz: TZ1 - 0.95, radius: 2.6,
-      promptFn: () => '[E] Glockenseil ziehen · Geläut testen (fis¹ · g¹ · h¹)',
+      promptFn: () => '[E] Glockenseil ziehen · Vollgeläut (fis¹ · g¹ · h¹)',
       onInteract: () => {
         if (bellCtrl) bellCtrl.triggerManualPeal();
         return '🔔 Glocken St. Jakobskirche angeschlagen (1631 Möhring g¹ · 1964 Schilling fis¹/h¹)';
@@ -2494,14 +2520,26 @@
 
     // Subdivide the churchyard footprint to follow the same height field as the paths.
     const lawnPosition = [], lawnUV = [];
+    const site=JAKOB_DATA.church;
+    const [ox,oz]=ctx.llToXZ(site.lat,site.lon);
+    const ca=Math.cos(site.rotY),sa=Math.sin(site.rotY),floor=ctx.groundY(ox,oz);
+    function lawnHeight(x,z) {
+      const u=(x-ox)*ca-(z-oz)*sa, v=(x-ox)*sa+(z-oz)*ca;
+      const under=(u>=-19.31 && u<=-12.90 && v>=-3.65 && v<=4.01) ||
+        (u>=-12.90 && u<=8.78 && v>=-5.52 && v<=6.0) ||
+        (u>=8.78 && u<=18.54 && v>=-6.68 && v<=3.43);
+      // Recess the lawn under the paving, including the outer corners of junctions.
+      const y=ctx.groundY(x,z)+(nearAnyPath(x,z,0.18) ? -0.035 : 0.041);
+      return under ? Math.min(y,floor+0.09) : y;
+    }
     const contour = polyXZ.map(([x, z]) => new THREE.Vector2(x, z));
     for (const face of THREE.ShapeUtils.triangulateShape(contour, [])) {
       const [a, b, c] = face.map(i => contour[i]);
-      const divisions = Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / 0.9);
+      const divisions = Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / 0.48);
       const put = (u, v) => {
         const x = a.x + ((b.x - a.x) * u + (c.x - a.x) * v) / divisions;
         const z = a.y + ((b.y - a.y) * u + (c.y - a.y) * v) / divisions;
-        lawnPosition.push(x, ctx.groundY(x, z) + 0.041, z);
+        lawnPosition.push(x, lawnHeight(x,z), z);
         lawnUV.push(x * 0.17, z * 0.17);
       };
       for (let u = 0; u < divisions; u++) {
@@ -2610,29 +2648,50 @@
       const dx = path.x1 - path.x0, dz = path.z1 - path.z0;
       const length = Math.hypot(dx, dz);
       if (length < 0.2) continue;
-      const yaw = Math.atan2(-dz, dx);
       const nx = -dz / length, nz = dx / length;
       const half = path.w / 2;
       const mat = path.kind === 'gravel' ? m.gravel : m.cobble;
-      const steps = Math.ceil(length / 1.25);
-      const sample = (distance, offset) => {
-        const x = path.x0 + (dx / length) * distance + nx * offset;
-        const z = path.z0 + (dz / length) * distance + nz * offset;
-        return [x, ctx.groundY(x, z) + (path.kind === 'gravel' ? 0.072 : 0.084), z];
-      };
+      const steps = Math.ceil(length / 0.52);
+      // Adjacent strips share their end vertices at bends. Intersect the two
+      // kerb lines so the outside corner remains paved even on sloping terrain.
+      function join(x,z,sign) {
+        const adjacent = pathSegsXZ.filter(s => s !== path &&
+          (Math.hypot(s.x0-x,s.z0-z)<0.02 || Math.hypot(s.x1-x,s.z1-z)<0.02));
+        if (adjacent.length !== 1) return null;
+        const other = adjacent[0];
+        const fromStart = Math.hypot(other.x0-x,other.z0-z)<0.02;
+        const ox = (fromStart ? other.x1 : other.x0)-x;
+        const oz = (fromStart ? other.z1 : other.z0)-z;
+        const span = Math.hypot(ox,oz);
+        const dot = sign*(dx*ox+dz*oz)/(length*span);
+        if (!Number.isFinite(dot) || dot < -0.5) return null;
+        const scale = (half+other.w/2)/(2*(1+dot));
+        return {x,z,rx:(nx-sign*oz/span)*scale,rz:(nz+sign*ox/span)*scale};
+      }
+      const start = join(path.x0,path.z0,-1), end = join(path.x1,path.z1,1);
+      function edge(joint,x,z,side) {
+        return [x+side*(joint?.rx ?? nx*half),z+side*(joint?.rz ?? nz*half)];
+      }
       const uvScale = path.kind === 'gravel' ? 0.8 : 0.48;
+      // Blend the bend across the entire segment to avoid inverted end triangles.
+      const strip = (t,side) => {
+        const a=edge(start,path.x0,path.z0,side), b=edge(end,path.x1,path.z1,side);
+        const x=a[0]+(b[0]-a[0])*t, z=a[1]+(b[1]-a[1])*t;
+        return [x,ctx.groundY(x,z)+(path.kind==='gravel'?0.072:0.084),z];
+      };
       for (let i = 0; i < steps; i++) {
-        const d0 = length * i / steps - (i === 0 ? 0.10 : 0);
-        const d1 = length * (i + 1) / steps + (i === steps - 1 ? 0.10 : 0);
-        batch.addTriQuad(mat, sample(d0, half), sample(d1, half), sample(d1, -half), sample(d0, -half),
+        const d0 = length*i/steps, t=i/steps, u=(i+1)/steps;
+        batch.addTriQuad(mat, strip(t,1),strip(u,1),strip(u,-1),strip(t,-1),
           uvScale, d0 * uvScale);
       }
       const stones = Math.floor(length / 0.30);
       for (let i = 0; i < stones; i++) {
         for (const side of [-1, 1]) {
-          const [x, y, z] = sample((i + 0.5) * length / stones, side * (half + 0.015));
+          const a=strip(i/stones,side), b=strip((i+1)/stones,side);
+          const x=(a[0]+b[0])/2, y=(a[1]+b[1])/2, z=(a[2]+b[2])/2;
+          const yaw=Math.atan2(a[2]-b[2],b[0]-a[0]);
           if (pathSegsXZ.some(s => s !== path && distToSeg(x, z, s.x0, s.z0, s.x1, s.z1) < s.w / 2 + 0.10)) continue;
-          batch.addCenteredBox(m.sandstoneDark, x, y - 0.016, z, length / stones - 0.016, 0.096, 0.14, 0, yaw, 0);
+          batch.addCenteredBox(m.sandstoneDark, x, y - 0.016, z, Math.hypot(b[0]-a[0],b[2]-a[2]) - 0.016, 0.096, 0.14, 0, yaw, 0);
         }
       }
     }
@@ -2774,22 +2833,54 @@
     }
 
     // F. Exact 8 OSM Wooden Park Benches (Photos 0:15, 0:18!) & 4 White Wooden Waste Baskets
-    for (const b of JAKOB_DATA.benches) {
-      const [bx, bz] = ctx.llToXZ(b.lat, b.lon);
-      const gy = ctx.groundY(bx, bz);
+    // Seat faces the closest path. Move both feet beyond the paved edge.
+    const occupied=[];
+    function besidePath(x,z,clearance) {
+      let best=Infinity, result={x,z,yaw:0};
+      for (const s of pathSegsXZ) {
+        const dx=s.x1-s.x0,dz=s.z1-s.z0,len=Math.hypot(dx,dz);
+        if(len<0.1) continue;
+        const t=Math.max(0,Math.min(len,((x-s.x0)*dx+(z-s.z0)*dz)/len));
+        const px=s.x0+t*dx/len,pz=s.z0+t*dz/len;
+        const dist=Math.hypot(x-px,z-pz);
+        if(dist>=best) continue;
+        const side=Math.sign((x-px)*dz-(z-pz)*dx)||1;
+        const nx=side*dz/len,nz=-side*dx/len;
+        best=dist;
+        result={x:px+nx*(s.w/2+clearance),z:pz+nz*(s.w/2+clearance),yaw:Math.atan2(-nx,-nz)};
+      }
+      return result;
+    }
+    for (const bench of JAKOB_DATA.benches) {
+      const [origX,origZ]=ctx.llToXZ(bench.lat,bench.lon);
+      const b=besidePath(origX,origZ,0.60);
+      if(Math.hypot(origX-b.x,origZ-b.z)>1.65) Object.assign(b,{x:origX,z:origZ,yaw:bench.yaw});
+      const {x:bx,z:bz}=b;
+      occupied.push(b);
+      const gy = ctx.groundY(bx, bz)+0.045;
       const cY = Math.cos(b.yaw), sY = Math.sin(b.yaw);
       // Natural wood slatted seat & backrest + cast-iron legs & armrests
       batch.addCenteredBox(m.honeyWood, bx, gy + 0.46, bz, 1.65, 0.07, 0.46, 0, b.yaw, 0);
       batch.addCenteredBox(m.honeyWood, bx - sY * 0.22, gy + 0.78, bz - cY * 0.22, 1.65, 0.36, 0.06, -0.18, b.yaw, 0);
       for (const sx of [-0.72, 0.72]) {
         const lx = bx + cY * sx, lz = bz - sY * sx;
-        batch.addCenteredBox(m.wroughtIron, lx, gy + 0.24, lz, 0.07, 0.48, 0.48, 0, b.yaw, 0);
+        const foot=ctx.groundY(lx,lz)-0.07;
+        batch.addCenteredBox(m.wroughtIron,lx,(foot+gy+0.46)/2,lz,0.07,gy+0.46-foot,0.48,0,b.yaw,0);
+        batch.addCenteredBox(m.wroughtIron,lx,gy+0.54,lz,0.044,0.18,0.044,0,b.yaw,0);
         batch.addCenteredBox(m.wroughtIron, lx, gy + 0.62, lz, 0.06, 0.06, 0.44, 0, b.yaw, 0);
       }
     }
     for (const [la, lo] of JAKOB_DATA.bins) {
-      const [bx, bz] = ctx.llToXZ(la, lo);
-      const gy = ctx.groundY(bx, bz);
+      const bin=besidePath(...ctx.llToXZ(la,lo),0.66);
+      let {x:bx,z:bz}=bin;
+      for(const d of [0,0.6,-0.6,1.2,-1.2,1.8,-1.8,2.4,-2.4]){
+        const x=bin.x+d*Math.cos(bin.yaw),z=bin.z-d*Math.sin(bin.yaw);
+        if(inBoundary(x,z)&&!nearAnyPath(x,z,0.27)&&occupied.every(p=>Math.hypot(p.x-x,p.z-z)>1.18)){
+          bx=x;bz=z;break;
+        }
+      }
+      occupied.push({x:bx,z:bz});
+      const gy=ctx.groundY(bx,bz)+0.01;
       batch.addCyl(m.interiorWhite, bx, gy + 0.42, bz, 0.22, 0.19, 0.84, 8);
       batch.addCyl(m.wroughtIron, bx, gy + 0.86, bz, 0.24, 0.24, 0.06, 8);
     }
@@ -2835,7 +2926,7 @@
         branch(knot, end, r * 0.15);
         for (let j = 0; j < 20; j++) {
           const theta = treeRng() * 6.283, t = Math.sqrt(treeRng()) * radius * 0.42;
-          const size = 1.05 + treeRng() * 1.45;
+          const size = 1.30 + treeRng() * 1.50;
           dummy.position.set(end.x + Math.cos(theta) * t, end.y + (treeRng() - 0.42) * radius * 0.69, end.z + Math.sin(theta) * t);
           dummy.rotation.set(0.44 + treeRng() * 2.12, theta, treeRng() * 6.283);
           dummy.scale.set(size, size * (0.75 + treeRng() * 0.34), 1);

@@ -103,8 +103,8 @@ body.in-menu #ui,body.in-menu #compass,body.in-menu #mini,body.in-menu #streetba
 #mainMenu{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(circle at 50% 42%,rgba(14,19,27,.55) 0%,rgba(9,13,19,.88) 100%);backdrop-filter:blur(6px);color:#f4f1ea;transition:opacity .25s ease}
 #mainMenu.ready{background:radial-gradient(circle at 50% 42%,rgba(14,19,27,.36) 0%,rgba(9,13,19,.78) 100%);backdrop-filter:blur(3px)}
 .menu-card{width:min(560px,92vw);padding:40px 42px 36px;background:rgba(14,18,25,.88);border:1px solid rgba(255,255,255,.14);border-radius:14px;box-shadow:0 28px 80px rgba(0,0,0,.62);display:flex;flex-direction:column;align-items:center;text-align:center}
-.menu-eyebrow{font-size:12px;font-weight:500;letter-spacing:.08em;color:rgba(244,241,234,.66);margin-bottom:10px}
-.menu-title{margin:0;font-family:Georgia,'Times New Roman',serif;font-size:clamp(2.75rem,6vw,4.25rem);font-weight:700;letter-spacing:.09em;line-height:1.05;color:#faf7f0}
+.menu-title{margin:0 auto;width:min(100%,26rem);color:#faf7f0}
+.menu-title svg{display:block;width:100%;height:auto;fill:currentColor}
 .menu-divider{width:64px;height:2px;background:#e5ba4f;margin:22px 0 28px}
 .menu-loader{width:100%;text-align:left;margin-bottom:28px}
 .menu-loader-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;font-size:13px;font-weight:500;color:#eef1f5;margin-bottom:10px}
@@ -148,8 +148,21 @@ body.in-menu #ui,body.in-menu #compass,body.in-menu #mini,body.in-menu #streetba
 <body>
 <div id="mainMenu" role="dialog" aria-modal="true" aria-labelledby="mainMenuTitle">
   <div class="menu-card" id="menuCard">
-    <div class="menu-eyebrow">Weimar · Marktplatz · Ilm-Tal · Linie 2</div>
-    <h1 id="mainMenuTitle" class="menu-title">WEIMAR 3D</h1>
+    <!-- Raleway Bold wordmark, lining three. No font download required. -->
+    <h1 id="mainMenuTitle" class="menu-title" aria-label="WEIMAR 3D">
+      <svg viewBox="0 0 5764 770" aria-hidden="true">
+        <g transform="translate(0 740) scale(1 -1)">
+          <path transform="translate(0)" d="M317 708H445L526 473L608 708H735L613 385L703 159L904 710H1054L770 0H651L526 298L402 0H283L0 710H148L350 159L438 385Z"/>
+          <path transform="translate(1062)" d="M567 121V0H74V710H558V589H212V418H511V306H212V121Z"/>
+          <path transform="translate(1672)" d="M74 0V710H212V0Z"/>
+          <path transform="translate(1967)" d="M653 0V466L471 119H394L212 466V0H74V710H222L432 306L644 710H791V0Z"/>
+          <path transform="translate(2841)" d="M267 710H407L668 0H526L460 177H212L147 0H5ZM435 274 337 567 235 274Z"/>
+          <path transform="translate(3522)" d="M74 0V710H388Q437 710 478.5 690.0Q520 670 550.5 636.0Q581 602 597.5 560.0Q614 518 614 474Q614 429 598.5 387.5Q583 346 554.0 315.0Q525 284 486 267L648 0H496L350 238H212V0ZM212 359H385Q411 359 431.0 374.5Q451 390 463.0 416.0Q475 442 475 474Q475 508 461.0 533.5Q447 559 425.5 574.0Q404 589 379 589H212Z"/>
+          <path transform="translate(4445)" d="M272 -7Q215 -7 168.5 7.5Q122 22 87.5 49.5Q53 77 33 115L105 206Q115 184 137.0 163.0Q159 142 192.0 129.0Q225 116 267 116Q308 116 338.0 128.0Q368 140 384.5 161.5Q401 183 401 214Q401 247 380.5 270.0Q360 293 320.0 305.0Q280 317 222 317H189V417H224Q296 417 339.5 442.0Q383 467 383 513Q383 541 368.0 561.5Q353 582 328.0 592.5Q303 603 273 603Q223 603 184.5 579.5Q146 556 126 519L39 616Q61 648 99.0 670.5Q137 693 184.5 706.0Q232 719 283 719Q354 719 409.0 694.5Q464 670 495.0 628.0Q526 586 526 532Q526 492 509.5 459.0Q493 426 463.0 404.0Q433 382 392 372Q436 365 469.5 339.5Q503 314 521.5 275.5Q540 237 540 192Q540 129 504.5 85.0Q469 41 408.5 17.0Q348 -7 272 -7Z"/>
+          <path transform="translate(5039)" d="M74 0V710H332Q448 710 526.0 662.5Q604 615 643.0 534.5Q682 454 682 356Q682 248 639.0 168.0Q596 88 517.5 44.0Q439 0 332 0ZM543 356Q543 425 518.0 477.5Q493 530 446.0 559.5Q399 589 332 589H212V121H332Q400 121 447.0 151.5Q494 182 518.5 235.5Q543 289 543 356Z"/>
+        </g>
+      </svg>
+    </h1>
     <div class="menu-divider" aria-hidden="true"></div>
     <div class="menu-loader">
       <div class="menu-loader-head">
@@ -566,7 +579,29 @@ let customLampGroup = new THREE.Group();
 scene.add(customLampGroup);
 let streetLamps = [];
 let marktDefaultLamps = null;
-let marktPaveTopAbsY = null;
+function makeMarketPaving() {
+  return pxCanvasTex(512, 512, (ctx) => {
+    ctx.fillStyle = '#6f6c66'; ctx.fillRect(0, 0, 512, 512);
+    for (let y = 0; y < 512; y += 4) for (let x = 0; x < 512; x += 4) {
+      const v = (x * 3 + y * 5) % 5;
+      ctx.fillStyle = v === 0 ? '#63605a' : (v === 2 ? '#7b7871' : '#6f6c66');
+      ctx.fillRect(x, y, 3, 3);
+    }
+    ctx.strokeStyle = '#bcb9b1'; ctx.lineWidth = 3;
+    ctx.strokeRect(12, 12, 488, 488);
+    ctx.beginPath();
+    ctx.moveTo(12, 12); ctx.lineTo(500, 500);
+    ctx.moveTo(500, 12); ctx.lineTo(12, 500);
+    ctx.moveTo(256, 12); ctx.lineTo(256, 500);
+    ctx.moveTo(12, 256); ctx.lineTo(500, 256);
+    ctx.stroke();
+  }, 1, 1);
+
+}
+const marketPaving = {value:null};
+const churchyardActive = {value:0};
+const churchyardRing = (window.WeimarJakobskirche?.JAKOB_DATA.boundary || [])
+  .map(([lat,lon])=>new THREE.Vector2(...llToXZ(lat,lon)));
 
 let busNightFactor = 0;
 let busBraking = false;
@@ -1322,6 +1357,10 @@ function rebuildGroundMesh() {
 
   const groundMat = new THREE.MeshLambertMaterial({ map: makeGroundTexture(), vertexColors: true });
   groundMat.onBeforeCompile = (shader) => {
+    marketPaving.value ??= makeMarketPaving();
+    shader.uniforms.uMarket=marketPaving;
+    shader.uniforms.uYardEnabled=churchyardActive;
+    shader.uniforms.uYard={value:churchyardRing.length ? churchyardRing : [new THREE.Vector2()]};
     shader.uniforms.uExcEnabled = groundExcavationUniforms.uExcEnabled;
     shader.uniforms.uExcCenter = groundExcavationUniforms.uExcCenter;
     shader.uniforms.uExcU = groundExcavationUniforms.uExcU;
@@ -1335,6 +1374,9 @@ function rebuildGroundMesh() {
         '#include <common>',
         `#include <common>
 varying vec3 vWorldPosExc;
+uniform sampler2D uMarket;
+uniform float uYardEnabled;
+uniform vec2 uYard[${churchyardRing.length || 1}];
 uniform float uExcEnabled;
 uniform vec2 uExcCenter;
 uniform vec2 uExcU;
@@ -1344,6 +1386,18 @@ uniform vec4 uExcBounds;`
       .replace(
         '#include <clipping_planes_fragment>',
         `#include <clipping_planes_fragment>
+// The churchyard has a finer terrain mesh of its own.
+if(uYardEnabled > 0.5 && distance(vWorldPosExc.xz,vec2(-150.0,-430.0)) < 70.0) {
+  vec2 p=vWorldPosExc.xz;
+  bool insideYard=false;
+  vec2 a=uYard[${Math.max(0,churchyardRing.length-1)}];
+  for(int i=0;i<${churchyardRing.length};i++){
+    vec2 b=uYard[i];
+    if((a.y>p.y)!=(b.y>p.y) && p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x) insideYard=!insideYard;
+    a=b;
+  }
+  if(insideYard) discard;
+}
 if (uExcEnabled > 0.5) {
   vec2 dExc = vWorldPosExc.xz - uExcCenter;
   float eu = dot(dExc, uExcU);
@@ -1353,6 +1407,12 @@ if (uExcEnabled > 0.5) {
   }
 }`
       );
+    // Paint onto terrain triangles, so paving cannot protrude through the slope.
+    shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      vec2 p=vWorldPosExc.xz-vec2(3.0,17.0);
+      vec2 uvMarkt=vec2(dot(p,vec2(0.996,-0.09)),dot(p,vec2(0.09,0.996)))/vec2(58.0,62.0)+0.5;
+      if(all(greaterThanEqual(uvMarkt,vec2(0.0))) && all(lessThanEqual(uvMarkt,vec2(1.0))))
+        diffuseColor.rgb=texture2D(uMarket,uvMarkt).rgb;`);
   };
   groundMesh = new THREE.Mesh(geo, groundMat);
   groundMesh.receiveShadow = true;
@@ -1485,10 +1545,8 @@ function detectExtraLandmark(tags, outer, b) {
   if (name.includes('Glockenturm') && bb.cy > 2400) {
     return {name: name || 'Glockenturm Buchenwald', style:'memorialTower', height:50.7, roof:'flat', roofColor:'#c7bea8', wall:'#d8cfb8', trim:'#ede6d3', feature:'memorialTower'};
   }
-  if (name.includes('Hauptstaatsarchiv') || name.includes('Staatsarchiv') || name.includes('Landesarchiv')) {
-    if (bb.dx > 25 || bb.dy > 25) {
-      return {name: name || 'Hauptstaatsarchiv Weimar', style:'hauptstaatsarchiv', height:14, roof:'hipped', roofColor:'#484d54', wall:'#e3d9c1', trim:'#9e6058', feature:'hauptstaatsarchiv'};
-    }
+  if (b.id === 98414777 || (tags['addr:street'] === 'Beethovenplatz' && tags['addr:housenumber'] === '3' && name.includes('Hauptstaatsarchiv'))) {
+    return {name: name || 'Hauptstaatsarchiv Weimar', style:'hauptstaatsarchiv', height:14, roof:'hipped', roofColor:'#484d54', wall:'#e3d9c1', trim:'#9e6058', feature:'hauptstaatsarchiv'};
   }
   if (name.includes('Hofdamenhaus') ||
       (Math.hypot(bb.cx - 142, bb.cy - 84) < 9.5 && bb.dx < 22 && bb.dy < 22 && !name.includes('Café'))) {
@@ -1499,10 +1557,10 @@ function detectExtraLandmark(tags, outer, b) {
   }
   const street = (tags && tags['addr:street']) || '';
   const hnr = String((tags && tags['addr:housenumber']) || '').trim().toLowerCase();
-  if ((street === 'Gerberstraße' && (hnr === '1' || hnr === '1a')) || name.includes('Gerber 1')) {
+  if (street === 'Gerberstraße' && hnr === '1') {
     return { name: name || 'Gerberstraße 1 (Haus für Soziokultur e.V.)', style: 'gerber1', height: 4.4, roof: 'gable', roofColor: '#9c4734', wall: '#202327', trim: '#c7c9cc', feature: 'gerber1' };
   }
-  if ((street === 'Gerberstraße' && hnr === '3') || name.includes('Soziokultur') || name.includes('Gerber 3')) {
+  if (street === 'Gerberstraße' && hnr === '3') {
     return { name: name || 'Gerberstraße 3 (Haus für Soziokultur e.V.)', style: 'gerber3', height: 10.2, roof: 'gable', roofColor: '#a34c35', wall: '#cbb88c', trim: '#f0ece1', feature: 'gerber3' };
   }
   const areaAbs = Math.abs(ringArea(outer));
@@ -1565,10 +1623,10 @@ function detectExtraLandmark(tags, outer, b) {
       noAabb: true
     };
   }
-// Weimarer Marktplatz-Ensemble (alle 4 Platzseiten inkl. Hotel Elephant, NW-Ecke, Markt 12, Markt 24 & Rathaus-Nachbar)
-  const hNum = parseInt(hnr, 10);
+  // The market styles belong only to buildings addressed directly on the square.
+  const hNum = /^\d+[a-z]?(;\d+)?$/.test(hnr) ? parseInt(hnr,10) : NaN;
   const lowName = name.toLowerCase();
-  if (street === 'Markt' || lowName.includes('stadthaus') || lowName.includes('elephant') || lowName.includes('schwarzen bären') || lowName.includes('hofapotheke')) {
+  if (street === 'Markt') {
     if (lowName.includes('stadthaus') || (street === 'Markt' && hNum === 10)) {
       return { name: name || 'Stadthaus (Tourist-Information)', style: 'markt_stadthaus', height: 11.8, roof: 'gable', roofColor: '#484d54', wall: '#eeede7', trim: '#4f6e44', feature: 'markt_stadthaus', side: 'east' };
     }
@@ -1594,9 +1652,6 @@ function detectExtraLandmark(tags, outer, b) {
       return { name: 'Harry Oeke Juwelier (Markt 22)', style: 'markt_house', height: 12.4, roof: 'gable', roofColor: '#9c4b36', wall: '#899978', trim: '#e6dec8', floors: 3, shopColor: '#6d7863', side: 'south', dormers: 3 };
     }
     if (street === 'Markt' && hNum === 23) {
-      if (bb.cx < -16.5) {
-        return { name: 'Markt 24 (Südwest)', style: 'markt_south_orange', height: 11.8, roof: 'gable', roofColor: '#9c4b36', wall: '#be7344', trim: '#6f452d', floors: 3, shopColor: '#362820', side: 'south', dormers: 3 };
-      }
       return { name: 'Uhrenwelt (Markt 23)', style: 'markt_house', height: 11.8, roof: 'gable', roofColor: '#9c4b36', wall: '#eceae4', trim: '#d8d4ca', floors: 3, shopColor: '#32363a', side: 'south', dormers: 2 };
     }
     if (street === 'Markt' && (hNum === 24 || hNum === 25)) {
@@ -1621,30 +1676,6 @@ function detectExtraLandmark(tags, outer, b) {
       return { name: 'Modepassage am Markt', style: 'markt_house', height: 11.8, roof: 'gable', roofColor: '#b85438', wall: '#e0dac8', trim: '#f2eee4', floors: 3, shopColor: '#44484d', side: 'north', dormers: 4 };
     }
   }
-  if (street === 'Marktstraße' && (hNum === 1 || hNum === 2)) {
-    return { name: name || 'Marktstraße ' + hnr, style: 'markt_nw_yellow', height: 11.6, roof: 'gable', roofColor: '#4e545c', wall: '#e6cc84', trim: '#f2ead4', floors: 3, shopColor: '#35322e', side: 'north', dormers: 3 };
-  }
-  if ((street === 'Frauentorstraße' && (hNum === 1 || hNum === 2)) || (street === 'Schillerstraße' && hNum === 1)) {
-    return { name: name || 'Markt Südwest (' + street + ' ' + hnr + ')', style: 'markt_south_orange', height: 11.8, roof: 'gable', roofColor: '#9c4b36', wall: '#be7344', trim: '#6f452d', floors: 3, shopColor: '#362820', side: 'south', dormers: 3 };
-  }
-  if (outer && outer.length >= 4) {
-    if (bb.cx > 2 && bb.cx < 38 && bb.cy < -35 && bb.cy > -85 && bb.dx > 16 && bb.dy > 16) {
-      return { name: name || 'Hotel Elephant', style: 'markt_elephant', height: 14.5, roof: 'mansard', roofColor: '#363b42', wall: '#e8e4d8', trim: '#f4f1e8', feature: 'markt_elephant', side: 'south', dormers: 4 };
-    }
-    if (bb.cx >= -34 && bb.cx <= -15.5 && bb.cy < -24 && bb.cy > -58 && bb.dx < 24) {
-      return { name: name || 'Markt Südwest (Markt 24)', style: 'markt_south_orange', height: 11.8, roof: 'gable', roofColor: '#9c4b36', wall: '#be7344', trim: '#6f452d', floors: 3, shopColor: '#362820', side: 'south', dormers: 3 };
-    }
-    if (bb.cx > -31 && bb.cx < -8 && bb.cy > 16 && bb.cy < 54 && bb.dx < 30 && bb.dy < 30) {
-      return { name: name || 'Markt 2 (Nordwest-Ecke)', style: 'markt_nw_yellow', height: 11.6, roof: 'gable', roofColor: '#4e545c', wall: '#e6cc84', trim: '#f2ead4', floors: 3, shopColor: '#35322e', side: 'north', dormers: 3 };
-    }
-    if (bb.cx > -78 && bb.cx <= -31 && bb.cy > 14 && bb.cy < 62) {
-      return { name: name || 'Sandsteinhaus am Rathaus', style: 'markt_sandstone', height: 12.0, roof: 'gable', roofColor: '#4d525a', wall: '#d6cbb5', trim: '#e8dfcc', floors: 3, side: 'west' };
-    }
-    if (bb.cx > -78 && bb.cx < -32 && bb.cy < -18 && bb.cy > -58) {
-      return { name: name || 'Sandsteinhaus Markt Südwest', style: 'markt_sandstone', height: 12.0, roof: 'gable', roofColor: '#564c45', wall: '#d6cbb5', trim: '#e8dfcc', floors: 3, side: 'south' };
-    }
-  }
-
   return null;
 }
 
@@ -4355,33 +4386,41 @@ function buildHauptstaatsarchiv(group, b, spec, fh) {
   const cxL = (orient.minX + orient.maxX) / 2, czL = (orient.minZ + orient.maxZ) / 2;
   const h = b.height || 14.0;
 
-  const mid = new THREE.Mesh(new THREE.BoxGeometry(len, h, wid), M.bay3Rect(10));
+  const risW = len * 0.24;
+  const bays=M.bay3Rect(6), ends=M.bay3Rect(5);
+  const mid = new THREE.Mesh(new THREE.BoxGeometry(len-2*risW,h,wid),[ends,ends,M.slate,M.stone,bays,bays]);
   mid.position.set(cxL, h / 2, czL);
   mid.castShadow = mid.receiveShadow = true;
   wrap.add(mid);
   hipRoofX(wrap, M.slate, cxL - len / 2 - 0.3, cxL + len / 2 + 0.3, czL - wid / 2 - 0.3, czL + wid / 2 + 0.3, h, 3.6);
 
-  const risTex = pxCanvasTex(64, 96, (ctx) => {
-    ctx.fillStyle = '#d4b87c'; ctx.fillRect(0, 0, 64, 52);
-    ctx.fillStyle = '#a8675f'; ctx.fillRect(0, 52, 64, 44);
-    for (let x = 2; x < 62; x += 20) {
-      ctx.fillStyle = '#e4c98e'; ctx.fillRect(x, 6, 3, 44);
-      ctx.fillStyle = '#8b4e47'; ctx.fillRect(x, 54, 4, 42);
-      drawPixelWindow(ctx, x + 5, 12, 12, 22, { panesY: 3, frame: '#f0dfba' });
-      drawPixelWindow(ctx, x + 5, 60, 12, 26, { panesY: 3, arch: true, glass: '#1a242c', frame: '#85463e' });
-    }
-  }, 1, 1);
-  const risMat = new THREE.MeshLambertMaterial({ map: risTex });
-  const risW = len * 0.24;
+  // Continue the same three floor heights across both projecting wings.
+  const risMat = M.bay3Arched(3);
   for (const sx of [-1, 1]) {
-    const ris = new THREE.Mesh(new THREE.BoxGeometry(risW, h + 0.6, wid + 1.8), risMat);
-    ris.position.set(cxL + sx * (len / 2 - risW * 0.55), (h + 0.6) / 2, czL);
+    const ris = new THREE.Mesh(new THREE.BoxGeometry(risW, h, wid + 1.8),
+      [ends,ends,M.slate,M.stone,risMat,risMat]);
+    ris.position.set(cxL + sx * (len / 2 - risW * 0.5), h / 2, czL);
     ris.castShadow = ris.receiveShadow = true;
     wrap.add(ris);
+    hipRoofZ(wrap,M.slate,ris.position.x-risW/2-0.12,ris.position.x+risW/2+0.12,
+      czL-wid/2-1.08,czL+wid/2+1.08,h,3.55);
   }
 }
 
-// Orientation helper ensuring local +X points East (so +Z always faces South / Marstallstr., -X faces West / Graben)
+// Anchor both houses to the southern street edge instead of the rear courtyard.
+function gerberFront(ring) {
+  const edges=ring.map((a,i)=>{
+    const b=ring[(i+1)%ring.length];
+    return {a,b,dx:b.x-a.x,dz:a.y-b.y,z:-(a.y+b.y)/2};
+  }).filter(e=>Math.abs(e.dx)>4 && Math.abs(e.dz)<Math.abs(e.dx)*0.45);
+  const edge=edges.sort((a,b)=>b.z-a.z)[0];
+  if(!edge) return eastFacingOrientation(ring);
+  const {a,b,dx,dz,z}=edge, angle=-Math.atan(dz/dx);
+  const half=Math.hypot(dx,dz)/2, cx=(a.x+b.x)/2;
+  const depth=Math.max(...ring.map(p=>(p.y+z)*Math.cos(angle)-(p.x-cx)*Math.sin(angle)));
+  return {cx,cz:z,angle,minX:-half,maxX:half,minZ:-depth,maxZ:0,dx:half*2,dy:depth};
+}
+
 function eastFacingOrientation(ring) {
   let bestLen = -1, angle = 0;
   for (let i = 0; i < ring.length; i++) {
@@ -4429,7 +4468,7 @@ function buildGerber1(group, b, spec, fh) {
   plinth.position.y = -plinthDepth + 0.05;
   group.add(plinth);
 
-  const orient = eastFacingOrientation(b.outer);
+  const orient = gerberFront(b.outer);
   const wrap = new THREE.Group();
   wrap.position.set(orient.cx, 0, orient.cz);
   wrap.rotation.y = orient.angle;
@@ -4437,7 +4476,7 @@ function buildGerber1(group, b, spec, fh) {
 
   const x0 = orient.minX, x1 = orient.maxX, z0 = orient.minZ, z1 = orient.maxZ;
   const cxL = (x0 + x1) / 2, czL = (z0 + z1) / 2;
-  const len = Math.max(8, orient.dx), wid = Math.max(6, orient.dy);
+  const len = orient.dx, wid = orient.dy;
   const h = b.height || 4.4;
 
   // 1. South Front (Marstallstraße, Images 1 & 2): charcoal upper + colorful street graffiti mural
@@ -4536,7 +4575,7 @@ function buildGerber1(group, b, spec, fh) {
 
   // 4. Central Front Grey-Trimmed Triangular Zwerchhaus Gable on South slope (Images 1 & 2)
   const zwHalfW = Math.min(2.1, len * 0.22);
-  const zwH = 2.0, zwDepth = 2.2;
+  const zwH = 1.86, zwDepth = (wid/2+0.2)*(zwH+0.15)/rh;
   const zwShape = new THREE.Shape();
   zwShape.moveTo(-zwHalfW, 0);
   zwShape.lineTo(zwHalfW, 0);
@@ -4544,13 +4583,13 @@ function buildGerber1(group, b, spec, fh) {
   zwShape.closePath();
   const zwMat = new THREE.MeshLambertMaterial({ color: 0xbfc3c7 });
   const zwMesh = new THREE.Mesh(new THREE.ExtrudeGeometry(zwShape, { depth: zwDepth, bevelEnabled: false }), zwMat);
-  const zwX = cxL + 0.4, zwZFront = z1 + 0.05;
+  const zwX = cxL, zwZFront = z1 + 0.18;
   zwMesh.position.set(zwX, h, zwZFront - zwDepth);
   zwMesh.castShadow = true;
   wrap.add(zwMesh);
   // Dark slate bargeboard trim + small arched attic window on the front face
-  addQuad(wrap, [[zwX - zwHalfW - 0.15, h - 0.05, zwZFront + 0.08], [zwX + 0.05, h + zwH + 0.15, zwZFront + 0.08], [zwX + 0.05, h + zwH + 0.15, zwZFront - zwDepth], [zwX - zwHalfW - 0.15, h - 0.05, zwZFront - zwDepth]], M.slate);
-  addQuad(wrap, [[zwX - 0.05, h + zwH + 0.15, zwZFront + 0.08], [zwX + zwHalfW + 0.15, h - 0.05, zwZFront + 0.08], [zwX + zwHalfW + 0.15, h - 0.05, zwZFront - zwDepth], [zwX - 0.05, h + zwH + 0.15, zwZFront - zwDepth]], M.slate);
+  addQuad(wrap, [[zwX - zwHalfW - 0.15, h - 0.05, zwZFront + 0.08], [zwX + 0.05, h + zwH + 0.15, zwZFront + 0.08], [zwX + 0.05, h + zwH + 0.15, zwZFront - zwDepth], [zwX - zwHalfW - 0.15, h - 0.05, zwZFront - 0.04]], M.slate);
+  addQuad(wrap, [[zwX - 0.05, h + zwH + 0.15, zwZFront + 0.08], [zwX + zwHalfW + 0.15, h - 0.05, zwZFront + 0.08], [zwX + zwHalfW + 0.15, h - 0.05, zwZFront - 0.04], [zwX - 0.05, h + zwH + 0.15, zwZFront - zwDepth]], M.slate);
   const zwWin = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.85, 0.12), M.dark);
   zwWin.position.set(zwX, h + 0.78, zwZFront + 0.02);
   wrap.add(zwWin);
@@ -4566,7 +4605,7 @@ function buildGerber3(group, b, spec, fh) {
   plinth.position.y = -plinthDepth + 0.05;
   group.add(plinth);
 
-  const orient = eastFacingOrientation(b.outer);
+  const orient = gerberFront(b.outer);
   const wrap = new THREE.Group();
   wrap.position.set(orient.cx, 0, orient.cz);
   wrap.rotation.y = orient.angle;
@@ -4574,7 +4613,7 @@ function buildGerber3(group, b, spec, fh) {
 
   const x0 = orient.minX, x1 = orient.maxX, z0 = orient.minZ, z1 = orient.maxZ;
   const cxL = (x0 + x1) / 2, czL = (z0 + z1) / 2;
-  const len = Math.max(14, orient.dx), wid = Math.max(8, orient.dy);
+  const len = orient.dx, wid = orient.dy;
   const h = b.height || 10.2;
 
   // South Front (Marstallstraße, Image 1): peeling buff-ochre upper 2 floors + pink graffiti ground floor!
@@ -4660,25 +4699,21 @@ function buildGerber3(group, b, spec, fh) {
     ctx.fillText('NO WAR!', 20, 41);
   });
   const zwMat = new THREE.MeshLambertMaterial({ map: zwTex });
-  const zwW = Math.min(9.5, len * 0.48);
+  const zwW = Math.min(9.5, len * 0.48), zwDepth=(wid/2+0.2)*3/rh;
   const zwBody = new THREE.Mesh(
-    new THREE.BoxGeometry(zwW, 3.0, 2.8),
+    new THREE.BoxGeometry(zwW, 3.0, zwDepth),
     [sideMat, sideMat, M.roof, sideMat, zwMat, sideMat]
   );
-  zwBody.position.set(cxL, h + 1.5, z1 - 1.5);
+  zwBody.position.set(cxL, h + 1.5, z1 + 0.03 - zwDepth/2);
   zwBody.castShadow = true;
   wrap.add(zwBody);
 
-  // Pediment roof over Zwerchhaus
-  const zwRoof = new THREE.Mesh(new THREE.ConeGeometry(zwW * 0.62, 2.1, 4), M.roof);
-  zwRoof.rotation.y = Math.PI / 4;
-  zwRoof.scale.set(1.0, 1.0, 0.45);
-  zwRoof.position.set(cxL, h + 4.0, z1 - 1.5);
-  wrap.add(zwRoof);
+  // A full-width hip meets the main ridge, with no gaps above the windows.
+  hipRoofZ(wrap,M.roof,cxL-zwW/2-0.14,cxL+zwW/2+0.14,czL,z1+0.22,h+3,1.58);
 
   // Two flanking roof dormers + brick chimneys (Image 1)
-  addDormer(wrap, M, x0 + len * 0.14, h + 0.5, z1 - 1.4, M.roof, 'z');
-  addDormer(wrap, M, x1 - len * 0.14, h + 0.5, z1 - 1.4, M.roof, 'z');
+  addDormer(wrap, M, x0 + len * 0.14, h + rh*0.8/(wid/2+0.2), z1 - 1.4, M.roof, 'z');
+  addDormer(wrap, M, x1 - len * 0.14, h + rh*0.8/(wid/2+0.2), z1 - 1.4, M.roof, 'z');
   addChimney(wrap, M, cxL - len * 0.28, h + 3.4, czL, 2.2);
   addChimney(wrap, M, cxL + len * 0.28, h + 3.4, czL, 2.2);
 }
@@ -6564,16 +6599,16 @@ function buildRathaus(group, b, spec, fh) {
   const baseY = fh.avgY;
   const plinthDepth = Math.max(1.5, fh.avgY - fh.minY + 1.5);
 
-  let eastAngle = 0, bestLen = -1;
-  for (let i = 0; i < b.outer.length; i++) {
-    const a = b.outer[i], q = b.outer[(i + 1) % b.outer.length];
-    const edx = q.x - a.x, edz = -(q.y - a.y), len = Math.hypot(edx, edz);
-    if (len > bestLen && Math.abs(edz) > Math.abs(edx)) {
-      bestLen = len;
-      eastAngle = -Math.atan2(edx, edz);
+  // Use the east-facing street wall, regardless of polygon winding.
+  const bb=boundsOf(b.outer);
+  let eastAngle=0,bestLen=0;
+  b.outer.forEach((a,i)=>{
+    const q=b.outer[(i+1)%b.outer.length],dx=q.x-a.x,dz=a.y-q.y;
+    if((a.x+q.x)/2>bb.cx && Math.abs(dz)>Math.max(Math.abs(dx),bestLen)){
+      bestLen=Math.abs(dz);
+      eastAngle=Math.atan(dx/dz);
     }
-  }
-  const bb = boundsOf(b.outer);
+  });
   const ca = Math.cos(eastAngle), sa = Math.sin(eastAngle);
   function worldToWrap(wx, wz) {
     const vx = wx - bb.cx, vz = wz - (-bb.cy);
@@ -6584,74 +6619,26 @@ function buildRathaus(group, b, spec, fh) {
   }
 
   const localPts = b.outer.map(p => worldToWrap(p.x, -p.y));
-  let rawMinX = Infinity, rawMaxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-  for (const lp of localPts) {
-    if (lp.lx < rawMinX) rawMinX = lp.lx;
-    if (lp.lx > rawMaxX) rawMaxX = lp.lx;
-    if (lp.lz < minZ) minZ = lp.lz;
-    if (lp.lz > maxZ) maxZ = lp.lz;
-  }
-  const depthX = Math.max(1, rawMaxX - rawMinX);
-  let area2 = 0;
-  for (let i = 0; i < localPts.length; i++) {
-    const a = localPts[i], q = localPts[(i + 1) % localPts.length];
-    area2 += a.lx * q.lz - q.lx * a.lz;
-  }
-  const outSign = area2 >= 0 ? 1 : -1;
-
-  let facadeX = -Infinity;
-  const isEastVert = new Array(localPts.length).fill(false);
-  for (let i = 0; i < localPts.length; i++) {
-    const a = localPts[i], q = localPts[(i + 1) % localPts.length];
-    const edx = q.lx - a.lx, edz = q.lz - a.lz;
-    const len = Math.hypot(edx, edz);
-    if (len < 0.05) continue;
-    const nx = outSign * (edz / len);
-    const mx = (a.lx + q.lx) * 0.5;
-    if (nx > 0.65 && len >= 4.0 && mx > facadeX) facadeX = mx;
-    if (nx > 0.35 && mx > rawMinX + depthX * 0.25) {
-      isEastVert[i] = true;
-      isEastVert[(i + 1) % localPts.length] = true;
-    }
-  }
-  if (!Number.isFinite(facadeX)) {
-    const eastLxs = localPts.filter(p => p.lx > rawMaxX - 3.6).map(p => p.lx).sort((a, b2) => a - b2);
-    facadeX = eastLxs.length ? eastLxs[Math.floor(eastLxs.length * 0.5)] : rawMaxX;
-  }
-  for (let i = 0; i < localPts.length; i++) {
-    if (localPts[i].lx > facadeX - 2.2) isEastVert[i] = true;
-  }
-
-  const snapped = localPts.map((lp, i) => ({ lx: isEastVert[i] ? facadeX : lp.lx, lz: lp.lz }));
-  const dedup = [];
-  for (const pt of snapped) {
-    const prev = dedup[dedup.length - 1];
-    if (!prev || Math.hypot(pt.lx - prev.lx, pt.lz - prev.lz) > 0.15) dedup.push(pt);
-  }
-  if (dedup.length > 2 && Math.hypot(dedup[0].lx - dedup[dedup.length - 1].lx, dedup[0].lz - dedup[dedup.length - 1].lz) <= 0.15) dedup.pop();
-  const cleanedLocal = [];
-  for (let i = 0; i < dedup.length; i++) {
-    const prev = dedup[(i - 1 + dedup.length) % dedup.length];
-    const curr = dedup[i];
-    const next = dedup[(i + 1) % dedup.length];
-    if (Math.abs(prev.lx - facadeX) < 0.05 && Math.abs(curr.lx - facadeX) < 0.05 && Math.abs(next.lx - facadeX) < 0.05) continue;
-    cleanedLocal.push(curr);
-  }
-  const finalLocal = cleanedLocal.length >= 3 ? cleanedLocal : dedup;
-  const flatOuter = finalLocal.map(lp => {
-    const w = wrapToWorld(lp.lx, lp.lz);
-    return new THREE.Vector2(w.x, -w.z);
-  });
-  const flatShape = new THREE.Shape(flatOuter);
-  let eastMinZ = Infinity, eastMaxZ = -Infinity;
-  for (const lp of finalLocal) {
-    if (Math.abs(lp.lx - facadeX) < 0.2) {
-      if (lp.lz < eastMinZ) eastMinZ = lp.lz;
-      if (lp.lz > eastMaxZ) eastMaxZ = lp.lz;
-    }
-  }
-  if (!Number.isFinite(eastMinZ) || !Number.isFinite(eastMaxZ)) { eastMinZ = minZ; eastMaxZ = maxZ; }
-
+  // The short eastern projection marks the balcony, not a full-height bay.
+  // Keep the street orientation and every corner on the courtyard side.
+  const minZ = Math.min(...localPts.map(p => p.lz));
+  const maxZ = Math.max(...localPts.map(p => p.lz));
+  const balconyX = Math.max(...localPts.map(p => p.lx));
+  const bay = localPts.filter(p => p.lx > balconyX - 0.6);
+  const eastMinZ = bay.length > 1 ? Math.min(...bay.map(p => p.lz)) : minZ;
+  const eastMaxZ = bay.length > 1 ? Math.max(...bay.map(p => p.lz)) : maxZ;
+  const front = localPts.filter(p => p.lx < balconyX - 1 && p.lx > balconyX - 4.5);
+  const hasBalcony = bay.length === 2 && eastMaxZ - eastMinZ < 10 && front.length >= 2;
+  const facadeX = hasBalcony ? front.reduce((sum,p) => sum + p.lx,0) / front.length : balconyX;
+  const wallEnds = front.slice().sort((a,b) => a.lz-b.lz);
+  const flatOuter = hasBalcony ? localPts.flatMap((p,i) => {
+    if (bay.includes(p)) return [];
+    if (!front.includes(p)) return [b.outer[i]];
+    if (p !== wallEnds[0] && p !== wallEnds.at(-1)) return [];
+    const w = wrapToWorld(facadeX, p.lz);
+    return [new THREE.Vector2(w.x,-w.z)];
+  }) : b.outer;
+  const flatShape = shapeFromBuilding({...b, outer:flatOuter});
   const fbb = boundsOf(flatOuter);
   const rathColObj = {
     userData: {
@@ -6710,40 +6697,9 @@ function buildRathaus(group, b, spec, fh) {
   const trimMat  = new THREE.MeshLambertMaterial({ color: 0xeee8d8 });
   const ironMat  = new THREE.MeshLambertMaterial({ color: 0x2a2f35 });
 
-  const marktPaveTex = pxCanvasTex(256, 256, (ctx) => {
-    ctx.fillStyle = '#6f6c66'; ctx.fillRect(0, 0, 256, 256);
-    for (let y = 0; y < 256; y += 4) for (let x = 0; x < 256; x += 4) {
-      const v = (x * 3 + y * 5) % 5;
-      ctx.fillStyle = v === 0 ? '#63605a' : (v === 2 ? '#7b7871' : '#6f6c66');
-      ctx.fillRect(x, y, 3, 3);
-    }
-    ctx.strokeStyle = '#bcb9b1'; ctx.lineWidth = 5;
-    ctx.strokeRect(12, 12, 232, 232);
-    ctx.beginPath();
-    ctx.moveTo(12, 12); ctx.lineTo(244, 244);
-    ctx.moveTo(244, 12); ctx.lineTo(12, 244);
-    ctx.moveTo(128, 12); ctx.lineTo(128, 244);
-    ctx.moveTo(12, 128); ctx.lineTo(244, 128);
-    ctx.stroke();
-  }, 1, 1);
-
-  const floorW = 58, floorD = 76;
-  const floorCX = facadeX + floorW * 0.5 - 0.5;
-  const floorCZ = midZ + 4.5;
-  const cWorld = wrapToWorld(floorCX, floorCZ);
-  const floorTopY = Math.max(terrainHeight(0, 0), terrainHeight(cWorld.x, cWorld.z)) + 0.14 - baseY;
-
-  const marktFloor = new THREE.Mesh(
-    new THREE.BoxGeometry(floorW, 0.9, floorD),
-    new THREE.MeshLambertMaterial({ map: marktPaveTex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
-  );
-  marktFloor.position.set(floorCX, floorTopY - 0.45, floorCZ);
-  marktFloor.receiveShadow = true;
-  wrap.add(marktFloor);
-
-  function localSurfaceY(lx, lz) {
-    const w = wrapToWorld(lx, lz);
-    return Math.max(floorTopY, terrainHeight(w.x, w.z) + 0.14 - baseY);
+  function localSurfaceY(lx,lz) {
+    const w=wrapToWorld(lx,lz);
+    return terrainHeight(w.x,w.z)+0.04-baseY;
   }
   const porchW = 10.4, porchD = 3.1, landingD = porchD + 0.45;
   const rampLen = 11.4, rampW = 2.45;
@@ -6950,10 +6906,10 @@ function buildRathaus(group, b, spec, fh) {
     wrap.add(az);
   }
 
-  const nLX = facadeX + 20.5;
+  const nLX = balconyX + 20.5;
   const nLZ = midZ - 17.5;
   const nW = wrapToWorld(nLX, nLZ);
-  const fY = Math.max(floorTopY + 0.02, terrainHeight(nW.x, nW.z) + 0.10 - baseY);
+  const fY = terrainHeight(nW.x, nW.z) + 0.035 - baseY;
 
   const neptun = new THREE.Group();
   neptun.position.set(nLX, fY, nLZ);
@@ -7069,12 +7025,12 @@ function buildRathaus(group, b, spec, fh) {
     addBoxCollider(nW.x - 4.2, nW.z - 4.2, nW.x + 4.2, nW.z + 4.2, baseY + fY + 1.6);
   }
 
-  marktPaveTopAbsY = baseY + floorTopY;
+
   const mLamps = [
-    [facadeX + 8.5,  midZ - 4.0],
-    [facadeX + 30.0, midZ - 24.5],
-    [facadeX + 46.5, midZ - 8.5],
-    [facadeX + 42.0, midZ + 26.0]
+    [balconyX + 8.5,  midZ - 4.0],
+    [balconyX + 30.0, midZ - 24.5],
+    [balconyX + 46.5, midZ - 8.5],
+    [balconyX + 42.0, midZ + 26.0]
   ];
   marktDefaultLamps = mLamps.map(([lx, lz], idx) => {
     const lw = wrapToWorld(lx, lz);
@@ -7679,6 +7635,7 @@ function flushTiles() {
 }
 
 function clearWorld() {
+  churchyardActive.value=0;
   if (viewController) viewController.clearWorld();
   schlossMats = null;
   schlossEastGate = null;
@@ -8607,9 +8564,144 @@ function project(p) {
 }
 
 let building = false;
+// Local files also work when the game is opened via file://.
+const soundtrack = (() => {
+  const tracks = [
+    "01_Melchior-Vulpius_Der-Tag-bricht-an-und-zeiget-sich.mp3",
+    "02_Melchior-Vulpius_Es-ist-ein-Ros-entsprungen-Kanon.mp3",
+    "03_Johann-Sebastian-Bach_BWV-846-Praludium-in-C-Dur.ogg",
+    "04_Johann-Sebastian-Bach_BWV-847-Praludium-in-c-Moll.ogg",
+    "05_Johann-Sebastian-Bach_BWV-847-Fuge-in-c-Moll.ogg",
+    "06_Johann-Sebastian-Bach_BWV-848-Praludium-in-Cis-Dur.ogg",
+    "07_Johann-Sebastian-Bach_BWV-848-Fuge-in-Cis-Dur.ogg",
+    "08_Carl-Philipp-Emanuel-Bach_Konzert-e-Moll-fur-Flote-Streicher-und-Basso-Continuo-Allegro.mp3",
+    "09_Carl-Philipp-Emanuel-Bach_Konzert-e-Moll-fur-Flote-Streicher-und-Basso-Continuo-Poco-Andante.mp3",
+    "10_Carl-Philipp-Emanuel-Bach_Konzert-e-Moll-fur-Flote-Streicher-und-Basso-Continuo-Allegro-assai.mp3",
+    "11_Carl-Philipp-Emanuel-Bach_Sonata-d-Moll-fur-Querflote-Violine-und-Continuo-Allegretto.mp3",
+    "12_Carl-Philipp-Emanuel-Bach_Sonata-d-Moll-fur-Querflote-Violine-und-Continuo-Largo.mp3",
+    "13_Carl-Philipp-Emanuel-Bach_Sonata-d-Moll-fur-Querflote-Violine-und-Continuo-Allegro.mp3",
+    "14_Peter-Cornelius_Der-Barbier-von-Bagdad-Ouverture.mp3",
+    "15_Peter-Cornelius_Der-Barbier-von-Bagdad-1-Akt-1-Teil.mp3",
+    "16_Peter-Cornelius_Der-Barbier-von-Bagdad-1-Akt-Schluss.mp3",
+    "17_Peter-Cornelius_Der-Barbier-von-Bagdad-2-Akt-1-Teil.mp3",
+    "18_Peter-Cornelius_Der-Barbier-von-Bagdad-2-Akt-Schluss.mp3",
+    "19_Franz-Liszt_Annees-de-pelerinage-Deuxieme-annee-Italie-Nr-5-Petrarca-Sonett-Nr-104.mp3",
+    "20_Franz-Liszt_Au-bord-d-une-source-Annees-de-pelerinage-Nr-4.mp3",
+    "21_Franz-Liszt_Funerailles-Harmonies-poetiques-et-religieuses-Nr-7.mp3",
+    "22_Franz-Liszt_Hungarian-Rhapsody-Nr-6.mp3",
+    "23_Franz-Liszt_Les-Preludes.mp3",
+    "24_Franz-Liszt_Ungarische-Rhapsodie-Nr-1-S-359.mp3",
+    "25_Franz-Liszt_Valse-oubliee-Nr-1.mp3",
+    "26_Richard-Strauss_Burleske-in-d-Moll-fur-Klavier-und-Orchester.mp3",
+    "27_Richard-Strauss_Op-17-Nr-2-Standchen.mp3",
+    "28_Richard-Strauss_Don-Juan-Op-20.mp3",
+    "29_Richard-Strauss_Tod-und-Verklarung-Op-24.mp3",
+    "30_Richard-Strauss_Till-Eulenspiegels-lustige-Streiche-Op-28.mp3"
+  ];
+  const opener = tracks.find(name => name.startsWith('03_'));
+  // Classic script parts also load from file:// without a local HTTP server.
+  const partCounts = {"15": 3, "16": 3, "17": 3, "18": 3, "23": 2, "26": 3, "28": 2, "29": 3, "30": 2};
+  let objectUrl;
+  function decodeBytes(data) {
+    const raw = atob(data), bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    return bytes;
+  }
+  function loadPart(src) {
+    return new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = src;
+      script.receive = data => {
+        try {
+          resolve(Uint8Array.fromBase64 ? Uint8Array.fromBase64(data)
+            : decodeBytes(data));
+        } catch (error) { reject(error); }
+      };
+      script.onload = script.onerror = () => {
+        script.remove();
+        reject(new Error('Fehlender Musikteil ' + src));
+      };
+      document.head.append(script);
+    });
+  }
+  async function loadTrack(current, src, count) {
+    try {
+      const parts = [];
+      for (let i = 1; i <= count; i++) {
+        parts.push(await loadPart(src + '.' + i + '.js'));
+        if (current !== audio) return;
+      }
+      current.src = objectUrl = URL.createObjectURL(new Blob(parts, {type:'audio/mpeg'}));
+      play();
+    } catch (error) { current.onerror?.(); }
+  }
+  let audio, queue = [], failures = 0, pending = false;
+  function shuffle(items) {
+    for (let i = items.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [items[i],items[j]] = [items[j],items[i]];
+    }
+    return items;
+  }
+  function stop() {
+    pending = false;
+    if (!audio) return;
+    audio.onended = audio.onerror = audio.onplaying = null;
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.load();
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    objectUrl = null;
+    audio = null;
+  }
+  function play() {
+    const current = audio;
+    pending = false;
+    current.play().catch(err => {
+      if (current !== audio || err.name === 'AbortError') return;
+      if (err.name === 'NotAllowedError') pending = true;
+      else current.onerror?.();
+    });
+  }
+  function next() {
+    stop();
+    const name = queue.pop();
+    if (!queue.length) {
+      queue = shuffle([...tracks]);
+      if (queue.at(-1) === name) queue.unshift(queue.pop());
+    }
+    const current = audio = new Audio();
+    current.volume = 0.35;
+    current.onplaying = () => { failures = 0; };
+    current.onended = next;
+    current.onerror = () => {
+      if (current !== audio) return;
+      console.warn('Musiktitel nicht abspielbar', name);
+      if (++failures < tracks.length) next();
+      else stop();
+    };
+    const src = 'weimar_soundtrack/Tracks/' + encodeURIComponent(name);
+    const count = partCounts[name.slice(0,2)];
+    if (count) return loadTrack(current, src, count);
+    current.src = src;
+    play();
+  }
+  // If autoplay is blocked, resume the same track on the next gesture.
+  for (const event of ['pointerup','keydown','click']) {
+    window.addEventListener(event, () => { if (pending) play(); }, true);
+  }
+  return { stop, start() {
+    failures = 0;
+    queue = shuffle(tracks.filter(name => name !== opener));
+    queue.push(opener);
+    next();
+  }};
+})();
+
 async function build(data) {
   if (building) return;
   building = true;
+  soundtrack.stop();
   try {
   clearWorld();
   setStartReady(false);
@@ -8876,7 +8968,7 @@ async function build(data) {
         }
       } else if (isLandmark) {
         // These landmarks initialize entrances, interior collisions or parking.
-        const requiresImmediateBuild = ['stadtschloss', 'wohnpalais', 'weimar_atrium']
+        const requiresImmediateBuild = ['stadtschloss', 'wohnpalais', 'weimar_atrium', 'townhall']
           .some(kind => spec.style === kind || spec.feature === kind);
         if (viewController && !requiresImmediateBuild) {
           viewController.registerLandmark(b, spec, () => addLandmarkBuilding(b, spec));
@@ -8912,6 +9004,7 @@ async function build(data) {
   if (bauhausCampus) bauhausCampus.mountMissingFallbacks();
   if (historischerFriedhof) historischerFriedhof.mountMissingFallbacks();
   jakobskirche?.mountMissingFallbacks();
+  churchyardActive.value=jakobskirche && churchyardRing.length ? 1 : 0;
   flushTiles();
   if (!wohnpalaisRuntime && typeof window.createWohnpalaisRathenauplatz === 'function') {
     const [wpX, wpZ] = llToXZ(50.986242, 11.325337);
@@ -8962,6 +9055,7 @@ async function build(data) {
   status(`${count} Gebäude · ${landmarkCount} Landmarken · ${ilmFromOsm ? ilmDebugMsg : 'Fallback-Ilm (' + riverWays.length + ' Fluss-Ways · ' + ilmDebugMsg + ')'}`);
   setMenuProgress(100, 'Weimar vollständig geladen', `${count.toLocaleString('de-DE')} Gebäude · ${landmarkCount} Landmarken · ${roadWays.length.toLocaleString('de-DE')} Straßen`);
   setStartReady(true);
+  soundtrack.start();
   } finally { building = false; }
 }
 
@@ -12458,7 +12552,7 @@ function ensureStreetLampsInitialized() {
 }
 function lampGroundY(wx, wz) {
   let y = terrainHeight(wx, wz) + 0.04;
-  if (marktPaveTopAbsY !== null && Math.abs(wx) < 42 && Math.abs(wz) < 46) y = Math.max(y, marktPaveTopAbsY);
+
   const surf = sampleWalkableSurfaces(wx, wz, false);
   if (surf.onAnyAllowed && surf.y > y) y = surf.y;
   return y;
