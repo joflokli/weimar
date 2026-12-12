@@ -5219,7 +5219,7 @@ function createWeimarLamborghini(input) {
       while (safety++ < 10 && car.routeIdx < n) {
         const wp = route[indexAt(0)];
         const d = Math.hypot(wp.x - car.x, wp.z - car.z);
-        if (d < 2.8) {
+        if (d < 2.8 || (d < 6 && routePointPassed(car, wp))) {
           if (wp.stop) {
             car.currentStopName = wp.stop.name;
             car.dwellTimer = 2.0;
@@ -5233,8 +5233,8 @@ function createWeimarLamborghini(input) {
 
       if (car.routeIdx >= n) return;
 
-      // Pure-Pursuit Lookahead (4.2 m bei langsamer Kurve -> 8.0 m bei Geradeausfahrt)
-      const lookaheadDist = clamp(4.2 + car.speed * 0.45, 4.2, 8.0);
+      // Pure-Pursuit Lookahead (2 bis 4 m)
+      const lookaheadDist = clamp(1.6 + car.speed * 0.45, 2, 4);
       let accDist = 0;
       let laIdx = indexAt(0);
       let laPrev = route[laIdx];
@@ -5273,27 +5273,8 @@ function createWeimarLamborghini(input) {
         car.speed = Math.max(targetSpeed, car.speed - 3.6 * dt);
       }
 
-      // Fahrrad-Kinematik + sanftes Spurhalten auf exakt geradem Segment (segA -> segB) => NULL Wackeln!
-      const yawStep = (car.speed / car.dimensions.wheelbase) * Math.tan(car.steerAngle) * dt;
-      const candYaw = car.yaw + yawStep;
-      const stepDist = car.speed * dt;
-      let nx = car.x + Math.sin(candYaw) * stepDist;
-      let nz = car.z + Math.cos(candYaw) * stepDist;
-
-      const segA = route[indexAt(-1)];
-      const segB = route[indexAt(0)];
-      const sdx = segB.x - segA.x, sdz = segB.z - segA.z;
-      const sl2 = sdx * sdx + sdz * sdz;
-      if (sl2 > 0.25 && car.speed > 0.35) {
-        const tProj = clamp(((nx - segA.x) * sdx + (nz - segA.z) * sdz) / sl2, 0, 1);
-        const projX = segA.x + sdx * tProj, projZ = segA.z + sdz * tProj;
-        const ctErr = Math.hypot(projX - nx, projZ - nz);
-        if (ctErr > 0.05 && ctErr < 4.5) {
-          const pull = Math.min(0.26, 1.8 * dt);
-          nx += (projX - nx) * pull;
-          nz += (projZ - nz) * pull;
-        }
-      }
+      const wheelbase = car.dimensions.wheelbase;
+      const {x: nx, z: nz, yaw: candYaw} = advanceVehicle(car, car.speed * dt, wheelbase, -wheelbase / 2);
 
       if (!blockedByWorld(car, nx, nz, candYaw, car.y)) {
         car.x = nx; car.z = nz; car.yaw = candYaw;
@@ -5412,9 +5393,7 @@ function createWeimarLamborghini(input) {
       const startDepth = blockedDepth(car, car.x, car.z, car.yaw, car.y);
       const stuck = startDepth > 0;
       for (let i = 0; i < steps; i++) {
-        const nextYaw = car.yaw + (v / d.wheelbase) * Math.tan(car.steerAngle) * sdt;
-        const nx = car.x + Math.sin(nextYaw) * v * sdt;
-        const nz = car.z + Math.cos(nextYaw) * v * sdt;
+        const {x: nx, z: nz, yaw: nextYaw} = advanceVehicle(car, v * sdt, d.wheelbase, -d.wheelbase / 2);
         if (!blockedByWorld(car, nx, nz, nextYaw, car.y)) {
           car.x = nx; car.z = nz; car.yaw = nextYaw;
         } else if (stuck &&
@@ -6265,7 +6244,7 @@ function createWeimarLamborghini(input) {
   }
 
   const DEFAULT_LINIE2_STOPS = [
-    { id: 'goetheplatz_s', name: 'Goetheplatz', lat: 50.9816202, lon: 11.3251929, dirX: -0.2212, dirZ: 0.9752, streetHint: 'Goetheplatz', dest: '2  Shakespearestr.', wheelchair: true, npcs: 3, isTerminus: false,
+    { id: "goetheplatz_s", name: "Goetheplatz (W)", lat: 50.9816202, lon: 11.3251929, dirX: -0.2212, dirZ: 0.9752, streetHint: "Goetheplatz", dest: "2  Shakespearestr.", wheelchair: true, npcs: 3, isTerminus: false, stopDbName: "Goetheplatz", leg: 0,
       waypointsToNext: [
         { lat: 50.980657, lon: 11.3248389 },
         { lat: 50.9797798, lon: 11.323865 },
@@ -6273,52 +6252,55 @@ function createWeimarLamborghini(input) {
         { lat: 50.979127, lon: 11.324408 },
         { lat: 50.9789895, lon: 11.3244681 },
       ] },
-    { id: 'gropius_s', name: 'Gropiusstraße', lat: 50.9781366, lon: 11.3239132, dirX: -0.3489, dirZ: 0.9372, streetHint: 'Gropiusstraße', dest: '2  Shakespearestr.', wheelchair: false, npcs: 2, isTerminus: false,
+    { id: "gropius_s", name: "Gropiusstr. (S)", lat: 50.9781366, lon: 11.3239132, dirX: -0.3489, dirZ: 0.9372, streetHint: "Gropiusstraße", dest: "2  Shakespearestr.", wheelchair: false, npcs: 2, isTerminus: false, stopDbName: "Gropiusstraße", leg: 0,
       waypointsToNext: [
         { lat: 50.978007, lon: 11.3237732 },
         { lat: 50.9779791, lon: 11.3236199 },
         { lat: 50.9783703, lon: 11.3218125 },
         { lat: 50.9786024, lon: 11.3209426 },
       ] },
-    { id: 'kathkirche_w', name: 'Katholische Kirche', lat: 50.9785686, lon: 11.3195578, dirX: -0.9949, dirZ: 0.1005, streetHint: 'Abraham-Lincoln-Straße', dest: '2  Shakespearestr.', wheelchair: false, npcs: 2, isTerminus: false,
+    { id: "kathkirche_w", name: "Kath. Kirche (W)", lat: 50.9785686, lon: 11.3195578, dirX: -0.9949, dirZ: 0.1005, streetHint: "Abraham-Lincoln-Straße", dest: "2  Shakespearestr.", wheelchair: false, npcs: 2, isTerminus: false, stopDbName: "Katholische Kirche", leg: 0,
       waypointsToNext: [
         { lat: 50.9785198, lon: 11.3187248 },
         { lat: 50.9784222, lon: 11.3169754 },
         { lat: 50.9783215, lon: 11.3152278 },
       ] },
-    { id: 'jahnstr_s', name: 'Jahnstraße', lat: 50.978063, lon: 11.3152894, dirX: 0.1203, dirZ: 0.9927, streetHint: 'Schwabestraße', dest: '2  Shakespearestr.', wheelchair: false, npcs: 2, isTerminus: false,
+    { id: "jahnstr_s", name: "Jahnstr. (S)", lat: 50.978063, lon: 11.3152894, dirX: 0.1203, dirZ: 0.9927, streetHint: "Schwabestraße", dest: "2  Shakespearestr.", wheelchair: false, npcs: 2, isTerminus: false, stopDbName: "Jahnstraße", leg: 0,
       waypointsToNext: [
         { lat: 50.9771286, lon: 11.3155046 },
         { lat: 50.9770021, lon: 11.3141539 },
         { lat: 50.9766496, lon: 11.3103388 },
-        { lat: 50.9765091, lon: 11.3087527 },
-        { lat: 50.9764903, lon: 11.3081698 },
+        { lat: 50.9765045, lon: 11.3087846 },
+        { lat: 50.9766538, lon: 11.3085777 },
+        { lat: 50.976655, lon: 11.308419 },
+        { lat: 50.9765966, lon: 11.3083673 },
+        { lat: 50.9765079, lon: 11.3084208 },
+        { lat: 50.976445, lon: 11.3084618 },
       ] },
-    { id: 'shakespeare', name: 'Shakespearestraße', lat: 50.9764392, lon: 11.3081887, dirX: 0.9894, dirZ: -0.1455, streetHint: 'William-Shakespeare', dest: '2  Bodelschwinghstr.', wheelchair: true, npcs: 2, isTerminus: true,
+    { id: "shakespeare", name: "Shakespearestr.", lat: 50.9764539, lon: 11.3085574, dirX: 0.9894, dirZ: -0.1455, streetHint: "William-Shakespeare", dest: "2  Bodelschwinghstr.", wheelchair: true, npcs: 2, isTerminus: true, stopDbName: "Shakespearestraße", leg: 1,
       waypointsToNext: [
         { lat: 50.9766359, lon: 11.3103346 },
         { lat: 50.9761993, lon: 11.3104796 },
         { lat: 50.9757794, lon: 11.3109588 },
         { lat: 50.9755293, lon: 11.3115515 },
       ] },
-
-    { id: 'gutenberg_e', name: 'Gutenbergstraße', lat: 50.9750148, lon: 11.3134873, dirX: 0.9207, dirZ: 0.3903, streetHint: 'Gutenbergstraße', dest: '2  Bodelschwinghstr.', wheelchair: false, npcs: 2, isTerminus: false,
+    { id: "gutenberg_e", name: "Gutenbergstr. (E)", lat: 50.9750148, lon: 11.3134873, dirX: 0.9207, dirZ: 0.3903, streetHint: "Gutenbergstraße", dest: "2  Bodelschwinghstr.", wheelchair: false, npcs: 2, isTerminus: false, stopDbName: "Gutenbergstraße", leg: 1,
       waypointsToNext: [
         { lat: 50.9739892, lon: 11.3174975 },
       ] },
-    { id: 'muentzer_n', name: 'Thomas-Müntzer-Straße', lat: 50.9764245, lon: 11.3190158, dirX: 0.3401, dirZ: -0.9404, streetHint: 'Zöllnerstraße', dest: '2  Bodelschwinghstr.', wheelchair: false, npcs: 2, isTerminus: false,
+    { id: "muentzer_n", name: "Th.-Müntzer-Str. (N)", lat: 50.9764245, lon: 11.3190158, dirX: 0.3401, dirZ: -0.9404, streetHint: "Zöllnerstraße", dest: "2  Bodelschwinghstr.", wheelchair: false, npcs: 2, isTerminus: false, stopDbName: "Thomas-Müntzer-Straße", leg: 1,
       waypointsToNext: [
         { lat: 50.9776243, lon: 11.3197327 },
         { lat: 50.9782533, lon: 11.3200849 },
       ] },
-    { id: 'kathkirche_e', name: 'Katholische Kirche', lat: 50.9784057, lon: 11.3204614, dirX: 0.8995, dirZ: -0.4369, streetHint: 'Steubenstraße', dest: '2  Bodelschwinghstr.', wheelchair: false, npcs: 2, isTerminus: false,
+    { id: "kathkirche_e", name: "Kath. Kirche (E)", lat: 50.9784057, lon: 11.3204614, dirX: 0.8995, dirZ: -0.4369, streetHint: "Steubenstraße", dest: "2  Bodelschwinghstr.", wheelchair: false, npcs: 2, isTerminus: false, stopDbName: "Katholische Kirche", leg: 1,
       waypointsToNext: [
         { lat: 50.9785815, lon: 11.3208647 },
         { lat: 50.9784949, lon: 11.3212723 },
         { lat: 50.9783137, lon: 11.3220617 },
         { lat: 50.9778989, lon: 11.3238616 },
       ] },
-    { id: 'gropius_n', name: 'Gropiusstraße', lat: 50.9788434, lon: 11.324429, dirX: 0.3489, dirZ: -0.9372, streetHint: 'Gropiusstraße', dest: '2  Bodelschwinghstr.', wheelchair: false, npcs: 2, isTerminus: false,
+    { id: "gropius_n", name: "Gropiusstr. (N)", lat: 50.9788434, lon: 11.324429, dirX: 0.3489, dirZ: -0.9372, streetHint: "Gropiusstraße", dest: "2  Bodelschwinghstr.", wheelchair: false, npcs: 2, isTerminus: false, stopDbName: "Gropiusstraße", leg: 1,
       waypointsToNext: [
         { lat: 50.9789895, lon: 11.3245011 },
         { lat: 50.9790826, lon: 11.3244507 },
@@ -6329,15 +6311,14 @@ function createWeimarLamborghini(input) {
         { lat: 50.9806142, lon: 11.3248052 },
         { lat: 50.981023, lon: 11.3250396 },
       ] },
-    { id: 'goetheplatz_n', name: 'Goetheplatz', lat: 50.9817889, lon: 11.3252395, dirX: 0.2, dirZ: -0.9798, streetHint: 'Goetheplatz', dest: '2  Bodelschwinghstr.', wheelchair: true, npcs: 3, isTerminus: false,
+    { id: "goetheplatz_n", name: "Goetheplatz (E)", lat: 50.9817889, lon: 11.3252395, dirX: 0.2, dirZ: -0.9798, streetHint: "Goetheplatz", dest: "2  Bodelschwinghstr.", wheelchair: true, npcs: 3, isTerminus: false, stopDbName: "Goetheplatz", leg: 2,
       waypointsToNext: [
         { lat: 50.9834459, lon: 11.325717 },
         { lat: 50.9843015, lon: 11.325885 },
         { lat: 50.9845095, lon: 11.3279843 },
         { lat: 50.9845677, lon: 11.3285951 },
       ] },
-
-    { id: 'friedensstr_e', name: 'Friedensstraße', lat: 50.9846943, lon: 11.3292193, dirX: 0.9536, dirZ: -0.3011, streetHint: 'Friedensstraße', dest: '2  Bodelschwinghstr.', wheelchair: false, npcs: 2, isTerminus: false,
+    { id: "friedensstr_e", name: "Friedensstr. (E)", lat: 50.9846157, lon: 11.3289341, dirX: 0.9536, dirZ: -0.3011, streetHint: "Friedensstraße", dest: "2  Bodelschwinghstr.", wheelchair: false, npcs: 2, isTerminus: false, stopDbName: "Friedensstraße", leg: 2,
       waypointsToNext: [
         { lat: 50.9849939, lon: 11.3306157 },
         { lat: 50.9852986, lon: 11.3311994 },
@@ -6351,19 +6332,19 @@ function createWeimarLamborghini(input) {
         { lat: 50.9823512, lon: 11.3354889 },
         { lat: 50.9818208, lon: 11.3365448 },
       ] },
-    { id: 'ejbw_se', name: 'EJBW', lat: 50.9811342, lon: 11.3381274, dirX: 0.829, dirZ: 0.5593, streetHint: 'Jenaer Straße', dest: '2  Bodelschwinghstr.', wheelchair: false, npcs: 2, isTerminus: false,
+    { id: "ejbw_se", name: "EJBW (SE)", lat: 50.9811342, lon: 11.3381274, dirX: 0.829, dirZ: 0.5593, streetHint: "Jenaer Straße", dest: "2  Bodelschwinghstr.", wheelchair: false, npcs: 2, isTerminus: false, stopDbName: "EJBW / Jenaer Straße", leg: 2,
       waypointsToNext: [
         { lat: 50.9801517, lon: 11.340496 },
         { lat: 50.9796576, lon: 11.3425035 },
         { lat: 50.979465, lon: 11.3437096 },
         { lat: 50.979245, lon: 11.3437656 },
       ] },
-    { id: 'jenaer_se', name: 'Jenaer Straße', lat: 50.9785996, lon: 11.3434904, dirX: -0.113, dirZ: 0.9936, streetHint: 'Jenaer Straße', dest: '2  Bodelschwinghstr.', wheelchair: false, npcs: 2, isTerminus: false,
+    { id: "jenaer_se", name: "Jenaer Str. (SE)", lat: 50.9785996, lon: 11.3434904, dirX: -0.113, dirZ: 0.9936, streetHint: "Jenaer Straße", dest: "2  Bodelschwinghstr.", wheelchair: false, npcs: 2, isTerminus: false, stopDbName: "Jenaer Straße", leg: 2,
       waypointsToNext: [
         { lat: 50.9775826, lon: 11.3431615 },
         { lat: 50.9772984, lon: 11.3431055 },
       ] },
-    { id: 'moerike_s', name: 'Eduard-Mörike-Straße', lat: 50.9742477, lon: 11.3439926, dirX: 0.1807, dirZ: 0.9835, streetHint: 'Bodelschwinghstraße', dest: '2  Bodelschwinghstr.', wheelchair: false, npcs: 2, isTerminus: false,
+    { id: "moerike_s", name: "Ed.-Mörike-Str. (S)", lat: 50.9742477, lon: 11.3439926, dirX: 0.1807, dirZ: 0.9835, streetHint: "Bodelschwinghstraße", dest: "2  Bodelschwinghstr.", wheelchair: false, npcs: 2, isTerminus: false, stopDbName: "Eduard-Mörike-Straße", leg: 2,
       waypointsToNext: [
         { lat: 50.9720307, lon: 11.3445381 },
         { lat: 50.9712334, lon: 11.3448118 },
@@ -6374,7 +6355,7 @@ function createWeimarLamborghini(input) {
         { lat: 50.9697365, lon: 11.3456979 },
         { lat: 50.9698229, lon: 11.3455232 },
       ] },
-    { id: 'bodelschwingh', name: 'Bodelschwinghstraße', lat: 50.9698855, lon: 11.3454445, dirX: -0.5327, dirZ: -0.8463, streetHint: 'Bodelschwinghstraße', dest: '2  Shakespearestr.', wheelchair: true, npcs: 2, isTerminus: true,
+    { id: "bodelschwingh", name: "Bodelschwinghstr.", lat: 50.9698855, lon: 11.3454445, dirX: -0.5327, dirZ: -0.8463, streetHint: "Bodelschwinghstraße", dest: "2  Shakespearestr.", wheelchair: true, npcs: 2, isTerminus: true, stopDbName: "Bodelschwinghstraße", leg: 3,
       waypointsToNext: [
         { lat: 50.9700048, lon: 11.3453319 },
         { lat: 50.9700834, lon: 11.3452841 },
@@ -6382,19 +6363,18 @@ function createWeimarLamborghini(input) {
         { lat: 50.9707153, lon: 11.3451161 },
         { lat: 50.9720098, lon: 11.3445816 },
       ] },
-
-    { id: 'moerike_n', name: 'Eduard-Mörike-Straße', lat: 50.9741888, lon: 11.344126, dirX: -0.1807, dirZ: -0.9835, streetHint: 'Bodelschwinghstraße', dest: '2  Shakespearestr.', wheelchair: false, npcs: 2, isTerminus: false,
+    { id: "moerike_n", name: "Ed.-Mörike-Str. (N)", lat: 50.9741888, lon: 11.344126, dirX: -0.1807, dirZ: -0.9835, streetHint: "Bodelschwinghstraße", dest: "2  Shakespearestr.", wheelchair: false, npcs: 2, isTerminus: false, stopDbName: "Eduard-Mörike-Straße", leg: 3,
       waypointsToNext: [
         { lat: 50.9772928, lon: 11.3431248 },
       ] },
-    { id: 'jenaer_nw', name: 'Jenaer Straße', lat: 50.9785926, lon: 11.3435971, dirX: 0.1263, dirZ: -0.992, streetHint: 'Jenaer Straße', dest: '2  Shakespearestr.', wheelchair: false, npcs: 2, isTerminus: false,
+    { id: "jenaer_nw", name: "Jenaer Str. (NW)", lat: 50.9785926, lon: 11.3435971, dirX: 0.1263, dirZ: -0.992, streetHint: "Jenaer Straße", dest: "2  Shakespearestr.", wheelchair: false, npcs: 2, isTerminus: false, stopDbName: "Jenaer Straße", leg: 3,
       waypointsToNext: [
         { lat: 50.9790397, lon: 11.3437054 },
         { lat: 50.9794654, lon: 11.3437525 },
         { lat: 50.9796726, lon: 11.34244 },
         { lat: 50.9801801, lon: 11.3404273 },
       ] },
-    { id: 'ejbw_nw', name: 'EJBW', lat: 50.9812162, lon: 11.3379388, dirX: -0.829, dirZ: -0.5593, streetHint: 'Jenaer Straße', dest: '2  Shakespearestr.', wheelchair: false, npcs: 2, isTerminus: false,
+    { id: "ejbw_nw", name: "EJBW (NW)", lat: 50.9812647, lon: 11.3378574, dirX: -0.829, dirZ: -0.5593, streetHint: "Jenaer Straße", dest: "2  Shakespearestr.", wheelchair: false, npcs: 2, isTerminus: false, stopDbName: "EJBW / Jenaer Straße", leg: 3,
       waypointsToNext: [
         { lat: 50.9817093, lon: 11.3367973 },
         { lat: 50.982222, lon: 11.3357361 },
@@ -6405,7 +6385,7 @@ function createWeimarLamborghini(input) {
         { lat: 50.9850823, lon: 11.3308416 },
         { lat: 50.9849262, lon: 11.3303415 },
       ] },
-    { id: 'friedensstr_w', name: 'Friedensstraße', lat: 50.9846975, lon: 11.3292356, dirX: -0.9536, dirZ: 0.3011, streetHint: 'Friedensstraße', dest: '2  Shakespearestr.', wheelchair: false, npcs: 2, isTerminus: false,
+    { id: "friedensstr_w", name: "Friedensstr. (W)", lat: 50.9847011, lon: 11.3291036, dirX: -0.9536, dirZ: 0.3011, streetHint: "Friedensstraße", dest: "2  Shakespearestr.", wheelchair: false, npcs: 2, isTerminus: false, stopDbName: "Friedensstraße", leg: 3,
       waypointsToNext: [
         { lat: 50.9845204, lon: 11.3283912 },
         { lat: 50.9844507, lon: 11.3273333 },
@@ -6581,6 +6561,26 @@ function createWeimarLamborghini(input) {
 
     return route;
   }
+
+  // Integrate the rear axle along a circular arc, then recover the model origin.
+  function advanceVehicle(vehicle, distance, wheelbase, rearZ) {
+    const turn = distance * Math.tan(vehicle.steerAngle) / wheelbase;
+    const half = turn / 2;
+    const heading = vehicle.yaw + half;
+    const chord = half === 0 ? distance : distance * Math.sin(half) / half;
+    const lateral = -2 * rearZ * Math.sin(half);
+    return {
+      x: vehicle.x + chord * Math.sin(heading) + lateral * Math.cos(heading),
+      z: vehicle.z + chord * Math.cos(heading) - lateral * Math.sin(heading),
+      yaw: vehicle.yaw + turn
+    };
+  }
+  function routePointPassed(vehicle, point) {
+    return (point.x - vehicle.x) * Math.sin(vehicle.yaw) +
+      (point.z - vehicle.z) * Math.cos(vehicle.yaw) < 0;
+  }
+  global.weimarRoutePointPassed = routePointPassed;
+  global.advanceWeimarVehicle = advanceVehicle;
 
   global.WeimarBus = {
     create: createWeimarLinienbus,

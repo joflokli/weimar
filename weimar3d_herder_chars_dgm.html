@@ -3051,12 +3051,12 @@ function addBoxCollider(x0, z0, x1, z1, top, base = -Infinity) {
   addToGrid(obj, x0, x1, z0, z1);
 }
 
-function addRotatedBoxCollider(cx, cz, ux, uz, u0, u1, v0, v1, top, base = -Infinity) {
+function addRotatedBoxCollider(cx, cz, ux, uz, u0, u1, v0, v1, top, base = -Infinity, roadDeck = false) {
   const vx = -uz, vz = ux;
   const pt = (u, v) => ({ x: cx + u * ux + v * vx, y: -(cz + u * uz + v * vz) });
   const outer = [pt(u0, v0), pt(u1, v0), pt(u1, v1), pt(u0, v1)];
   const xs = outer.map(p => p.x), zs = outer.map(p => -p.y);
-  addToGrid({ userData: { outer, holes: [], top, base } }, Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs));
+  addToGrid({ userData: { outer, holes: [], top, base, roadDeck } }, Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs));
 }
 
 function addStepRamp(group, mat, baseY, aFrom, aTo, b0, b1, yBottom, yTop, axis = 'x') {
@@ -7920,6 +7920,12 @@ function buildRoads(roadWays) {
       (sternbrueckeAxis && distToSegmentSq(midX, midZ, sternbrueckeAxis.wX, sternbrueckeAxis.wZ, sternbrueckeAxis.eX, sternbrueckeAxis.eZ) < 8 * 8)
     )) continue;
 
+    if (isBridge && spec.tier === 'major') {
+      const lanes = Number(t.lanes);
+      const width = Number.parseFloat(t.width);
+      if (width > 0) spec.width = width;
+      else if (lanes >= 2 && lanes <= 8) spec.width = Math.max(spec.width, lanes * 3.5 + 2);
+    }
     const isOsmSteps = hw === 'steps';
     const sampled = [];
     for (let i = 0; i < pts.length - 1; i++) {
@@ -7943,8 +7949,14 @@ function buildRoads(roadWays) {
     const yBoost = spec.yOff + 0.08;
     const ys = new Array(sampled.length);
     if (isBridge) {
-      const yA = terrainHeight(sampled[0].x, sampled[0].z) + yBoost;
-      const yB = terrainHeight(sampled[sampled.length - 1].x, sampled[sampled.length - 1].z) + yBoost;
+      // Split OSM bridge ways can share an endpoint in the river.
+      const deckEnd = point => {
+        const river = ilmClosest(point.x, point.z);
+        const ground = terrainHeight(point.x, point.z) + yBoost;
+        return river.dist < 24 ? Math.max(ground, ilmWaterLevelByS(river.s) + 2.4) : ground;
+      };
+      const yA = deckEnd(sampled[0]);
+      const yB = deckEnd(sampled[sampled.length - 1]);
       for (let i = 0; i < sampled.length; i++) {
         const f = i / (sampled.length - 1);
         const ic = ilmClosest(sampled[i].x, sampled[i].z);
@@ -7976,6 +7988,8 @@ function buildRoads(roadWays) {
       const nx = -tz / tLen, nz = tx / tLen;
       if (i > 0) distAcc += Math.hypot(p.x - sampled[i - 1].x, p.z - sampled[i - 1].z);
 
+      p.edgeX = nx * halfW;
+      p.edgeZ = nz * halfW;
       const yTop = Number.isFinite(ys[i]) ? ys[i] : 0;
       const ySkirt = yTop - 0.48;
       const vCoord = distAcc / 4;
@@ -8011,7 +8025,10 @@ function buildRoads(roadWays) {
       const RCELL = 32;
       for (let i = 0; i < sampled.length - 1; i++) {
         const a = sampled[i], b = sampled[i + 1];
-        const seg = { ax: a.x, az: a.z, bx: b.x, bz: b.z, halfW: spec.width * 0.5, name: roadEntry.name };
+        const seg = { ax: a.x, az: a.z, bx: b.x, bz: b.z, halfW: spec.width * 0.5, name: roadEntry.name,
+          leftA: {x:a.x-a.edgeX, z:a.z-a.edgeZ}, rightA: {x:a.x+a.edgeX, z:a.z+a.edgeZ},
+          leftB: {x:b.x-b.edgeX, z:b.z-b.edgeZ}, rightB: {x:b.x+b.edgeX, z:b.z+b.edgeZ},
+          ay: ys[i], by: ys[i + 1], isBridge };
         const pad = spec.width * 0.5 + 4;
         const minGX = Math.floor((Math.min(a.x, b.x) - pad) / RCELL);
         const maxGX = Math.floor((Math.max(a.x, b.x) + pad) / RCELL);
@@ -8040,7 +8057,7 @@ function buildRoads(roadWays) {
           mx, mz, ux, uz,
           -segL * 0.5 - 0.25, segL * 0.5 + 0.25,
           -halfW - 0.35, halfW + 0.35,
-          yDeck, yDeck - 0.75
+          yDeck, yDeck - 0.75, spec.tier === 'street' || spec.tier === 'major'
         );
       }
     }
@@ -9496,12 +9513,57 @@ const {
 } = window.WeimarBus ?? {};
 const LINIE2_STOPS_DIR = createDefaultStops?.() ?? [];
 
+// Both vertices along a road cross-section share a height. The third
+// barycentric weight therefore gives the interpolation along each triangle.
+function roadTriangleWeight(x, z, a, b, c) {
+  const bx = b.x - a.x, bz = b.z - a.z;
+  const cx = c.x - a.x, cz = c.z - a.z;
+  const det = bx * cz - bz * cx;
+  if (Math.abs(det) < 1e-9) return null;
+  const u = ((x - a.x) * cz - (z - a.z) * cx) / det;
+  const v = (bx * (z - a.z) - bz * (x - a.x)) / det;
+  return u >= -1e-7 && v >= -1e-7 && u + v <= 1.0000001 ? v : null;
+}
+
+function vehicleRoadHeight(x, z, refY) {
+  const segments = roadSpatialGrid.get(Math.floor(x / 32) + ',' + Math.floor(z / 32));
+  let height = terrainHeight(x, z);
+  if (!segments) return height;
+  for (const seg of segments) {
+    let t = roadTriangleWeight(x, z, seg.leftA, seg.rightA, seg.leftB);
+    if (t === null) {
+      const back = roadTriangleWeight(x, z, seg.leftB, seg.rightB, seg.rightA);
+      if (back !== null) {
+        t = 1 - back;
+      } else {
+        // Adjacent bridge ways with different tangents leave a wedge at the joint.
+        if (!seg.isBridge) continue;
+        const dx = seg.bx - seg.ax, dz = seg.bz - seg.az;
+        const length = Math.hypot(dx, dz);
+        const along = ((x - seg.ax) * dx + (z - seg.az) * dz) / length;
+        if (along < -0.5 || along > length + 0.5) continue;
+        if (Math.abs((z - seg.az) * dx - (x - seg.ax) * dz) > seg.halfW * length) continue;
+        t = Math.max(0, Math.min(1, along / length));
+      }
+    }
+    const y = seg.ay + (seg.by - seg.ay) * t;
+    // A long wheelbase can span more than one normal step on a graded deck.
+    const grade = Math.abs(seg.by - seg.ay) / Math.hypot(seg.bx - seg.ax, seg.bz - seg.az);
+    const climb = seg.isBridge ? 2.1 : Math.min(2.1, 0.78 + grade * BUS_FRONT_AXLE_Z);
+    if (refY !== undefined && y > refY + climb) continue;
+    height = Math.max(height, y);
+  }
+  return height;
+}
+
 function busSurfaceHeight(wx, wz, refY) {
-  let bestY = terrainHeight(wx, wz);
+  let bestY = vehicleRoadHeight(wx, wz, refY);
   const cell = grid.get(cellKey(Math.floor(wx / CELL), Math.floor(wz / CELL)));
   if (cell) {
     const climbCap = (refY !== undefined ? refY : bestY) + 0.78;
     for (const o of cell) {
+      // Drivable decks use the interpolated road mesh instead of flat pedestrian steps.
+      if (o.userData.roadDeck) continue;
       const top = o.userData.top;
       if (top <= bestY || top > climbCap) continue;
       if (inRing(wx, -wz, o.userData.outer) && !(o.userData.holes || []).some(h => inRing(wx, -wz, h))) {
@@ -9519,6 +9581,8 @@ function busPointBlocked(wx, wz, baseFeet, radius = 0.22) {
     const cell = grid.get(cellKey(Math.floor(px / CELL), Math.floor(pz / CELL)));
     if (!cell) continue;
     for (const o of cell) {
+      // Drivable decks use the interpolated road mesh instead of flat pedestrian steps.
+      if (o.userData.roadDeck) continue;
       const top = o.userData.top;
       const base = o.userData.base ?? -Infinity;
       if (top > baseFeet + 0.58 && baseFeet + 2.65 > base) {
@@ -9565,7 +9629,7 @@ function busHullBlocked(cx, cz, cyaw, refY, pad = 0) {
 
 function sampleBusTerrain(cx, cz, cyaw, refY) {
   const sy = Math.sin(cyaw), cy = Math.cos(cyaw);
-  const baseRef = refY !== undefined ? refY : terrainHeight(cx, cz);
+  const baseRef = refY !== undefined ? refY : vehicleRoadHeight(cx, cz);
   const pt = (lx, lz) => busSurfaceHeight(cx + lx * cy + lz * sy, cz - lx * sy + lz * cy, baseRef);
   const hFL = pt(BUS_HALF_W - 0.22, BUS_FRONT_AXLE_Z);
   const hFR = pt(-(BUS_HALF_W - 0.22), BUS_FRONT_AXLE_Z);
@@ -10585,7 +10649,7 @@ function updateAutopilotBus(dt) {
   while (safety++ < 12) {
     const wp = linie2Route[linie2WpIdx];
     const d = Math.hypot(wp.x - linienbus.x, wp.z - linienbus.z);
-    if (d < 3.6) {
+    if (d < 3.6 || (d < 10 && window.weimarRoutePointPassed(linienbus, wp))) {
       if (wp.stop) {
         linie2CurrentStopName = wp.stop.name;
         linienbus.setDestination(wp.stop.dest);
@@ -10600,8 +10664,8 @@ function updateAutopilotBus(dt) {
     } else break;
   }
 
-  // Pure-pursuit adaptive lookahead target (5.5 m at slow cornering -> 10.5 m at cruising speed)
-  const lookaheadDist = Math.max(5.5, Math.min(10.5, 5.2 + linienbus.speed * 0.45));
+  // Shorter lookahead keeps the rear axle on course through tight turns.
+  const lookaheadDist = Math.max(3, Math.min(7, 2.5 + linienbus.speed * 0.4));
   let accDist = 0;
   let laIdx = linie2WpIdx;
   let laPrev = linie2Route[linie2WpIdx];
@@ -10644,28 +10708,8 @@ function updateAutopilotBus(dt) {
     busBraking = linienbus.speed - targetSpeed > 0.6;
   }
 
-  // Step bicycle kinematics + gentle right-lane cross-track centering (zero wobble, zero route guessing!)
-  const yawStep = (linienbus.speed / BUS_WHEELBASE) * Math.tan(linienbus.steerAngle) * dt;
-  const candYaw = linienbus.yaw + yawStep;
   const stepDist = linienbus.speed * dt;
-  let nx = linienbus.x + Math.sin(candYaw) * stepDist;
-  let nz = linienbus.z + Math.cos(candYaw) * stepDist;
-
-  // Gentle cross-track pull toward exact right-hand lane segment when moving smoothly
-  const segA = linie2Route[(linie2WpIdx - 1 + n) % n];
-  const segB = linie2Route[linie2WpIdx];
-  const sdx = segB.x - segA.x, sdz = segB.z - segA.z;
-  const sl2 = sdx * sdx + sdz * sdz;
-  if (sl2 > 0.25 && linienbus.speed > 0.4) {
-    const tProj = Math.max(0, Math.min(1, ((nx - segA.x) * sdx + (nz - segA.z) * sdz) / sl2));
-    const projX = segA.x + sdx * tProj, projZ = segA.z + sdz * tProj;
-    const ctErr = Math.hypot(projX - nx, projZ - nz);
-    if (ctErr > 0.08 && ctErr < 5.0) {
-      const pull = Math.min(0.28, 1.6 * dt);
-      nx += (projX - nx) * pull;
-      nz += (projZ - nz) * pull;
-    }
-  }
+  const {x: nx, z: nz, yaw: candYaw} = window.advanceWeimarVehicle(linienbus, stepDist, BUS_WHEELBASE, BUS_REAR_AXLE_Z);
 
   const currProbe = countBusBlockedProbes(linienbus.x, linienbus.z, linienbus.yaw, linienbus.y);
   const nextProbe = countBusBlockedProbes(nx, nz, candYaw, linienbus.y);
@@ -10737,11 +10781,8 @@ function updateBus(dt) {
       if (steerIn !== 0) linienbus.steerAngle = Math.max(-0.62, Math.min(0.62, linienbus.steerAngle + steerIn * 2.1 * dt));
       else linienbus.steerAngle = Math.abs(linienbus.steerAngle) <= 2.8 * dt ? 0 : linienbus.steerAngle - Math.sign(linienbus.steerAngle) * 2.8 * dt;
 
-      const dYaw = (linienbus.speed / BUS_WHEELBASE) * Math.tan(linienbus.steerAngle) * dt;
-      const candYaw = linienbus.yaw + dYaw;
-      const stepX = Math.sin(candYaw) * linienbus.speed * dt;
-      const stepZ = Math.cos(candYaw) * linienbus.speed * dt;
-      const nx = linienbus.x + stepX, nz = linienbus.z + stepZ;
+      const {x: nx, z: nz, yaw: candYaw} = window.advanceWeimarVehicle(linienbus, linienbus.speed * dt, BUS_WHEELBASE, BUS_REAR_AXLE_Z);
+      const stepX = nx - linienbus.x, stepZ = nz - linienbus.z;
       const currProbe = countBusBlockedProbes(linienbus.x, linienbus.z, linienbus.yaw, linienbus.y);
       const nextProbe = countBusBlockedProbes(nx, nz, candYaw, linienbus.y);
 
@@ -10853,7 +10894,7 @@ function lamboSurfaceHeight(wx, wz, refY) {
 
 function sampleLamboTerrain(cx, cz, cyaw, refY) {
   const sy = Math.sin(cyaw), cy = Math.cos(cyaw);
-  const baseRef = refY !== undefined ? refY : terrainHeight(cx, cz);
+  const baseRef = refY !== undefined ? refY : vehicleRoadHeight(cx, cz);
   const pt = (lx, lz) => {
     const wx = cx + lx * cy + lz * sy;
     const wz = cz - lx * sy + lz * cy;
@@ -11233,10 +11274,8 @@ function updateLambo(dt) {
     let currProbe = countLamboBlockedProbes(lambo.x, lambo.z, lambo.yaw, lambo.y);
     let crashSpeed = 0;
     for (let i = 0; i < steps; i++) {
-      const candYaw = lambo.yaw + (v / wb) * Math.tan(lambo.steerAngle) * sdt;
-      const stepX = Math.sin(candYaw) * v * sdt;
-      const stepZ = Math.cos(candYaw) * v * sdt;
-      const nx = lambo.x + stepX, nz = lambo.z + stepZ;
+      const {x: nx, z: nz, yaw: candYaw} = window.advanceWeimarVehicle(lambo, v * sdt, wb, -wb / 2);
+      const stepX = nx - lambo.x, stepZ = nz - lambo.z;
       const nextProbe = countLamboBlockedProbes(nx, nz, candYaw, lambo.y);
       if (nextProbe.hits === 0 || (currProbe.hits > 0 && nextProbe.hits < currProbe.hits)) {
         lambo.x = nx; lambo.z = nz; lambo.yaw = candYaw;
