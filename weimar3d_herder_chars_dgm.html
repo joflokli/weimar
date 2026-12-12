@@ -1234,7 +1234,36 @@ function dgmNHN(x, z) {
   const b = DGMH[r + DGM.n] * (1 - tx) + DGMH[r + DGM.n + 1] * tx;
   return DGM.hmin + DGM.scale * (a * (1 - tz) + b * tz);
 }
+// Local grading in the bridge frame. Leave the river bed and lower street open.
 function terrainHeight(x, z) {
+  const base = ungradedHeight(x,z);
+  if (x < 211 || x > 680 || z < -160 || z > 65) return base;
+  const u = (x-270.05)*0.970024 + (z+95.51)*0.24301;
+  const v = (z+95.51)*0.970024 - (x-270.05)*0.24301;
+  const edge = Math.abs(v);
+  if (u < -20) {
+    const rise = smoothstep((u+53)/21) * smoothstep((-20-u)/10);
+    const fill = smoothstep((36-edge)/29) * rise;
+    return base + Math.max(0, 0.84-base)*fill;
+  }
+  if (u < 22 || u > 390 || edge > 62) return base;
+  // Preserve the lower road where it bends south of the arch.
+  const street = Math.sqrt(Math.min(
+    distToSegmentSq(x,z,344.6,-106.2,358.9,-77.8),
+    distToSegmentSq(x,z,358.9,-77.8,362.3,-69.1),
+    distToSegmentSq(x,z,362.3,-69.1,407.9,24.3)
+  ));
+  // Leibnizallee: carry the uphill grade beyond the arch until the DGM takes over.
+  const hill = smoothstep((u-102)/65);
+  const apron = smoothstep((u-22)/11)*smoothstep((390-u)/45)
+    * smoothstep((25+37*hill-edge)/(19+31*hill));
+  const height = 0.82 + 2.3*smoothstep((u-32)/48)
+    + 0.09*smoothstep((u-102)/4) + 0.14*Math.max(0,Math.min(u,325)-102);
+  const shoulder = smoothstep((u-97)/6);
+  const fill = apron*smoothstep((street-5+shoulder)/(6-3*shoulder));
+  return base + Math.max(0,height-base)*fill;
+}
+function ungradedHeight(x, z) {
   const hP = terrainHeightProc(x, z);
   if (!DGMH) return hP;
   const nhn = dgmNHN(x, z);
@@ -1355,6 +1384,40 @@ function rebuildGroundMesh() {
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.computeVertexNormals();
 
+  // Refine only terrain cells around the two ramps. Keep the existing
+  // boundary heights where the finer triangles meet the city mesh.
+  const indices = [], vertices = Array.from(pos.array), tex = Array.from(uv.array);
+  const shades = Array.from(colors);
+  const stride = segs + 1;
+  for(let row=0; row<segs; row++) for(let col=0; col<segs; col++){
+    const a=row*stride+col, b=a+stride, c=b+1, d=a+1;
+    const x0=pos.getX(a), z0=pos.getZ(a);
+    if(x0<193 || x0>640 || z0< -181 || z0>60){
+      indices.push(a,b,d,b,c,d);
+      continue;
+    }
+    const start=vertices.length/3, steps=10;
+    for(let j=0;j<=steps;j++) for(let i=0;i<=steps;i++){
+      const u=i/steps,v=j/steps;
+      const x=x0+(pos.getX(d)-x0)*u,z=z0+(pos.getZ(b)-z0)*v;
+      const blend=(a,b,c,d)=>(1-v)*(a*(1-u)+d*u)+v*(b*(1-u)+c*u);
+      const old=blend(pos.getY(a),pos.getY(b),pos.getY(c),pos.getY(d));
+      const weight=smoothstep(Math.min(x-202,633-x,z+170,53-z)/12);
+      vertices.push(x,old+(terrainHeight(x,z)-old)*weight,z);
+      tex.push(x/18,z/18);
+      for(let k=0;k<3;k++)shades.push(blend(colors[3*a+k],colors[3*b+k],colors[3*c+k],colors[3*d+k]));
+      if(i<steps && j<steps){
+        const q=start+j*(steps+1)+i,r=q+steps+1;
+        indices.push(q,r,q+1,r,r+1,q+1);
+      }
+    }
+  }
+  geo.setIndex(indices);
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute(tex,2));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(shades,3));
+  geo.deleteAttribute('normal');
+  geo.computeVertexNormals();
   const groundMat = new THREE.MeshLambertMaterial({ map: makeGroundTexture(), vertexColors: true });
   groundMat.onBeforeCompile = (shader) => {
     marketPaving.value ??= makeMarketPaving();
@@ -2918,18 +2981,20 @@ function schlossMaterials() {
   });
 
   // Sternbrücke ornate wrought-iron ring railing (Photos 5, 6, 7)
-  const ironRingRailC = pxCanvas(32, 16, (ctx) => {
-    ctx.clearRect(0, 0, 32, 16);
-    ctx.fillStyle = '#333b42';
-    ctx.fillRect(0, 1, 32, 2); // top rail
-    ctx.fillRect(0, 14, 32, 2); // bottom rail
-    ctx.fillRect(0, 0, 2, 16); // post
-    ctx.fillRect(15, 2, 2, 12);
-    // Oval ring inside bay
-    ctx.strokeStyle = '#3d474f';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.ellipse(8, 8, 5, 4, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath(); ctx.ellipse(24, 8, 5, 4, 0, 0, Math.PI * 2); ctx.stroke();
+  const ironRingRailC = pxCanvas(128, 48, ctx => {
+    ctx.strokeStyle='#414b51';
+    ctx.lineWidth=2;
+    ctx.beginPath();
+    for(const y of [2,24,46]){ctx.moveTo(0,y);ctx.lineTo(128,y);}
+    for(const x of [1,64,127]){ctx.moveTo(x,1);ctx.lineTo(x,47);}
+    ctx.moveTo(85,24);
+    ctx.arc(64,24,21,0,Math.PI*2);
+    for(const y of [2,46]){
+      ctx.moveTo(0,24);
+      ctx.quadraticCurveTo(35,24,64,y);
+      ctx.quadraticCurveTo(93,24,128,24);
+    }
+    ctx.stroke();
   });
 
   const glassC = pxCanvas(16, 16, (ctx) => {
@@ -4771,11 +4836,30 @@ function resolveSternbrueckeAxis(roadWays) {
     if (d < bestRiverDist) { bestRiverDist = d; tRiver = t; }
   }
   const cx = wX + ux * tRiver, cz = wZ + uz * tRiver;
-  const bridgeHalf = 29; // 58 m stone bridge centered over the Ilm & riverbanks
+  const bridgeHalf = 32;
   const uWestStart = Math.min(-bridgeHalf - 4, (appX - cx) * ux + (appZ - cz) * uz);
   const uEastEnd = Math.max(bridgeHalf + 34, osmLen - tRiver);
 
   return { cx, cz, ux, uz, yaw, wX, wZ, eX, eZ, bridgeHalf, uWestStart, uEastEnd };
+}
+
+// Schalltor in bridge coordinates. The one-lane OSM way crosses diagonally.
+// Width and rise are model estimates. OSM maxheight is a separate traffic limit.
+const schalltor = {
+  centre:93.58, skew:.7064, halfWidth:2.8, rise:2.8, crown:1.8,
+  deck:3.45, halfDepth:3.5, maxHeight:2,
+  get radiusU(){ return this.halfWidth*Math.hypot(1,this.skew); }
+};
+function schalltorBlocked(x,z,feet,height,radius,vehicle=false) {
+  const axis=sternbrueckeAxis, gate=schalltor;
+  if (!axis || feet>=gate.deck-.35) return false;
+  const dx=x-axis.cx, dz=z-axis.cz;
+  const u=dx*axis.ux+dz*axis.uz, v=dz*axis.ux-dx*axis.uz;
+  if (u<78-radius || u>102+radius || Math.abs(v)>gate.halfDepth+radius) return false;
+  if (vehicle && height>gate.maxHeight) return true;
+  const fraction=Math.abs(u-gate.centre-v*gate.skew)/gate.radiusU+radius/gate.halfWidth;
+  if (fraction>=1) return true;
+  return feet+height>gate.crown-gate.rise*(1-Math.sqrt(1-fraction*fraction));
 }
 
 function buildSternbruecke(roadWays) {
@@ -4790,65 +4874,117 @@ function buildSternbruecke(roadWays) {
   const wx = cx - ux * bridgeHalf, wz = cz - uz * bridgeHalf;
   const ex = cx + ux * bridgeHalf, ez = cz + uz * bridgeHalf;
 
-  const yWestBank = terrainHeight(wx, wz);
-  const yEastBank = terrainHeight(ex, ez);
-  const deckY = Math.max(ilmWaterLevel(-cz) + 3.4, Math.min(yWestBank, yEastBank) + 0.6);
+
+  const deckY = 1.15;
 
   const g = new THREE.Group();
   g.position.set(cx, 0, cz);
   g.rotation.y = yaw;
 
-  // 1. Cobblestone bridge deck (58 m x 7 m)
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(bridgeHalf * 2, 0.5, wHalf * 2), M.cobble);
+  function paving(length) {
+    const mat=M.cobble.clone();
+    mat.map=M.cobble.map.clone();
+    mat.map.repeat.set(length/2.5, 2.8);
+    mat.map.needsUpdate=true;
+    return mat;
+  }
+  // 1. Cobblestone bridge deck (64 m x 7 m)
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(bridgeHalf * 2, 0.5, wHalf * 2), paving(bridgeHalf*2));
   deck.position.set(0, deckY - 0.25, 0);
   deck.castShadow = deck.receiveShadow = true;
   g.add(deck);
   addRotatedBoxCollider(cx, cz, ux, uz, -bridgeHalf, bridgeHalf, -wHalf, wHalf, deckY, deckY - 0.7);
 
-  // 2. Iconic 4-Arch + 2 Circular Flood-Oculi Limestone Walls + End Abutments
-  const yBed = ilmWaterLevel(-cz) - 2.6;
-  const wallShape = new THREE.Shape();
-  wallShape.moveTo(-bridgeHalf, yBed);
-  wallShape.lineTo(-bridgeHalf, deckY - 0.2);
-  wallShape.lineTo(bridgeHalf, deckY - 0.2);
-  wallShape.lineTo(bridgeHalf, yBed);
-  wallShape.lineTo(-bridgeHalf, yBed);
-
-  const addArchHole = (x0, x1, springY, archRise) => {
-    const h = new THREE.Path();
-    const xm = (x0 + x1) / 2, rx = (x1 - x0) / 2;
-    h.moveTo(x0, yBed);
-    h.lineTo(x0, springY);
-    h.absellipse(xm, springY, rx, archRise, Math.PI, 0, true, 0);
-    h.lineTo(x1, yBed);
-    h.lineTo(x0, yBed);
-    wallShape.holes.push(h);
-  };
-  addArchHole(-27.5, -19.5, deckY - 2.3, 1.7);
-  addArchHole(-17.4,  -1.6, deckY - 2.7, 2.2);
-  addArchHole(  1.6,  17.4, deckY - 2.7, 2.2);
-  addArchHole( 19.5,  27.5, deckY - 2.3, 1.7);
-
-  for (const ox of [0, 18.4]) {
-    const oc = new THREE.Path();
-    oc.absarc(ox, deckY - 1.45, 0.9, 0, Math.PI * 2, false);
-    wallShape.holes.push(oc);
+  // Continuous barrel vaults with through-openings in the two piers.
+  const rock = M.stone.clone();
+  rock.color.setHex(0xc9c1bb);
+  const trim = new THREE.MeshLambertMaterial({color:0xb8a99a});
+  function solid(shape, material, depth, offset, skew=0) {
+    const geo = new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:false,curveSegments:26});
+    if (skew) {
+      const pos=geo.attributes.position;
+      // Keep the abutments flush with the approach slabs.
+      for(let i=0;i<pos.count;i++){
+        const u=pos.getX(i);
+        if(u>78 && u<102) pos.setX(i,u+skew*(pos.getZ(i)+offset));
+      }
+      geo.computeVertexNormals();
+    }
+    const mesh=new THREE.Mesh(geo,material);
+    mesh.position.z=offset;
+    mesh.castShadow=mesh.receiveShadow=true;
+    g.add(mesh);
   }
-
-  for (const side of [-1, 1]) {
-    const wall = new THREE.Mesh(new THREE.ExtrudeGeometry(wallShape, { depth: 0.55, bevelEnabled: false }), M.stone);
-    wall.position.set(0, 0, side * (wHalf - 0.275) - 0.275);
-    wall.castShadow = wall.receiveShadow = true;
-    g.add(wall);
-
-    const rail = new THREE.Mesh(new THREE.PlaneGeometry(bridgeHalf * 2, 1.05), M.ironRingRail(26));
-    rail.position.set(0, deckY + 0.525, side * (wHalf - 0.08));
-    g.add(rail);
-    addRotatedBoxCollider(cx, cz, ux, uz, -bridgeHalf, bridgeHalf, side * (wHalf - 0.15) - 0.15, side * (wHalf - 0.15) + 0.15, deckY + 1.05, deckY - 0.4);
+  function vault(a,b,top,centres,rx,ry,skew=0,crown=top-1.65) {
+    const wall=new THREE.Shape();
+    const foot=-11, spring=crown-ry;
+    wall.moveTo(a,top-.24);
+    wall.lineTo(a,foot);
+    for(const x of centres){
+      wall.lineTo(x-rx,foot);
+      wall.lineTo(x-rx,spring);
+      wall.absellipse(x,spring,rx,ry,Math.PI,0,true);
+      wall.lineTo(x+rx,foot);
+    }
+    wall.lineTo(b,foot);
+    wall.lineTo(b,top-.24);
+    wall.closePath();
+    if(centres.length===3) for(const x of [-10.5,10.5]){
+      const hole=new THREE.Path();
+      hole.absarc(x,top-4.45,1.74,0,Math.PI*2,false);
+      wall.holes.push(hole);
+      const base=new THREE.Mesh(new THREE.BoxGeometry(6.6,4.2,8.2),rock);
+      base.position.set(x,top-8.8,0);
+      g.add(base);
+      addRotatedBoxCollider(cx,cz,ux,uz,x-3.3,x+3.3,-4.1,4.1,top-6.7,foot);
+    }
+    solid(wall,rock,7,-3.5,skew);
+    for(const x of centres){
+      const band=new THREE.Shape();
+      band.absellipse(x,spring,rx+.64,ry+.64,0,Math.PI,false);
+      band.absellipse(x,spring,rx,ry,Math.PI,0,true);
+      band.closePath();
+      for(const z of [-3.56,3.49])solid(band,trim,.07,z,skew);
+    }
   }
-
+  vault(-32,32,deckY,[-21,0,21],7.9,6.65);
+  vault(78,102,schalltor.deck,[schalltor.centre],schalltor.radiusU,schalltor.rise,schalltor.skew,schalltor.crown);
+  function span(a,b,y0,y1,main=false){
+    const len=b-a, mid=(a+b)/2, slope=Math.atan2(y1-y0,len);
+    const y=(y0+y1)/2;
+    const frame=new THREE.Group();
+    frame.position.set(mid,y,0);
+    frame.rotation.z=slope;
+    g.add(frame);
+    const width=Math.hypot(len,y1-y0);
+    if(!main){
+      const path=new THREE.Mesh(new THREE.BoxGeometry(width+.025,.55,7),paving(width));
+      path.position.y=-.275;
+      frame.add(path);
+    }
+    registerWalkableQuad({cx:cx+ux*mid,cz:cz+uz*mid,ux,uz,vx:-uz,vz:ux,
+      halfU:len/2+.01,halfV:3.5,y0,y1,slopeAxis:'u',wheelchairAllowed:true,multiStory:true});
+    const count=Math.ceil(len/1.5);
+    for(let i=0;i<count;i++){
+      const left=a+i*len/count, right=left+len/count;
+      const h=y0+(y1-y0)*(i+.5)/count;
+      if(!main)addRotatedBoxCollider(cx,cz,ux,uz,left,right,-3.5,3.5,h,h-.6);
+      if(a>=-32 && b<=102)for(const side of [-1,1]){
+        addRotatedBoxCollider(cx,cz,ux,uz,left,right,side*3.4-.09,side*3.4+.09,h+1.05,h-.2);
+      }
+    }
+    if(a>=-32 && b<=102)for(const side of [-1,1]){
+      const rail=new THREE.Mesh(new THREE.PlaneGeometry(width,1.05),M.ironRingRail(Math.max(1,Math.round(width/5))));
+      rail.position.set(0,.525,side*3.42);
+      frame.add(rail);
+      const rim=new THREE.Mesh(new THREE.BoxGeometry(width,.18,.32),trim);
+      rim.position.set(0,-.055,side*3.4);
+      frame.add(rim);
+    }
+  }
+  span(-32,32,deckY,deckY,true);
   // 3. Two Red-Sandstone Kettenpfeiler Pillars with Spheres at the East Bridge Entrance (Photo 7)
-  const yPillar = Math.max(deckY, yEastBank);
+  const yPillar = deckY;
   for (const side of [-1, 1]) {
     const pxL = bridgeHalf + 0.6, pzL = side * (wHalf + 0.35);
     const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.15, 3.6, 1.15), M.redSandstone);
@@ -4865,34 +5001,25 @@ function buildSternbruecke(roadWays) {
     addRotatedBoxCollider(cx, cz, ux, uz, pxL - 0.65, pxL + 0.65, pzL - 0.65, pzL + 0.65, yPillar + 4.2, yPillar - 1);
   }
 
-  // 4. Terrain-hugging cobblestone avenue segments (sampled every 2 m — zero buried/floating gaps!)
-  const terrainPath = (u0, u1, blendToDeckSide) => {
-    const step = 2.0;
-    const count = Math.max(2, Math.ceil((u1 - u0) / step));
-    const du = (u1 - u0) / count;
-    for (let i = 0; i < count; i++) {
-      const ua = u0 + i * du, ub = ua + du, um = (ua + ub) / 2;
-      const wxM = cx + ux * um, wzM = cz + uz * um;
-      let y = terrainHeight(wxM, wzM) + 0.12;
-      if (blendToDeckSide === 'west' && um > -bridgeHalf - 8) {
-        const t = smoothstep((um - (-bridgeHalf - 8)) / 8);
-        y = y * (1 - t) + deckY * t;
-      } else if (blendToDeckSide === 'east' && um < bridgeHalf + 8) {
-        const t = smoothstep((bridgeHalf + 8 - um) / 8);
-        y = y * (1 - t) + deckY * t;
-      }
-      const pad = new THREE.Mesh(new THREE.BoxGeometry(du + 0.15, 0.36, wHalf * 2), M.cobble);
-      pad.position.set(um, y - 0.16, 0);
-      pad.receiveShadow = true;
-      g.add(pad);
-      addRotatedBoxCollider(cx, cz, ux, uz, ua, ub, -wHalf, wHalf, y, y - 0.6);
+  function approach(start,end,profile){
+    const n=Math.ceil((end-start)/2);
+    for(let i=0;i<n;i++){
+      const a=start+(end-start)*i/n,b=start+(end-start)*(i+1)/n;
+      span(a,b,profile(a),profile(b));
     }
-  };
-
-  // West cobblestone park forecourt path: from Stadtschloss East Wing Portal -> West Bridge Abutment
-  terrainPath(uWestStart, -bridgeHalf, 'west');
-  // East cobblestone road: from East Bridge Pillars -> straight onto Über dem Kegeltor / Leibnizallee
-  terrainPath(bridgeHalf, uEastEnd, 'east');
+  }
+  approach(Math.max(-44.6,uWestStart),-32,u=>terrainHeight(cx+ux*u,cz+uz*u)+.31);
+  approach(32,78,u=>deckY+2.3*smoothstep((u-32)/46));
+  span(78,102,3.45,3.45);
+  // Cover the slight change in bearing at the first road cross-section.
+  const exitY = terrainHeight(axis.eX,axis.eZ) + .24;
+  span(102,uEastEnd+.05,3.45,exitY+.007);
+  for(const [a,b] of [[-32,-26],[28,34],[73,79],[101,106]]) {
+    const y=a<40 ? deckY : 3.45;
+    const support=new THREE.Mesh(new THREE.BoxGeometry(b-a,10,6.99),rock);
+    support.position.set((a+b)/2,y-5.45,0);
+    g.add(support);
+  }
 
   // 5. Easter Egg: 楨敏旬 (Yang Minjing, Google-Maps-Contributor) - schwarzes Polo,
   //    schwarze Haare, Brille, Rucksack, Kamera in beiden Handen, Blick richtung Altstadt
@@ -7725,6 +7852,10 @@ function llToXZ(lat, lon) {
 }
 
 function canPlantTree(x, z) {
+  // Keep the approaches to the lower Schalltor passage free of tree trunks.
+  if (Math.hypot(x-361,z+73)<55 && isPointOnAnyRoad(x,z,1.15)) return false;
+  const axis = sternbrueckeAxis;
+  if (axis && distToSegmentSq(x,z,axis.wX-26*axis.ux,axis.wZ-26*axis.uz,axis.eX,axis.eZ)<30) return false;
   const N = -z;
   if (historischerFriedhof && historischerFriedhof.containsXZ(x, z)) return false;
   if (jakobskirche?.containsXZ(x, z)) return false;
@@ -7935,7 +8066,8 @@ function buildRoads(roadWays) {
       if (segLen < 0.2) continue;
       roadDrawList.push({ ax: a.x, ay: a.y, bx: b.x, by: b.y, tier: spec.tier });
       if (isOsmSteps) osmStepSegments.push({ ax: a.x, az: -a.y, bx: b.x, bz: -b.y, halfW: (spec.width || 2.2) * 0.5 });
-      const steps = Math.max(1, Math.min(80, Math.ceil(segLen / 6)));
+      const spacing = t.name === 'Über dem Kegeltor' || t.name === 'Leibnizallee' || t.name === 'Musäusstraße' ? 1 : 6;
+      const steps = Math.max(1, Math.min(80, Math.ceil(segLen / spacing)));
       for (let k = (i === 0 ? 0 : 1); k <= steps; k++) {
         const f = k / steps;
         const sx = a.x + (b.x - a.x) * f, sz = -(a.y + (b.y - a.y) * f);
@@ -7991,13 +8123,18 @@ function buildRoads(roadWays) {
       p.edgeX = nx * halfW;
       p.edgeZ = nz * halfW;
       const yTop = Number.isFinite(ys[i]) ? ys[i] : 0;
-      const ySkirt = yTop - 0.48;
+      // Match both junctions to the cross-slope of the Leibnizallee hill.
+      p.hillBlend = !isBridge && p.x>405 && p.x<574 && p.z>-72 && p.z< -8
+        ? smoothstep((14-Math.min(Math.hypot(p.x-419.14,p.z+57.78),Math.hypot(p.x-556.2,p.z+23.03)))/8) : 0;
+      const sideY = sign => p.hillBlend ? yTop + p.hillBlend *
+        (terrainHeight(p.x+sign*p.edgeX,p.z+sign*p.edgeZ)+yBoost-yTop) : yTop;
+      const leftY=sideY(-1), rightY=sideY(1);
       const vCoord = distAcc / 4;
       tgt.pos.push(
-        p.x - nx * skirtW, ySkirt, p.z - nz * skirtW,
-        p.x - nx * halfW,  yTop,   p.z - nz * halfW,
-        p.x + nx * halfW,  yTop,   p.z + nz * halfW,
-        p.x + nx * skirtW, ySkirt, p.z + nz * skirtW
+        p.x - nx * skirtW, leftY-.48, p.z - nz * skirtW,
+        p.x - nx * halfW,  leftY,   p.z - nz * halfW,
+        p.x + nx * halfW,  rightY,   p.z + nz * halfW,
+        p.x + nx * skirtW, rightY-.48, p.z + nz * skirtW
       );
       tgt.uv.push(-0.1, vCoord, 0, vCoord, 1, vCoord, 1.1, vCoord);
 
@@ -8029,6 +8166,7 @@ function buildRoads(roadWays) {
           leftA: {x:a.x-a.edgeX, z:a.z-a.edgeZ}, rightA: {x:a.x+a.edgeX, z:a.z+a.edgeZ},
           leftB: {x:b.x-b.edgeX, z:b.z-b.edgeZ}, rightB: {x:b.x+b.edgeX, z:b.z+b.edgeZ},
           ay: ys[i], by: ys[i + 1], isBridge };
+        if (a.hillBlend || b.hillBlend) seg.hillBlend = [a.hillBlend,b.hillBlend,yBoost];
         const pad = spec.width * 0.5 + 4;
         const minGX = Math.floor((Math.min(a.x, b.x) - pad) / RCELL);
         const maxGX = Math.floor((Math.max(a.x, b.x) + pad) / RCELL);
@@ -8552,6 +8690,7 @@ function isWheelchairStairBlocked(x, z, feet = player.y, radius = 0.38) {
 }
 
 function blocked(x, z, feet = player.y, radius = 0.35, isWheelchair = false) {
+  if (schalltorBlocked(x,z,feet,1.8,radius)) return true;
   if (isWheelchair && !flying && isWheelchairStairBlocked(x, z, feet, radius)) return true;
   if (blockedByBus(x, z, feet, radius)) return true;
   if (blockedByBauhausInterior(x, z, feet, radius)) return true;
@@ -9495,7 +9634,9 @@ const player = {
 };
 
 function groundY(x, z, refY) {
-  const base = terrainHeight(x, z);
+  // Follow the same road mesh as vehicles after leaving the Schalltor deck.
+  const onHill = x >= 373 && x < 670 && Math.abs(z+69.69-(x-373.14)*.25)<6;
+  const base = onHill ? vehicleRoadHeight(x,z,refY) : terrainHeight(x,z);
   const isWheelchair = !!(currentChar && currentChar.wheelchair);
   const surf = sampleWalkableSurfaces(x, z, isWheelchair, refY);
   if (surf.onAnyAllowed) {
@@ -9546,7 +9687,11 @@ function vehicleRoadHeight(x, z, refY) {
         t = Math.max(0, Math.min(1, along / length));
       }
     }
-    const y = seg.ay + (seg.by - seg.ay) * t;
+    let y = seg.ay + (seg.by - seg.ay) * t;
+    if (seg.hillBlend) {
+      const [a,b,offset]=seg.hillBlend;
+      y += (a+(b-a)*t)*(terrainHeight(x,z)+offset-y);
+    }
     // A long wheelbase can span more than one normal step on a graded deck.
     const grade = Math.abs(seg.by - seg.ay) / Math.hypot(seg.bx - seg.ax, seg.bz - seg.az);
     const climb = seg.isBridge ? 2.1 : Math.min(2.1, 0.78 + grade * BUS_FRONT_AXLE_Z);
@@ -9574,7 +9719,8 @@ function busSurfaceHeight(wx, wz, refY) {
   return bestY;
 }
 
-function busPointBlocked(wx, wz, baseFeet, radius = 0.22) {
+function busPointBlocked(wx, wz, baseFeet, radius = 0.22, vehicleHeight = 0) {
+  if (schalltorBlocked(wx,wz,baseFeet,vehicleHeight || 1.8,radius,vehicleHeight>0)) return true;
   const offsets = [[0, 0], [radius, 0], [-radius, 0], [0, radius], [0, -radius]];
   for (const [dx, dz] of offsets) {
     const px = wx + dx, pz = wz + dz;
@@ -9614,7 +9760,7 @@ function countBusBlockedProbes(cx, cz, cyaw, refY, pad = 0) {
     const wx = cx + lx * cy + lz * sy;
     const wz = cz - lx * sy + lz * cy;
     const surfY = busSurfaceHeight(wx, wz, refY);
-    if (busPointBlocked(wx, wz, Math.max(refY, surfY), 0.20)) {
+    if (busPointBlocked(wx, wz, Math.max(refY, surfY), 0.20, BUS_HEIGHT)) {
       hits++;
       if (lx > 0) leftHits++;
       else if (lx < 0) rightHits++;
@@ -11051,7 +11197,7 @@ async function initializeStreetVehicleFleet() {
     },
     isExternallyBlocked: (x, z, baseFeet, radius, self) => {
       const surfY = lamboSurfaceHeight(x, z, baseFeet);
-      if (busPointBlocked(x, z, Math.max(baseFeet, surfY), radius)) return true;
+      if (busPointBlocked(x, z, Math.max(baseFeet, surfY), radius, self.dimensions.height)) return true;
       if (typeof blockedByInteriorWalls === 'function' &&
           blockedByInteriorWalls(x, z, surfY, radius)) return true;
 
