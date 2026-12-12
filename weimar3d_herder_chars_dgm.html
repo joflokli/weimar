@@ -5021,59 +5021,20 @@ function buildSternbruecke(roadWays) {
     g.add(support);
   }
 
-  // 5. Easter Egg: 楨敏旬 (Yang Minjing, Google-Maps-Contributor) - schwarzes Polo,
-  //    schwarze Haare, Brille, Rucksack, Kamera in beiden Handen, Blick richtung Altstadt
-  const yang = new THREE.Group();
-  const yangPolo = new THREE.MeshLambertMaterial({ color: 0x16181c });
-  const yangPants = new THREE.MeshLambertMaterial({ color: 0x0f1013 });
-  const yangHair = new THREE.MeshLambertMaterial({ color: 0x0a0a0c });
-  const yangSkin = new THREE.MeshLambertMaterial({ color: 0xe8c39a });
-  const yangBag = new THREE.MeshLambertMaterial({ color: 0x2c2f33 });
-  const yangCam = new THREE.MeshLambertMaterial({ color: 0x090a0b });
-  const yangTorso = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.55, 0.24), yangPolo);
-  yangTorso.position.set(0, 1.15, 0);
-  yang.add(yangTorso);
-  const yangHead = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.30, 0.28), yangSkin);
-  yangHead.position.set(0, 1.58, 0);
-  yang.add(yangHead);
-  const yangHairCap = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.12, 0.30), yangHair);
-  yangHairCap.position.set(0, 1.70, -0.01);
-  yang.add(yangHairCap);
-  const yangHairBack = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.24, 0.05), yangHair);
-  yangHairBack.position.set(0, 1.60, -0.145);
-  yang.add(yangHairBack);
-  const yangGlasses = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.035, 0.02), yangCam);
-  yangGlasses.position.set(0, 1.60, 0.145);
-  yang.add(yangGlasses);
-  const yangPack = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.38, 0.14), yangBag);
-  yangPack.position.set(0, 1.18, -0.21);
-  yang.add(yangPack);
-  for (const sx of [-1, 1]) {
-    const yangArm = new THREE.Group();
-    yangArm.position.set(sx * 0.28, 1.395, 0);
-    const yangArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.55, 0.11), yangPolo);
-    yangArmMesh.position.set(0, -0.275, 0);
-    yangArm.add(yangArmMesh);
-    yangArm.rotation.x = -1.0;
-    yang.add(yangArm);
-    const yangLeg = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.70, 0.13), yangPants);
-    yangLeg.position.set(sx * 0.11, 0.40, 0);
-    yang.add(yangLeg);
-    const yangShoe = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.22), yangCam);
-    yangShoe.position.set(sx * 0.11, 0.045, 0.03);
-    yang.add(yangShoe);
-  }
-  const yangCamera = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.11, 0.07), yangCam);
-  yangCamera.position.set(0, 1.24, 0.36);
-  yang.add(yangCamera);
-  const yangLens = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.06, 10), yangCam);
-  yangLens.rotation.x = Math.PI / 2;
-  yangLens.position.set(0, 1.24, 0.42);
-  yang.add(yangLens);
-  yang.position.set(6, deckY, 1.35);
-  yang.rotation.y = -Math.PI / 2;
-  yang.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-  g.add(yang);
+  // Keep the photographer on the deck even when the map changes the bridge axis.
+  axis.photographer = {
+    id:'yang_minjing', name:'楊敏敬', title:'Fotograf an der Sternbrücke',
+    role:'photographer', behavior:'idle', frame:'masculine', eye:1.70,
+    hairStyle:'crop', headwear:'glasses', coatKind:'tee', under:'none',
+    legs:'trousers', shoes:'oxfords', prop:'camera', face:'clean',
+    colors:{coat:'#16181c', trousers:'#0f1013', hair:'#0a0a0c', skin:'#e8c39a',
+            hat:'#16181c', shirt:'#16181c'},
+    anchor:{x:cx+6*ux-1.35*uz, z:cz+6*uz+1.35*ux, y:deckY, yaw:yaw-Math.PI/2},
+    // Fictional in-game dialogue.
+    dialogue:['等一下……現在剛好能看到城堡在伊爾姆河裡的倒影。',
+              '可以請你往旁邊挪一點嗎？這樣我就能把欄杆也拍進去了。',
+              '從我身後往坡上走，就到萊布尼茲大道了。從那裡回頭看，就能看到城堡。']
+  };
 
   scene.add(g);
   worldObjects.push(g);
@@ -9176,7 +9137,10 @@ async function build(data) {
   await new Promise(r => setTimeout(r, 0));
   buildBusStopsAndNPCs();
   if (typeof window.spawnFigurenkammerNpcs === 'function') {
+    const photographer = sternbrueckeAxis?.photographer;
+    const roster = window.FIGURENKAMMER_NPCS || [];
     figurenkammer = window.spawnFigurenkammerNpcs({
+      npcs: photographer ? [...roster.filter(n=>n.id!==photographer.id), photographer] : roster,
       THREE,
       scene,
       groundY: terrainHeight,

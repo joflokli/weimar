@@ -1217,7 +1217,7 @@
     root.add(bodyRoot);
 
     const isSeated = body === 'wheelchair';
-    const hipY = isSeated ? 0.62 : 0.91;
+    const hipY = isSeated ? 0.62 : (prop === 'camera' ? 0.876 : 0.91);
 
     // -------------------------------------------------------------------------
     // 1. WHEELCHAIR RIG (when body === 'wheelchair')
@@ -1785,8 +1785,26 @@
     const armR = new THREE.Group(); armR.position.set(+armX, 0.45, 0);
     torso.add(armL, armR);
 
+    const photographer = prop === 'camera';
     const isShortSleeve = ['tee', 'croptop', 'lacetop', 'empire', 'none'].includes(coatKind);
     for (const [arm, side] of [[armL, -1], [armR, +1]]) {
+      if (photographer) {
+        // Elbow and grip in shoulder space, with the camera fixed to the same torso.
+        const elbow = new THREE.Vector3(side*.014, -.255, .115);
+        const hand = new THREE.Vector3(-side*(armX-.104), -.17, .355);
+        function segment(a,b,r0,r1,mat) {
+          const dir = b.clone().sub(a), mid = a.clone().lerp(b,.5);
+          const part = addPart(arm,new THREE.CylinderGeometry(r1,r0,dir.length(),10),mat,mid.x,mid.y,mid.z);
+          part.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize());
+        }
+        const cuff = elbow.clone().multiplyScalar(.67);
+        segment(new THREE.Vector3(),cuff,.067,.059,mCoat);
+        segment(cuff,elbow,.048,.042,mSkin);
+        addPart(arm,new THREE.SphereGeometry(.043,10,8),mSkin,elbow.x,elbow.y,elbow.z);
+        segment(elbow,hand,.043,.031,mSkin);
+        addPart(arm,new THREE.SphereGeometry(.046,10,8),mSkin,hand.x,hand.y,hand.z);
+        continue;
+      }
       if (coatKind === 'empire') {
         // Puffed Regency short sleeve + bare forearm
         addPart(arm, new THREE.SphereGeometry(0.082 * armS, 10, 10), mCoat, 0, -0.06, 0);
@@ -1833,6 +1851,29 @@
       addPart(torso, new THREE.BoxGeometry(0.035, 0.56, 0.24), mWood, -0.02, 0.25, 0, 0, 0, 0.55);
       addPart(torso, new THREE.BoxGeometry(0.11, 0.24, 0.24), mWood, -0.22, -0.04, 0.02);
       addPart(torso, new THREE.BoxGeometry(0.116, 0.03, 0.04), mBrass, -0.22, 0.02, 0.02);
+    } else if (photographer) {
+      const pack = makeMat('#2c2f33'), seam = makeMat('#464950');
+      const black = makeMat('#090a0b'), glass = makeMat('#234052',{roughness:.12});
+      addPart(torso,new THREE.BoxGeometry(.32,.39,.155),pack,0,.255,-.18);
+      addPart(torso,new THREE.BoxGeometry(.26,.17,.055),pack,0,.19,-.275);
+      addPart(torso,new THREE.BoxGeometry(.245,.009,.006),seam,0,.255,-.305);
+      for (const side of [-1,1]) {
+        addPart(torso,new THREE.BoxGeometry(.043,.39,.022),pack,side*.155,.303,.112,0,0,-side*.08);
+        addPart(torso,new THREE.BoxGeometry(.045,.03,.275),pack,side*.14,.49,-.015);
+        addPart(torso,new THREE.BoxGeometry(.065,.092,.019),pack,side*.048,.466,.114,0,0,side*.51);
+      }
+      addPart(torso,new THREE.BoxGeometry(.016,.11,.015),pack,0,.406,.113);
+      const camera = new THREE.Group();
+      camera.name='Kamera';
+      camera.position.set(0,.29,.36);
+      torso.add(camera);
+      addPart(camera,new THREE.BoxGeometry(.188,.115,.084),black,0,0,0);
+      addPart(camera,new THREE.BoxGeometry(.074,.033,.066),mDark,0,.069,0);
+      addPart(camera,new THREE.BoxGeometry(.035,.013,.028),mSilver,-.065,.061,0);
+      addPart(camera,new THREE.BoxGeometry(.115,.076,.006),glass,0,0,-.043);
+      for (const [radius,depth,z,mat] of [[.055,.084,.08,mDark],[.056,.012,.10,black],[.052,.008,.125,seam],[.044,.008,.13,glass]]) {
+        addPart(camera,new THREE.CylinderGeometry(radius,radius,depth,16),mat,0,0,z,Math.PI/2);
+      }
     } else if (prop === 'backpack') {
       addPart(torso, new THREE.BoxGeometry(0.30, 0.38, 0.15), mCoatDk, 0, 0.26, -0.17);
       addPart(torso, new THREE.BoxGeometry(0.24, 0.14, 0.05), mCoatLt, 0, 0.16, -0.25);
@@ -2020,6 +2061,15 @@
       const beretGeo = new THREE.CylinderGeometry(0.165, 0.135, 0.065, 18);
       addPart(head, beretGeo, mHat, 0.025, 0.156, -0.015, 0.04, 0, -0.22);
       addPart(head, new THREE.CylinderGeometry(0.008, 0.008, 0.035, 6), mHat, 0.03, 0.196, -0.015);
+    } else if (photographer && headwear === 'glasses') {
+      for (const side of [-1,1]) {
+        for (const sign of [-1,1]) {
+          addPart(head,new THREE.BoxGeometry(.076,.006,.007),mHair,side*.047,.043+sign*.023,.137);
+          addPart(head,new THREE.BoxGeometry(.006,.046,.007),mHair,side*.047+sign*.035,.043,.137);
+        }
+        addPart(head,new THREE.BoxGeometry(.006,.007,.159),mHair,side*.101,.055,.059,0,-side*.22);
+      }
+      addPart(head,new THREE.BoxGeometry(.022,.006,.007),mHair,0,.049,.137);
     } else if (headwear === 'glasses' || headwear === 'sunglasses') {
       const mLens = headwear === 'sunglasses' ? mDark : makeMat('#dce8f2', { roughness: 0.15, transparent: true, opacity: 0.45 });
       const mRim  = headwear === 'sunglasses' ? mDark : mBrass;
@@ -2094,7 +2144,7 @@
       hasCane: body === 'cane',
       isWheelchair: body === 'wheelchair',
       bodyRoot, pelvis, torso, head, armL, armR, legL, legR, wcWheels, whiteCane, ghostAura,
-      baseHipY: hipY,
+      baseHipY: hipY, photographer,
       dispose() {
         for (const g of disposables) if (g && g.dispose) g.dispose();
         for (const m of mats) if (m && m.dispose) m.dispose();
@@ -2134,7 +2184,8 @@
 
     const s = isMoving ? Math.sin(phase) : 0;
     const bounce = isMoving ? Math.abs(Math.cos(phase)) * 0.032 : Math.sin(timeSec * 1.4) * 0.008;
-    r.pelvis.position.y = r.baseHipY + bounce;
+    r.pelvis.position.y = r.baseHipY + (r.photographer ? 0 : bounce);
+    if (r.photographer) r.torso.position.y = .09 + bounce * .5;
     r.legL.rotation.x = s * 0.56;
     r.legR.rotation.x = -s * 0.56;
     r.armL.rotation.x = -s * 0.44;
@@ -2344,14 +2395,14 @@
       if (def.role && skipRoleSet.has(def.role)) continue;
 
       const mesh = buildFigurenkammerFigure(THREE, def);
-      const [hx, hz] = llToXZ(def.place.lat, def.place.lon);
+      const [hx, hz] = def.anchor ? [def.anchor.x,def.anchor.z] : llToXZ(def.place.lat, def.place.lon);
       const isWC = !!def.wheelchair;
       // Slight deterministic radial offset so multiple NPCs at same landmark never overlap
       const offAngle = idx * 2.39996;
-      const offR = idx === 0 ? 0 : 1.15 + (idx % 3) * 0.55;
+      const offR = def.anchor || idx === 0 ? 0 : 1.15 + (idx % 3) * 0.55;
       let sx = hx + Math.cos(offAngle) * offR;
       let sz = hz + Math.sin(offAngle) * offR;
-      let sy = resolveNpcGroundY(sx, sz, typeof groundY === 'function' ? groundY(sx, sz) : 0, isWC);
+      let sy = def.anchor?.y ?? resolveNpcGroundY(sx, sz, typeof groundY === 'function' ? groundY(sx, sz) : 0, isWC);
 
       // Ensure wheelchair NPCs never spawn directly on top of a staircase
       if (isWC && !def.ghost && typeof isWheelchairStairBlocked === 'function' && isWheelchairStairBlocked(sx, sz, sy, 0.45)) {
@@ -2368,6 +2419,7 @@
       }
 
       mesh.position.set(sx, sy, sz);
+      if (def.anchor) mesh.rotation.y = def.anchor.yaw;
       group.add(mesh);
 
       const patrolXZ = def.patrolPlace ? llToXZ(def.patrolPlace.lat, def.patrolPlace.lon) : null;
@@ -2379,7 +2431,7 @@
         x: sx,
         z: sz,
         y: sy,
-        yaw: (idx * 1.1) % (Math.PI * 2),
+        yaw: def.anchor?.yaw ?? (idx * 1.1) % (Math.PI * 2),
         targetX: patrolXZ ? patrolXZ[0] : sx,
         targetZ: patrolXZ ? patrolXZ[1] : sz,
         goingToPatrol: true,
@@ -2472,7 +2524,7 @@
               }
             }
           }
-        } else if (player) {
+        } else if (player && !n.def.anchor) {
           // Idle / wait_stop NPCs gently turn toward passing player within 6m
           const pdx = player.x - n.x;
           const pdz = player.z - n.z;
@@ -2486,7 +2538,7 @@
           }
         }
 
-        n.y = resolveNpcGroundY(n.x, n.z, n.y, isWC);
+        n.y = n.def.anchor?.y ?? resolveNpcGroundY(n.x, n.z, n.y, isWC);
         n.mesh.position.set(n.x, n.y, n.z);
         n.mesh.rotation.y = n.yaw;
         if (moving) n.walkPhase += step * 7.2;
