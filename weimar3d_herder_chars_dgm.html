@@ -1237,6 +1237,10 @@ function dgmNHN(x, z) {
 // Local grading in the bridge frame. Leave the river bed and lower street open.
 function terrainHeight(x, z) {
   const base = ungradedHeight(x,z);
+  if (groInside(x,z,17)) {
+    const [s,d]=groUV(x,z);
+    return base+(ungradedHeight(...groPoint(s,0))-base)*smoothstep((17-Math.abs(d))/8)*smoothstep(s/7)*smoothstep((130-s)/6);
+  }
   if (x < 211 || x > 680 || z < -160 || z > 65) return base;
   const u = (x-270.05)*0.970024 + (z+95.51)*0.24301;
   const v = (z+95.51)*0.970024 - (x-270.05)*0.24301;
@@ -6177,18 +6181,30 @@ function buildDNT(group, b, spec, fh) {
 
   // Row of slender Lombardy poplars along South Hummelstraße/Dingelstedtstraße (Photo 5 & Image 2!)
   const popTrunkMat = new THREE.MeshLambertMaterial({ color: 0x564232 });
-  const popLeafMat = new THREE.MeshLambertMaterial({ color: 0x5c7c34 });
+  const leaves=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),
+    new THREE.MeshLambertMaterial({flatShading:true}),8*144);
+  const leaf=new THREE.Object3D(),rand=mulberry32(217);
+  const branchGeo=new THREE.CylinderGeometry(.032,.113,5.76,6);
   for (let i = 0; i < 8; i++) {
     const px = westFrontX0 + 3 + i * 7.4;
     const pz = z1 + 3.0;
-    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.26, 4.0, 6), popTrunkMat);
-    tr.position.set(px, floorY + 2.0, pz);
-    wrap.add(tr);
-    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 1.30, 13.5, 8), popLeafMat);
-    crown.position.set(px, floorY + 10.2, pz);
-    crown.castShadow = true;
-    wrap.add(crown);
+    const tr=new THREE.Mesh(new THREE.CylinderGeometry(.13,.26,12,8),popTrunkMat);
+    tr.position.set(px,floorY+6,pz);wrap.add(tr);
+    for(let j=0;j<7;j++){
+      const branch=new THREE.Mesh(branchGeo,popTrunkMat);
+      branch.rotation.order='YXZ';branch.rotation.x=.25;branch.rotation.y=j*2.4;
+      branch.position.set(px,floorY+18*(.32+j*.034),pz);branch.translateY(2.88);wrap.add(branch)
+    }
+    const colors=i%3===0?[0x917132,0xb68a34,0xcfa03a]:[0x666329,0x777c32,0x97a04b];
+    for(let j=0;j<144;j++){
+      const angle=j*2.4,r=rand()*1.7,y=rand()-.5,size=1.7*(.14+rand()*.29);
+      leaf.position.set(px+Math.sin(angle)*r,floorY+18*(.65+y*.59),pz+Math.cos(angle)*r);
+      leaf.scale.set(size,size*2.65,size);leaf.rotation.y=angle;leaf.updateMatrix();
+      leaves.setMatrixAt(i*144+j,leaf.matrix);
+      leaves.setColorAt(i*144+j,new THREE.Color(colors[Math.floor(rand()*3)]))
+    }
   }
+  leaves.castShadow=true;wrap.add(leaves);
 
   // =========================================================================
   // C. THEATERPLATZ PAVING (Exact Google Maps Measurements: 35.53 m E-W x 40.57 m N-S!)
@@ -7813,6 +7829,7 @@ function llToXZ(lat, lon) {
 }
 
 function canPlantTree(x, z) {
+  if (groInside(x,z,10)) return false;
   // Keep the approaches to the lower Schalltor passage free of tree trunks.
   if (Math.hypot(x-361,z+73)<55 && isPointOnAnyRoad(x,z,1.15)) return false;
   const axis = sternbrueckeAxis;
@@ -7929,6 +7946,370 @@ function classifyRoad(tags, midX, midZ) {
   return { width, yOff, tier, bucket };
 }
 
+// Gropiusstraße: station in metres from Steubenstraße, positive offset east.
+function groPoint(s,d){return [-411.42+.354*s+.93524*d,176.73-.93524*s+.354*d]}
+function groUV(x,z){return [.354*(x+411.42)-.93524*(z-176.73),.93524*(x+411.42)+.354*(z-176.73)]}
+function groInside(x,z,w){
+  if(x < -430 || x > -347 || z < 47 || z > 184)return false;
+  const [s,d]=groUV(x,z);
+  return s>0 && s<130 && Math.abs(d)<w;
+}
+function groPaint(w,h,draw){
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  const ctx=c.getContext('2d');draw(ctx,w,h);
+  const map=new THREE.CanvasTexture(c);
+  map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
+  map.wrapS=map.wrapT=THREE.RepeatWrapping;
+  return new THREE.MeshLambertMaterial({map,side:THREE.DoubleSide});
+}
+function groAsphalt(){
+  return groPaint(512,6144,(c,w,h)=>{
+    c.scale(w/9.6,h/126);c.translate(4.8,126);
+    c.fillStyle='#565962';c.fillRect(-4.8,-126,9.6,126);
+    c.fillStyle='#91918f';c.fillRect(-4.8,-44,3.2,34);c.fillRect(1.6,-124,3.2,27);
+    for(let d=-4.8;d<4.8;d+=.018){
+      c.fillStyle='rgba(16,18,24,'+(.03+.023*Math.sin(d*4)+.04*Math.random())+')';c.fillRect(d,-126,.019,126)
+    }
+    const p=c.getImageData(0,0,w,h);
+    for(let i=0;i<p.data.length;i+=4){const n=Math.random()*25-12;for(let j=0;j<3;j++)p.data[i+j]+=n}
+    c.putImageData(p,0,0);
+    c.fillStyle=c.strokeStyle='#e3e1d8';
+    function line(a,b,k,l,r,t,width){
+      c.lineWidth=width;c.beginPath();c.moveTo(a,-b);c.lineTo(a,-k);
+      c.bezierCurveTo(a,-k-5,l,-r+5,l,-r);c.lineTo(l,-t);c.stroke()
+    }
+    line(1.6,18,64,-1.6,94,119,.115);
+    line(-1.6,10,70,-4.8,86,86,.23);
+    line(4.8,80,80,1.6,95,124,.23);
+    for(const s of [18,119])c.fillRect(-1.6,-s,3.2,.43);
+    for(const s of [6,9,125])for(let i=-4.75;i<4.8;i+=.8)c.fillRect(i,-s,.52,.16);
+    c.beginPath();c.moveTo(0,-115);c.lineTo(.5,-113);c.lineTo(-.5,-113);c.fill();c.fillRect(-.14,-113,.28,3);
+    for(const dir of [-1,1]){
+      c.save();c.translate(dir*3.2,dir>0?-94:-59);c.scale(dir,dir);
+      c.save();c.scale(1,dir>0?2:6);c.font='bold 1px Arial';c.textAlign='center';c.textBaseline='middle';c.fillText('BUS',0,0,2);c.restore();
+      for(const y of dir>0?[5]:[-10,9]){
+        c.lineWidth=.055;
+        for(const x of [-.61,.61]){c.beginPath();c.arc(x,y,.33,0,Math.PI*2);c.stroke()}
+        c.beginPath();for(const [x,z] of [[-.61,0],[-.32,-.54],[.38,-.54],[0,0],[-.61,0],[-.32,-.54],[0,0],[.38,-.54],[.3,-.74],[.52,-.74],[.3,-.74],[.61,0]])c.lineTo(x,y+z);c.stroke()
+      }
+      c.restore()
+    }
+  })
+}
+function buildGropius(){
+  if (!drivableRoadWays.some(road=>road.name==='Gropiusstraße')) return;
+  const g=new THREE.Group();g.name='Gropiusstraße';g.position.set(-411.42,0,176.73);g.rotation.y=Math.atan2(.93524,.354);
+  scene.add(g);worldObjects.push(g);
+  const floor=s=>terrainHeight(...groPoint(s,0))+.29;
+  const cache=new Map(),batches=new Map(),unit=new THREE.BoxGeometry(),ball=new THREE.IcosahedronGeometry(1,1);
+  function mat(m){
+    if(m.isMaterial)return m;
+    if(!cache.has(m))cache.set(m,new THREE.MeshLambertMaterial({color:m,side:THREE.DoubleSide}));
+    return cache.get(m)
+  }
+  function box(s,d,y,w,l,h,m,geo=unit,angle=0){
+    const material=mat(m),key=material.uuid+geo.uuid;
+    if(!batches.has(key))batches.set(key,{geo,material,list:[]});
+    const o=new THREE.Object3D();o.position.set(s,floor(s)+y,d);o.scale.set(w,h,l);o.rotation.y=angle;o.updateMatrix();
+    batches.get(key).list.push(o.matrix)
+  }
+  function strip(a,b,left,right,y,m,repeat=1){
+    const pos=[],uv=[],idx=[],n=Math.ceil((b-a)*2);
+    for(let i=0;i<=n;i++){
+      const s=a+(b-a)*i/n,j=i*2;
+      for(const d of [left,right]){pos.push(s,floor(s)+y,d);uv.push(d===left?0:1,i/n*repeat)}
+      if(i)idx.push(j-2,j-1,j,j,j-1,j+1)
+    }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    geo.setIndex(idx);geo.computeVertexNormals();g.add(new THREE.Mesh(geo,mat(m)))
+  }
+  strip(0,126,-4.8,4.8,0,groAsphalt());
+  const paving=groPaint(512,512,c=>{
+    c.fillStyle='#676466';c.fillRect(0,0,512,512);
+    for(let i=0;i<32;i++)for(let j=-1;j<34;j++){
+      const x=i*16,y=j*16+12*Math.cos(x*Math.PI/128),v=135+Math.random()*45;
+      c.fillStyle='rgb('+v+','+(v-3)+','+(v-5)+')';c.fillRect(x,y,15,15)
+    }
+  });
+  const iron=0x323940,stone=0xd4cdc1,white=0xf6f3e9;
+  function sign(s,d,y,w,h,txt,bg,fg,angle=0,round=false){
+    const m=groPaint(512,256,(c,W,H)=>{
+      c.fillStyle=bg;
+      if(round){c.beginPath();c.ellipse(256,128,255,127,0,0,7);c.fill();
+        if(txt==='30'){c.fillStyle='white';c.beginPath();c.ellipse(256,128,202,101,0,0,7);c.fill()}}
+      else c.fillRect(0,0,W,H);
+      c.fillStyle=fg;c.font='bold 170px Arial';c.textAlign='center';c.textBaseline='middle';c.fillText(txt,256,134,round?352:490)
+    });
+    m.alphaTest=.5;
+    const o=new THREE.Mesh(new THREE.PlaneGeometry(w,h),m);o.position.set(s,floor(s)+y,d);o.rotation.y=angle;g.add(o)
+  }
+  for(const k of [-1,1]){
+    strip(9,126,k<0?-9:4.8,k<0?-4.8:9,.11,paving,28);
+    for(let i=9;i<126;i++){
+      box(i+.5,k*4.89,.025,.995,.18,.17,stone);
+      if(i%18===4)for(let j=0;j<9;j++)box(i+j*.054,k*4.61,.009,.038,.29,.014,iron)
+    }
+    const s=k>0?104:34,p=k>0?113.7:27.8;
+    for(const offset of [0,.62])strip(s-7,s+7,k*5.52+offset-.14,k*5.52+offset+.14,.119,white);
+    for(const j of [-3,0,3])box(s+j,k*7.7,1.36,.1,.11,2.5,iron);
+    const glass=new THREE.MeshLambertMaterial({color:0xb1d1d6,transparent:true,opacity:.32,depthWrite:false});
+    box(s,k*7.7,1.4,6,.05,2.2,glass);
+    box(s,k*6.95,2.62,6.6,1.9,.16,iron);
+    box(s,k*6.95,2.73,6.45,1.8,.06,0x596d56);
+    box(s,k*7.2,.62,3,.43,.09,0x80563c);
+    for(const j of [-1,1])box(s+j,k*7.2,.34,.1,.32,.55,iron);
+    box(s+2,k*7.59,1.43,1.25,.1,1.6,white);
+    for(let i=0;i<13;i++)box(s+2,k*7.52,.9+i*.09,1,.02,.018,iron);
+    box(s-3.6,k*6.6,.57,.45,.45,.95,iron);
+    box(p,k*6.5,1.67,.18,.66,3.14,iron);
+    const yaw=-k*Math.PI/2;
+    sign(p-.1*k,k*6.5,2.88,.55,.55,'H','#fddb29','#146445',yaw,true);
+    sign(p-.1*k,k*6.5,2.43,.65,.18,'Gropiusstraße','#233450','white',yaw);
+    sign(p-.1*k,k*6.5,1.45,.56,1.65,'','#efefeb','black',yaw);
+    for(let i=0;i<16;i++)box(p-.11*k,k*6.5,.9+i*.08,.02,.48,.015,iron);
+    box(p,k*7.56,2.42,.19,1.45,.53,iron);
+    sign(p-.11*k,k*7.56,2.42,1.38,.22,k>0?'2 Bodelschwinghstr.':'2 Shakespearestr.','#171919','#ff9233',yaw);
+    const t=k>0?10:125;
+    box(t,k*5.36,2.48,.13,.13,4.96,0x949b9c);
+    for(let i=0;i<12;i++){
+      const a=i*Math.PI/24;
+      box(t,k*(4.16+1.2*Math.cos(a)),4.9+1.2*Math.sin(a),.13,.185,.18,0x949b9c)
+    }
+    box(t,k*2.08,6.1,.12,4.2,.12,0x949b9c);
+    for(const d of [0,k*5.12]){
+      const y=d?3:5.82;
+      box(t,d,y,.31,.43,1.04,iron);
+      for(let j=-1;j<=1;j++)box(t+k*.17,d,y+j*.31,.06,.134,.134,j<0?new THREE.MeshBasicMaterial({color:0x50ffae}):0x241e20,ball)
+    }
+  }
+  for(const [s,d,txt] of [[23,5.5,'30'],[84,5.55,'BUS'],[49,-5.5,'BUS'],[63,5.6,'╲'],[121,5.6,'BUS']]){
+    const yaw=-Math.sign(d)*Math.PI/2;
+    box(s,d,1.43,.055,.055,2.7,iron);
+    sign(s-.05*Math.sign(d),d,2.6,.64,.64,txt,txt==='30'?'#ca2028':'#184195',txt==='30'?'black':txt==='BUS'?'white':'red',yaw,true);
+    if(txt!=='30')sign(s-.05*Math.sign(d),d,2.03,.69,.36,s===121?'Ende':s===63?'werktags 8–18 h':'Rad frei','white','black',yaw)
+  }
+  // Separate heights and outward-facing lettering on both sides of each blade.
+  for(const [text,y,yaw] of [['Gropiusstraße',4.24,Math.PI],['Steubenstraße',3.89,-Math.PI/2]]){
+    const x=10+.79*Math.cos(yaw),z=5.36-.79*Math.sin(yaw);
+    box(x,z,y,1.52,.045,.235,0x21418b,unit,yaw);
+    for(const angle of [yaw,yaw+Math.PI]){
+      const face=groPaint(512,80,c=>{
+        c.fillStyle='#21418b';c.fillRect(0,0,512,80);
+        c.fillStyle='white';c.font='bold 54px Arial';c.textAlign='center';c.fillText(text,256,58,488)
+      });
+      face.side=THREE.FrontSide;
+      const plate=new THREE.Mesh(new THREE.PlaneGeometry(1.52,.235),face);
+      plate.position.set(x,floor(x)+y,z);plate.rotation.y=angle;plate.translateZ(.025);g.add(plate)
+    }
+  }
+  for(const s of [17,43,69,96,120]){
+    box(s,-5.6,3.75,.09,.09,7.4,iron);box(s,-5,7.2,.07,1.2,.07,iron);box(s,-4.36,7.17,.35,.72,.14,iron)
+  }
+  // School fence follows the inside of the bend on OSM footway 1568765743.
+  const fenceLine=[[13.45,-46.7],[13.95,-16.6],[14.04,-14.65],[14.14,-13.1],
+    [14.67,-11.44],[15.61,-9.98],[16.77,-9.13],[18.3,-8.78],[20,-8.7],[72,-8.7]];
+  function schoolFence(line){
+    for(let i=1;i<line.length;i++){
+      const [s,d]=line[i-1],[u,v]=line[i];
+      const length=Math.hypot(u-s,v-d),angle=Math.atan2(d-v,u-s);
+      const n=Math.ceil(length),step=length/n;
+      for(let j=0;j<n;j++){
+        const x=s+(u-s)*(j+.5)/n,z=d+(v-d)*(j+.5)/n;
+        const dy=terrainHeight(...groPoint(x,z))+.29-floor(x);
+        box(x,z,dy+.13,step+.04,.21,.38,stone,unit,angle);
+        for(const y of [.43,1.23])box(x,z,dy+y,step+.015,.045,.045,iron,unit,angle);
+        for(let k=0;k<7;k++){
+          const t=(j+k/7)/n;
+          box(s+(u-s)*t,d+(v-d)*t,dy+.84,.026,.026,1.1,iron)
+        }
+      }
+    }
+  }
+  schoolFence(fenceLine);
+  schoolFence([[80,-8.7],[124,-8.7]]);
+  strip(20,72,-20.4,-8.7,.1,0x688042);
+  strip(80,124,-20.4,-8.7,.1,0x688042);
+  for(let i=0;i<5;i++)box(100+i*3,-12,.57,.88,.88,.84,stone,ball);
+  for(const [a,b,d] of [[39,65,9.18],[79,87,9],[96,102,9]]){
+    const wall=groPaint(1024,128,c=>{
+      c.fillStyle='#ac9789';c.fillRect(0,0,1024,128);
+      for(let j=0;j<16;j++)for(let i=-1;i<64;i++){c.fillStyle=j%2?'#bca99d':'#ccb6aa';c.fillRect(i*16+j%2*8,j*8,15,7)}
+      c.font='italic 900 112px Arial';c.lineWidth=6;c.strokeStyle=a===39?'#a13239':'#222638';c.strokeText('S  C R E W   MK S',14,110);c.fillStyle=a===39?'#a09bab':'#7ca19a';c.fillText('S  C R E W   MK S',14,110)
+    });
+    for(let i=a;i<b;i++)box(i+.5,d+.15,.72,1,.26,1.6,0xb39986);
+    const o=new THREE.Mesh(new THREE.PlaneGeometry(b-a,1.36),wall);o.rotation.y=Math.PI;o.position.set((a+b)/2,floor((a+b)/2)+.81,d);g.add(o)
+  }
+  sign(83,8.94,.97,3,.72,'Parkplätze zu vermieten','#28509a','white',Math.PI);
+  sign(88,9,1.28,1.8,1.2,'Ärztezentrum','white','#24304a',Math.PI);
+
+  // Courtyards and street trees
+  const foliage = new THREE.IcosahedronGeometry(1,0);
+  let seed=217;
+  const random=()=>((seed=seed*16807%2147483647)/2147483647);
+  for(const [s,d] of [[22,5.95],[33,5.94],[45,5.98],[54,6],[62,6],[82,6],[91,6],[22,-10],[37,-11],[65,-12],[89,-16],[122,-15]]){
+    const tall=s===89,h=tall?18:d<0?12:8+random()*3,r=tall?1.7:d<0?4.7:3.2;
+    if(d>0 && !tall)box(s,d,.12,3,1.63,.02,0x76513a);
+    box(s,d,h*.29,.26,.27,h*.78,0x504237);
+    for(let j=0;j<7;j++){
+      const branch=new THREE.Mesh(new THREE.CylinderGeometry(.032,.113,h*.32,6),mat(0x554331));
+      branch.rotation.order='YXZ';branch.rotation.x=tall?.25:.71;branch.rotation.y=j*2.4;
+      branch.position.set(s,floor(s)+h*(.32+j*.034),d);branch.translateY(h*.16);g.add(branch)
+    }
+    const palette=Math.round(s)%3===0?[0x917132,0xb68a34,0xcfa03a]:Math.round(s)%3===1?[0x7d4827,0xa75529,0xc27835]:[0x666329,0x777c32,0x97a04b];
+    for(let i=0;i<144;i++){
+      const a=i*2.4,f=random(),z=random()-.5,R=r*(.14+random()*.29);
+      box(s+Math.sin(a)*f*r,d+Math.cos(a)*f*r,h*(.76+z*.44),R,R,tall?R*2.65:R,palette[Math.floor(random()*3)],foliage,a)
+    }
+    if(d>0 && !tall)for(let i=0;i<90;i++)box(s+random()*4-2,d+random()*2-1,.134,.069,.04,.008,palette[i%3],unit,i)
+  }
+  strip(79,102,9,23,.09,0x797776);
+  strip(102,118,9,11.6,.11,paving,6);
+  // Level the parking bay against the courtyard terrain, then join the sidewalk.
+  const bayY=Math.max(...[73,76,79].flatMap(s=>[-14,-17,-20].map(d=>terrainHeight(...groPoint(s,d)))))+.36;
+  const bay=new THREE.Mesh(new THREE.BoxGeometry(7.98,.42,11),mat(0x85817c));
+  bay.position.set(76,bayY-.21,-18.5);g.add(bay);
+  const apron=new THREE.PlaneGeometry(8,4.2,8,1);
+  apron.rotateX(-Math.PI/2);
+  const vertices=apron.attributes.position;
+  for(let i=0;i<vertices.count;i++){
+    vertices.setY(i,vertices.getZ(i)<0?bayY:floor(76+vertices.getX(i))+.11)
+  }
+  apron.computeVertexNormals();
+  const approach=new THREE.Mesh(apron,paving);
+  approach.position.set(76,0,-10.9);g.add(approach);
+  const golf=window.createWeimarVehicleModel('golf_mk5',THREE)?.visual;
+  if(golf){
+    golf.traverse(o=>{
+      const paint=o.material;
+      if(paint?.isMeshPhysicalMaterial && paint.map && paint.metalness===.66)
+        paint.color.setHex(0xff3030)
+    });
+    const bounds=new THREE.Box3().setFromObject(golf);
+    const center=bounds.getCenter(new THREE.Vector3());
+    golf.position.set(73.65-center.x,bayY-bounds.min.y,-16-center.z);
+    g.add(golf)
+  }
+  for(const [s,d,col] of [[83,15,white],[87,15,0x494950],[94,16,white]]){
+    box(s,d,.66,1.85,4.35,.76,col);box(s,d,1.25,1.7,2.85,.64,0x36454d);box(s,d,1.61,1.74,2.93,.11,col);
+    for(const k of [-1,1]){
+      box(s+k*.62,d-2.19,.78,.42,.04,.17,white);
+      for(const j of [-1,1])box(s+k*.9,d+j*1.35,.4,.15,.37,.37,0x232125,ball)
+    }
+  }
+  for(let i=0;i<4;i++)box(108,10.5+i*.18,.18+i*.115,2.4-i*.2,1.45-i*.35,.14,stone);
+  box(108,11.15,1.77,1.32,.16,2.48,0x513b30);box(108,10.64,3.11,2.2,1.15,.12,iron);
+  sign(108,11.07,3.65,5.22,.46,'GEERS › GUTES HÖREN','#eee9d9','#282624',Math.PI);
+  box(115.8,8.85,1.4,2.8,.45,2.6,stone);box(115.8,8.85,2.74,3,.65,.14,iron);
+  sign(115.8,8.59,1.43,2.36,1.52,'WEIMAR','#4c4845','#d8cfa3',Math.PI);
+  // South gable and pitched roof of the Ärztehaus.
+  const gable=new THREE.Shape();
+  gable.moveTo(-6.48,0);gable.lineTo(0,3.8);gable.lineTo(6.48,0);
+  const attic=new THREE.Mesh(new THREE.ExtrudeGeometry(gable,{depth:13.32,bevelEnabled:false}),mat(0xca604e));
+  attic.rotation.y=Math.PI/2;attic.position.set(65.48,floor(72)+11.13,15.75);g.add(attic);
+  for(const k of [-1,1]){
+    const panel=new THREE.Mesh(unit,mat(0x504d4b));panel.scale.set(13.9,.2,7.88);
+    panel.position.set(72.14,floor(72)+13.1,15.75+k*3.3);panel.rotation.x=k*.53;g.add(panel)
+  }
+  box(65.41,15.75,12.58,.14,2.1,1.66,white);
+  for(const k of [-1,1])box(65.33,15.75+k*.46,12.58,.06,.82,1.41,iron);
+  for(const [a,b,d] of [[15,21,5.47],[39,53,-5.45],[118,126,6.1]]){
+    for(let i=a;i<=b;i+=2)box(i,d,.59,.07,.07,1,iron);
+    for(const y of [.5,1])box((a+b)/2,d,y,b-a,.045,.045,iron)
+  }
+  for(const [s,d] of [[46,-5.6],[96,-5.6]]){
+    box(s,d,1.31,.07,.07,2.6,iron);sign(s+.06,d,2.34,.52,.78,'SCHULWEG','#98d5dd','#a81f26',Math.PI/2)
+  }
+  for(const [s,d] of [[43,6],[91,6],[123,-11]]){
+    for(let i=0;i<3;i++)box(s+Math.sin(i*2.1)*.52,d+Math.cos(i*2.1)*.52,1.18,.08,.08,2.26,0xa77c54);
+    box(s,d,2.22,1.1,.09,.11,0xac865e)
+  }
+  // Facing boards on the reverse side of each stop.
+  for(const k of [-1,1]){
+    const p=k>0?113.7:27.8;
+    sign(p+.11*k,k*6.5,2.88,.55,.55,'H','#fddb29','#146445',k*Math.PI/2,true);
+    sign(p+.11*k,k*6.5,2.43,.65,.18,'Gropiusstraße','#233450','white',k*Math.PI/2);
+    sign(p+.11*k,k*6.5,1.45,.56,1.65,'','#efefeb','black',k*Math.PI/2);
+    sign(p+.11*k,k*7.56,2.42,1.38,.22,k>0?'2 Bodelschwinghstr.':'2 Shakespearestr.','#171919','#ff9233',k*Math.PI/2)
+  }
+  for(const {geo,material,list} of batches.values()){
+    const mesh=new THREE.InstancedMesh(geo,material,list.length);
+    list.forEach((m,i)=>mesh.setMatrixAt(i,m));g.add(mesh)
+  }
+}
+function groFacade(b){
+  const style={
+    54149052:[14,3,'#ebc6a5','#fff1d2'],236237136:[12,2,'#dd9171','#ffe4bd'],
+    194233477:[15,4,'#ecdacd','#a76e63'],194233472:[11,3,'#da604f','#f4e9df'],
+    194233471:[7.4,2,'#f3edda','#96755a'],194233469:[10,2,'#dac6ad','#fff0d4'],
+    89956467:[12,3,'#a55043','#fcebd4']
+  }[b.id];
+  if(!style)return false;
+  const [height,levels,color,trim]=style,base=footprintHeights(b).avgY+.36;
+  const group=new THREE.Group(),school=b.id===54149052,jen=b.id===236237136,red=b.id===194233472,shop=b.id===194233471;
+  const ring=b.outer;
+  if (shop || red || school || jen) {
+    const cornice=new THREE.Mesh(new THREE.ExtrudeGeometry(shapeFromBuilding(b),{depth:.19,bevelEnabled:false}),new THREE.MeshLambertMaterial({color:trim}));
+    cornice.rotation.x=-Math.PI/2;cornice.position.y=base+height-.2;group.add(cornice)
+  }
+  for(let i=0;i<ring.length;i++){
+    const a=ring[i],p=ring[(i+1)%ring.length],w=a.distanceTo(p);
+    if(w<.01)continue;
+    const [s,d]=groUV((a.x+p.x)/2,-(a.y+p.y)/2);
+    const center=school && d>-19.5 && s>40 && s<59,blank=red && s>78.6;
+    const count=Math.max(1,Math.round(w/(shop?3.7:center?4.7:school?2.8:3.1)));
+    const material=groPaint(Math.min(1536,Math.ceil(w*48)),640,(c,W,H)=>{
+      c.scale(W/w,H/(height+2));c.translate(0,height);
+      function rect(x,y,l,h,col){c.fillStyle=col;c.fillRect(x,-y-h,l,h)}
+      rect(0,-2,w,height+2,color);
+      const plinth=jen?2.2:shop?.25:red?.56:1.04;
+      rect(0,-2,w,plinth+2,'#b4a697');
+      if(!shop&&!red)for(let y=-1;y<height;y+=.38)rect(0,y,w,.023,'#4d302749');
+      for(const y of [height-.34,plinth,plinth+(height-plinth)/levels]){
+        rect(0,y-.065,w,.07,'#593f3577');rect(0,y,w,.14,trim)
+      }
+      if(red)rect(0,4.52,w,.15,trim);
+      for(let j=0;j<count;j++){
+        const x=(j+.5)*w/count;
+        if(red)rect(x-.86,3.98,1.72,.5,trim);
+        if(w<1.6)continue;
+        if(blank||center)rect(j*w/count,0,w/count*.1,height,trim);
+        if(blank)continue;
+        for(let l=0;l<levels;l++){
+          if(center && l===2)continue;
+          const step=(height-plinth)/levels,y=plinth+l*step+.35;
+          const arched=school&&(l===0||center)||jen&&l===1;
+          const width=Math.min(w/count*.63,center?2.42:shop&&l===0?1.92:1.35),h=center&&l===1?6.6:step*.63;
+          const path=(r,extra,col)=>{
+            c.fillStyle=col;c.beginPath();c.moveTo(x-r,-y+extra);
+            if(arched)c.arc(x,-y-h+width/2,r,Math.PI,2*Math.PI);
+            else{c.lineTo(x-r,-y-h-extra);c.lineTo(x+r,-y-h-extra)}
+            c.lineTo(x+r,-y+extra);c.fill()
+          };
+          path(width/2+.15,.15,trim);path(width/2+.055,.05,'#473930');
+          const glass=c.createLinearGradient(0,-y,0,-y-h);
+          glass.addColorStop(0,'#383432');glass.addColorStop(1,j%2?'#7b868b':'#516171');path(width/2,0,glass);
+          const frame=red?'#efeae3':'#45362d';
+          rect(x-.034,y,.068,h,frame);
+          for(let t=1;t<(school?5:3);t++)rect(x-width/2,y+t*h/(school?5:3),width,.052,frame);
+          rect(x-width/2-.2,y-.16,width+.4,.12,trim);rect(x-width/2-.2,y-.23,width+.4,.07,'#46362c99');
+          if(jen)rect(x-.53,.4,1.06,1.05,'#5e534e')
+        }
+      }
+      if(b.id===194233477 && d<10){
+        c.translate(w,0);c.scale(-1,1);
+        c.font='italic 900 1.4px Arial';c.lineWidth=.14;
+        for(let j=0;j<10;j++){c.strokeStyle='#202130';c.strokeText('WRK'[j%3],j*1.39,-.06);c.fillStyle=['#4595af','#a34279','#80519c'][j%3];c.fillText('WRK'[j%3],j*1.39,-.06)}
+      }
+    });
+    const wall=new THREE.Mesh(new THREE.PlaneGeometry(w,height+2),material);
+    wall.position.set((a.x+p.x)/2,base+height/2-1,-(a.y+p.y)/2);wall.rotation.y=Math.atan2(p.y-a.y,p.x-a.x);group.add(wall)
+  }
+  const roof=new THREE.Mesh(new THREE.ExtrudeGeometry(shapeFromBuilding(b),{depth:.26,bevelEnabled:false}),new THREE.MeshLambertMaterial({color:0x504d4b}));
+  roof.rotation.x=-Math.PI/2;roof.position.y=base+height;group.add(roof);
+  scene.add(group);worldObjects.push(group);return true
+}
+
 function buildRoads(roadWays) {
   roadMeshes.forEach(m => { scene.remove(m); disposeObject(m); });
   roadMeshes = [];
@@ -8001,6 +8382,7 @@ function buildRoads(roadWays) {
     if (!Number.isFinite(midX) || !Number.isFinite(midZ)) continue;
 
     const spec = classifyRoad(t, midX, midZ);
+    if (spec && t.name==='Gropiusstraße' && hw==='tertiary') spec.width=9.6;
     if (!spec) continue;
 
     // Eigene Pflasterflächen in Stadtschloss-Hof & Bastille-Tunnel aussparen
@@ -8027,7 +8409,7 @@ function buildRoads(roadWays) {
       if (segLen < 0.2) continue;
       roadDrawList.push({ ax: a.x, ay: a.y, bx: b.x, by: b.y, tier: spec.tier });
       if (isOsmSteps) osmStepSegments.push({ ax: a.x, az: -a.y, bx: b.x, bz: -b.y, halfW: (spec.width || 2.2) * 0.5 });
-      const spacing = t.name === 'Über dem Kegeltor' || t.name === 'Leibnizallee' || t.name === 'Musäusstraße' ? 1 : 6;
+      const spacing = t.name === 'Gropiusstraße' || t.name === 'Über dem Kegeltor' || t.name === 'Leibnizallee' || t.name === 'Musäusstraße' ? 1 : 6;
       const steps = Math.max(1, Math.min(80, Math.ceil(segLen / spacing)));
       for (let k = (i === 0 ? 0 : 1); k <= steps; k++) {
         const f = k / steps;
@@ -8103,7 +8485,7 @@ function buildRoads(roadWays) {
         const r0 = baseIdx + (i - 1) * 4, r1 = baseIdx + i * 4;
         for (let q = 0; q < 3; q++) {
           const a = r0 + q, b = r0 + q + 1, c2 = r1 + q, d = r1 + q + 1;
-          tgt.idx.push(a, b, c2, b, d, c2);
+          if (t.name !== 'Gropiusstraße' || groUV(midX,midZ)[0]>125.8) tgt.idx.push(a, b, c2, b, d, c2);
         }
       }
     }
@@ -8279,10 +8661,21 @@ function buildTrees(osmTrees) {
     buckets[type].push({ x, y, z, w: scaleW, h: scaleH, rot: rng() * Math.PI });
   };
 
+  // Existing mapped row beside the DNT. Keep the RNG sequence for all other trees.
+  const rowIds=new Set([2433677434,2433677438,2433677445,2433677449,2433677452,
+    2433677456,2433677462,2433677466,2433677469]);
+
+  const hasDnt=buildings.some(b=>b.spec?.style==='theatre');
   for (const t of osmTrees) {
     const type = t.leafType === 'needleleaved' ? 'needle' : (rng() < 0.5 ? 'oak' : 'park');
-    pushTree(t.x, t.z, type, 5.5 + rng() * 2.5, 7.5 + rng() * 3.5);
+    const width=5.5+rng()*2.5,height=7.5+rng()*3.5;
+    if(hasDnt && rowIds.has(t.id)){
+      if(canPlantTree(t.x,t.z)){
+        rng();
+      }
+    } else pushTree(t.x,t.z,type,width,height);
   }
+
 
   const fillZone = (latMin, latMax, lonMin, lonMax, count, needleChance, minSpacing = 12, extraFilter = null) => {
     const [x0, z1] = llToXZ(latMin, lonMin);
@@ -8860,7 +9253,7 @@ async function build(data) {
     }
     if (e.type === 'node' && e.tags && e.tags.natural === 'tree' && e.lat && e.lon) {
       const [tx, tz] = llToXZ(e.lat, e.lon);
-      osmTrees.push({ x: tx, z: tz, leafType: e.tags.leaf_type || '' });
+      osmTrees.push({ id:e.id, x: tx, z: tz, leafType: e.tags.leaf_type || '' });
       continue;
     }
     if (e.type === 'node' && e.tags && (e.tags.highway === 'bus_stop' || e.tags.public_transport === 'platform') && e.lat && e.lon) {
@@ -9056,7 +9449,9 @@ async function build(data) {
         ? denkmalTextures?.matchOsmBuilding(id) : null;
       let skipOuterAabb = !!(spec && spec.noAabb);
       let effectiveHeight = height;
-      if (buwSpec) {
+      if (groFacade(b)) {
+        landmarkCount++;
+      } else if (buwSpec) {
         const res = bauhausCampus.mountOsmBuilding(b, buwSpec);
         if (res) {
           effectiveHeight = res.height || height;
@@ -9132,6 +9527,7 @@ async function build(data) {
   }
   buildSternbruecke(roadWays);
   buildRoads(roadWays);
+  buildGropius();
   buildTrees(osmTrees);
   setMenuProgress(95, 'Initialisiere Linienbus & Haltestellen …', 'Linie 2 (Goetheplatz – Shakespearestraße – Bodelschwinghstraße)');
   await new Promise(r => setTimeout(r, 0));
@@ -9600,7 +9996,11 @@ const player = {
 function groundY(x, z, refY) {
   // Follow the same road mesh as vehicles after leaving the Schalltor deck.
   const onHill = x >= 373 && x < 670 && Math.abs(z+69.69-(x-373.14)*.25)<6;
-  const base = onHill ? vehicleRoadHeight(x,z,refY) : terrainHeight(x,z);
+  let base = onHill ? vehicleRoadHeight(x,z,refY) : terrainHeight(x,z);
+  if (groInside(x,z,8.9)) {
+    const [s,d]=groUV(x,z);
+    if(s>=7.9 && s<=126) base+= Math.abs(d)<4.8 ? .29 : .4;
+  }
   const isWheelchair = !!(currentChar && currentChar.wheelchair);
   const surf = sampleWalkableSurfaces(x, z, isWheelchair, refY);
   if (surf.onAnyAllowed) {
@@ -9966,7 +10366,7 @@ function buildBusStopsAndNPCs() {
       routeWp.yaw = st.yaw;
     }
 
-    const prop = makeBusStopProp(st.name);
+    const prop = String(st.id).startsWith('gropius_') ? new THREE.Group() : makeBusStopProp(st.name);
     prop.position.set(st.curbX, st.curbY, st.curbZ);
     // Open front of shelter (+Z local) faces directly toward the right-hand bus lane!
     prop.rotation.y = Math.atan2(st.roadX - st.curbX, st.roadZ - st.curbZ);
