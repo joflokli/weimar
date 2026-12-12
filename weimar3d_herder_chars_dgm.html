@@ -5026,6 +5026,7 @@ function buildSternbruecke(roadWays) {
   }
 
   // Keep the photographer on the deck even when the map changes the bridge axis.
+  const anchor = {x:cx+6*ux-1.35*uz, z:cz+6*uz+1.35*ux, y:deckY, yaw:yaw-Math.PI/2};
   axis.photographer = {
     id:'yang_minjing', name:'楊敏敬', title:'Fotograf an der Sternbrücke',
     role:'photographer', behavior:'idle', frame:'masculine', eye:1.70,
@@ -5033,7 +5034,9 @@ function buildSternbruecke(roadWays) {
     legs:'trousers', shoes:'oxfords', prop:'camera', face:'clean',
     colors:{coat:'#16181c', trousers:'#0f1013', hair:'#0a0a0c', skin:'#e8c39a',
             hat:'#16181c', shirt:'#16181c'},
-    anchor:{x:cx+6*ux-1.35*uz, z:cz+6*uz+1.35*ux, y:deckY, yaw:yaw-Math.PI/2},
+    anchor,
+    // Older weimar_npcs.js builds project place coordinates before spawning.
+    place:{id:'sternbruecke', name:'Sternbrücke', lat:LAT-anchor.z/MZ, lon:LON+anchor.x/MX},
     // Fictional in-game dialogue.
     dialogue:['等一下……現在剛好能看到城堡在伊爾姆河裡的倒影。',
               '可以請你往旁邊挪一點嗎？這樣我就能把欄杆也拍進去了。',
