@@ -4392,11 +4392,12 @@ function createWeimarLamborghini(input) {
 
   function buildCarModel(def) {
     if (def && def.isCarriage) return buildWeimarCarriageModel(def);
-    if (def.id === 'mercedes_s_w223') return buildMercedesW223(def);
-    if (def.id === 'bmw_x5_e53') return buildBmwX5(def);
-    if (def.id === 'ford_transit_2020') return buildFordTransit2025(def);
-    if (def.id === 'vw_t3_california') return buildVwT3California(def);
-    if (def.id === 'golf_mk5') return buildGolfMk5(def);
+    const modelId = def.modelId || def.id;
+    if (modelId === 'mercedes_s_w223') return buildMercedesW223(def);
+    if (modelId === 'bmw_x5_e53') return buildBmwX5(def);
+    if (modelId === 'ford_transit_2020') return buildFordTransit2025(def);
+    if (modelId === 'vw_t3_california') return buildVwT3California(def);
+    if (modelId === 'golf_mk5') return buildGolfMk5(def);
     // Fallback for custom vehicles
     return buildGolfMk5(def);
   }

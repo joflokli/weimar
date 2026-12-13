@@ -7999,7 +7999,30 @@ function groAsphalt(){
     }
   })
 }
+const gropiusParkedCars = [
+  { id: 'gropius_dnt_golf', modelId: 'golf_mk5', bodyColor: 0xff3030, s: 73.65, d: -16 },
+  { id: 'gropius_hof_golf', modelId: 'golf_mk5', bodyColor: 0xf6f3e9, s: 83, d: 15 },
+  { id: 'gropius_hof_bmw', modelId: 'bmw_x5_e53', bodyColor: 0x494950, s: 87, d: 15 },
+  { id: 'gropius_hof_mercedes', modelId: 'mercedes_s_w223', bodyColor: 0xf6f3e9, s: 94, d: 16 }
+];
+let gropiusBayY = null;
+
+function gropiusParkingHeight(x, z) {
+  if (gropiusBayY === null) return -Infinity;
+  const [s, d] = groUV(x, z);
+  const streetFloor = station => terrainHeight(...groPoint(station, 0)) + .29;
+  if (Math.abs(s - 76) <= 4) {
+    if (d >= -24 && d <= -13) return gropiusBayY;
+    if (d > -13 && d <= -8.8) {
+      return THREE.MathUtils.lerp(gropiusBayY, streetFloor(s) + .11, (d + 13) / 4.2);
+    }
+  }
+  if (s >= 79 && s <= 102 && d >= 9 && d <= 23) return streetFloor(s) + .09;
+  return -Infinity;
+}
+
 function buildGropius(){
+  gropiusBayY = null;
   if (!drivableRoadWays.some(road=>road.name==='Gropiusstraße')) return;
   const g=new THREE.Group();g.name='Gropiusstraße';g.position.set(-411.42,0,176.73);g.rotation.y=Math.atan2(.93524,.354);
   scene.add(g);worldObjects.push(g);
@@ -8170,6 +8193,7 @@ function buildGropius(){
   strip(102,118,9,11.6,.11,paving,6);
   // Level the parking bay against the courtyard terrain, then join the sidewalk.
   const bayY=Math.max(...[73,76,79].flatMap(s=>[-14,-17,-20].map(d=>terrainHeight(...groPoint(s,d)))))+.36;
+  gropiusBayY = bayY;
   const bay=new THREE.Mesh(new THREE.BoxGeometry(7.98,.42,11),mat(0x85817c));
   bay.position.set(76,bayY-.21,-18.5);g.add(bay);
   const apron=new THREE.PlaneGeometry(8,4.2,8,1);
@@ -8181,25 +8205,6 @@ function buildGropius(){
   apron.computeVertexNormals();
   const approach=new THREE.Mesh(apron,paving);
   approach.position.set(76,0,-10.9);g.add(approach);
-  const golf=window.createWeimarVehicleModel('golf_mk5',THREE)?.visual;
-  if(golf){
-    golf.traverse(o=>{
-      const paint=o.material;
-      if(paint?.isMeshPhysicalMaterial && paint.map && paint.metalness===.66)
-        paint.color.setHex(0xff3030)
-    });
-    const bounds=new THREE.Box3().setFromObject(golf);
-    const center=bounds.getCenter(new THREE.Vector3());
-    golf.position.set(73.65-center.x,bayY-bounds.min.y,-16-center.z);
-    g.add(golf)
-  }
-  for(const [s,d,col] of [[83,15,white],[87,15,0x494950],[94,16,white]]){
-    box(s,d,.66,1.85,4.35,.76,col);box(s,d,1.25,1.7,2.85,.64,0x36454d);box(s,d,1.61,1.74,2.93,.11,col);
-    for(const k of [-1,1]){
-      box(s+k*.62,d-2.19,.78,.42,.04,.17,white);
-      for(const j of [-1,1])box(s+k*.9,d+j*1.35,.4,.15,.37,.37,0x232125,ball)
-    }
-  }
   for(let i=0;i<4;i++)box(108,10.5+i*.18,.18+i*.115,2.4-i*.2,1.45-i*.35,.14,stone);
   box(108,11.15,1.77,1.32,.16,2.48,0x513b30);box(108,10.64,3.11,2.2,1.15,.12,iron);
   sign(108,11.07,3.65,5.22,.46,'GEERS › GUTES HÖREN','#eee9d9','#282624',Math.PI);
@@ -10004,6 +10009,7 @@ function groundY(x, z, refY) {
     const [s,d]=groUV(x,z);
     if(s>=7.9 && s<=126) base+= Math.abs(d)<4.8 ? .29 : .4;
   }
+  base = Math.max(base, gropiusParkingHeight(x, z));
   const isWheelchair = !!(currentChar && currentChar.wheelchair);
   const surf = sampleWalkableSurfaces(x, z, isWheelchair, refY);
   if (surf.onAnyAllowed) {
@@ -11512,7 +11518,14 @@ async function initializeStreetVehicleFleet() {
       console.warn('[Weimar vehicles] Zusatzfahrzeuge deaktiviert: cars.js fehlt oder ist veraltet.');
       return;
     }
+    const baseVehicles = window.WEIMAR_VEHICLE_DEFAULTS;
+    const courtyardVehicles = gropiusParkedCars.map(({ id, modelId, bodyColor }) => ({
+      ...baseVehicles.find(def => def.id === modelId),
+      id, modelId, bodyColor, fixedLocation: true
+    }));
     streetVehicleFleet = window.createWeimarVehicleFleet({
+    vehicles: [...baseVehicles, ...courtyardVehicles],
+    includeCarriages: true,
     THREE,
     scene,
     camera,
@@ -11691,6 +11704,16 @@ async function initializeStreetVehicleFleet() {
       if (id && streetVehicleFleet.setPose(id, sp.x, sp.y, sp.z, sp.yaw)) garageParked++;
     });
     console.log('[Weimar vehicles] Tiefgarage Wohnpalais: ' + garageParked + ' von ' + wohnpalaisRuntime.garageSpots.length + ' geparkt.');
+  }
+  for (const { id, s, d } of gropiusParkedCars) {
+    const car = streetVehicleFleet.cars.find(vehicle => vehicle.id === id);
+    if (!car || car === streetVehicleFleet.activeVehicle) continue;
+    car.root.visible = gropiusBayY !== null;
+    if (car.root.visible) {
+      const [x, z] = groPoint(s, d);
+      const yaw = Math.atan2(.93524, .354) + (d > 0 ? Math.PI : 0);
+      streetVehicleFleet.setPose(id, x, gropiusParkingHeight(x, z), z, yaw);
+    }
   }
   streetVehicleFleet.parkCarriages?.(llToXZ);
   status(`Zusatzfahrzeuge geladen: ${streetVehicleLoadCount} · geparkt: ${parked}${atriumParkingAnchor ? ' · Parkreihe: Weimar Atrium' : ''}${garageParked ? ' · Tiefgarage Wohnpalais: ' + garageParked : ''}`);
