@@ -188,7 +188,7 @@ body.in-menu #ui,body.in-menu #compass,body.in-menu #mini,body.in-menu #streetba
   <div id="status">Lade Three.js …</div>
   <div id="charInfo" style="font-size:12px;color:#ffd54a;margin-top:3px">Charakter: Aufrechtstehender · Sicht: 100 % · 3. Person</div>
   <div id="clockInfo" style="font-size:12px;color:#bfe0ff;margin-top:2px">Uhrzeit: 12:00 · Tag (20×)</div>
-  <div>Klick ins Bild: Maus steuern · Esc: Menü &amp; Einstellungen<br>WASD bewegen · Shift schnell · V 1./3. Person<br>F fliegen/laufen · Leertaste springen/steigen · C sinken<br>Tab Karte (Schnellreise) · E Bus · R Türen · G Rampe · T Bus-Reset · ^ Konsole</div>
+  <div>Klick ins Bild: Maus steuern · Esc: Menü &amp; Einstellungen<br>WASD bewegen · Shift schnell · V 1./3. Person · K Kino (Bus/Kutsche)<br>F fliegen/laufen · Leertaste springen/steigen · C sinken<br>Tab Karte (Schnellreise) · E Bus · R Türen · G Rampe · T Bus-Reset · ^ Konsole</div>
   <button id="retry">OSM neu laden</button>
   <button id="mapOpen">Karte (Tab)</button>
   <button id="lampEdOpen">Laternen (L)</button>
@@ -11335,10 +11335,6 @@ function updateBus(dt) {
     linienbus.pitch += (surf.pitch - linienbus.pitch) * damp;
     linienbus.roll += (surf.roll - linienbus.roll) * damp;
 
-    if (thirdPerson && Math.abs(linienbus.speed) > 1.0 && Math.abs(busCamYawOff) > 0.001) {
-      busCamYawOff *= Math.exp(-1.2 * dt);
-    }
-
     linienbus.setNightFactor(busNightFactor, busBraking, linienbus.speed < -0.1);
     linienbus.updateVisuals(dt);
     updateBusNPCs(dt);
@@ -11833,7 +11829,6 @@ function updateLambo(dt) {
     lambo.roll += (surf.roll - lambo.roll) * damp;
     lambo.setPose(lambo.x, lambo.y, lambo.z, lambo.yaw, lambo.pitch, lambo.roll);
 
-    if (thirdPerson && Math.abs(lambo.speed) > 1.0 && Math.abs(lamboCamYawOff) > 0.001) lamboCamYawOff *= Math.exp(-2.2 * dt);
     lambo.setDriverVisible(thirdPerson);
     lambo.setLights(busNightFactor, lamboBraking, lambo.speed < -0.15);
     lambo.updateVisuals(dt, lamboBraking, Math.max(0, accelIn), true);
@@ -11899,7 +11894,67 @@ function syncCarriagePlayerSeat(showPlayer) {
   }
 }
 
-function syncCamera() {
+const cinemaShots = [
+  { angle: -0.57, distance: 1.20, height: 1.35, fov: 56 }, // rear quarter
+  { angle: -1.60, distance: 1.25, height: 0.77, fov: 46 }, // side tracking
+  { angle: -2.57, distance: 1.15, height: 0.56, fov: 53 }, // low front quarter
+  { angle: -4.10, distance: 1.52, height: 2.85, fov: 50 }  // elevated wide shot
+];
+let cinemaVehicle = null;
+let cinemaTime = 0;
+const cinemaShotSeconds = 6;
+const cinemaTransitionSeconds = 2;
+
+function getCinemaVehicle() {
+  if (freeCam) return null;
+  if (inBus) return linienbus;
+  const vehicle = streetVehicleFleet?.activeVehicle;
+  return vehicle?.isCarriage ? vehicle : null;
+}
+
+function stopVehicleCinema() {
+  cinemaVehicle = null;
+  cinemaTime = 0;
+}
+
+function syncVehicleCinema(vehicle, dt) {
+  cinemaTime += dt;
+  const phase = cinemaTime / cinemaShotSeconds;
+  const index = Math.floor(phase) % cinemaShots.length;
+  const from = cinemaShots[index];
+  const to = cinemaShots[(index + 1) % cinemaShots.length];
+  const progress = (phase % 1) * cinemaShotSeconds;
+  const blend = THREE.MathUtils.smoothstep(progress,
+    cinemaShotSeconds - cinemaTransitionSeconds, cinemaShotSeconds);
+  const lerp = THREE.MathUtils.lerp;
+  const nextAngle = index === cinemaShots.length - 1 ? to.angle - Math.PI * 2 : to.angle;
+  const angle = lerp(from.angle, nextAngle, blend) + vehicle.yaw + 0.08 * Math.sin(phase * Math.PI);
+  const length = vehicle.isCarriage ? vehicle.dimensions.length : WeimarBus.BUS_LENGTH;
+  const height = vehicle.isCarriage ? vehicle.dimensions.height : WeimarBus.BUS_HEIGHT;
+  const hasHorses = vehicle.isCarriage && vehicle.carriageMode === 'horse';
+  const distance = Math.max(5.5, length) * lerp(from.distance, to.distance, blend) + (hasHorses ? 2 : 0);
+  const focus = vehicle.getWorldPoint(0, height * 0.52, hasHorses ? 0.8 : 0);
+  const x = focus.x - Math.sin(angle) * distance;
+  const z = focus.z - Math.cos(angle) * distance;
+  const y = Math.max(vehicle.y + height * lerp(from.height, to.height, blend), groundY(x, z, vehicle.y) + 0.55);
+  camera.position.set(x, y, z);
+  camera.lookAt(focus.x, focus.y, focus.z);
+  const fov = lerp(from.fov, to.fov, blend);
+  if (Math.abs(camera.fov - fov) > 0.05) {
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  }
+  updateCelestialTargets(vehicle.x, vehicle.y, vehicle.z);
+}
+
+function syncCamera(dt = 0) {
+  if (cinemaVehicle && cinemaVehicle !== getCinemaVehicle()) stopVehicleCinema();
+  if (cinemaVehicle) {
+    if (inBus) syncBusDriverSeat(true);
+    else syncCarriagePlayerSeat(true);
+    syncVehicleCinema(cinemaVehicle, dt);
+    return;
+  }
   if (freeCam) {
     camera.position.set(camPos.x, camPos.y, camPos.z);
     camera.rotation.y = camPos.yaw;
@@ -12052,6 +12107,10 @@ document.addEventListener('mousemove', e => {
   if (freeCam) {
     camPos.yaw -= e.movementX * 0.0022;
     camPos.pitch = Math.max(-1.48, Math.min(1.48, camPos.pitch - e.movementY * 0.0020));
+  } else if (cinemaVehicle && cinemaVehicle === getCinemaVehicle()) {
+    return;
+  } else if (streetVehicleFleet?.inVehicle) {
+    streetVehicleFleet.moveCamera(e.movementX, e.movementY);
   } else if (inLambo) {
     lamboCamYawOff -= e.movementX * 0.0022;
     lamboCamPitch = Math.max(-0.55, Math.min(0.45, lamboCamPitch - e.movementY * 0.0020));
@@ -12278,6 +12337,23 @@ window.addEventListener('keydown', e => {
     const digitMap = { Digit0: 0, Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4 };
     if (e.code in digitMap) status(wohnpalaisRuntime.callOrToggleElevator(digitMap[e.code]));
   }
+  if (e.code === 'KeyK' && !e.repeat) {
+    const vehicle = getCinemaVehicle();
+    if (vehicle) {
+      if (cinemaVehicle === vehicle) {
+        stopVehicleCinema();
+        status('Kinomodus aus (K)');
+      } else {
+        cinemaVehicle = vehicle;
+        cinemaTime = 0;
+        status('Kinomodus an (K)');
+      }
+    }
+  }
+  if (e.code === 'KeyV' && cinemaVehicle) {
+    stopVehicleCinema();
+    return;
+  }
   if (e.code === 'KeyV') {
     thirdPerson = !thirdPerson;
     if (inBus) busCamPitch = thirdPerson ? -0.14 : 0.0;
@@ -12294,6 +12370,7 @@ if ($('busChoosePassenger')) $('busChoosePassenger').onclick = (e) => { e.target
 if ($('busModalClose')) $('busModalClose').onclick = (e) => { e.target.blur(); toggleBusModal(false); };
 
 $('viewBtn').onclick = () => {
+  if (cinemaVehicle) { stopVehicleCinema(); return; }
   thirdPerson = !thirdPerson;
   if (inBus) busCamPitch = thirdPerson ? -0.14 : 0.0;
   $('charInfo').textContent =
@@ -13993,7 +14070,7 @@ function animate() {
   player.z = Math.max(-lim, Math.min(lim, player.z));
 
   updateCharacterAnim(dt, movedDist);
-  syncCamera();
+  syncCamera(dt);
   if (viewController) {
     viewController.updateStreaming(camera.position.x, camera.position.z);
   }

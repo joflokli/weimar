@@ -1410,7 +1410,7 @@ function createWeimarLamborghini(input) {
    * und optionalen scharfen Charakterkanten (hardRings).
    * stations: [{ z, pts: [[0, yBot], [x1, y1], ..., [0, yTop]] }, ...] (aufsteigend in z).
    */
-  function buildSculptedLoft(stations, smooth) {
+  function buildSculptedLoft(stations, smooth, glazing) {
     const useSmooth = smooth !== false;
     const nS = stations.length;
     const nHalf = stations[0].pts.length;
@@ -1443,12 +1443,17 @@ function createWeimarLamborghini(input) {
         }
       }
       const stride = ringLen + 1;
+      const glassRanges = [];
+      const addGlassRange = () => glassRanges.push(indices.length);
       for (let s = 0; s < nS - 1; s++) {
         for (let i = 0; i < ringLen; i++) {
           const a = s * stride + i;
           const b = s * stride + (i + 1);
           const c = (s + 1) * stride + i;
           const d = (s + 1) * stride + (i + 1);
+          if (glazing?.side(s, Math.min(i, ringLen - 1 - i))) {
+            addGlassRange();
+          }
           indices.push(a, b, d, a, d, c);
         }
       }
@@ -1458,7 +1463,7 @@ function createWeimarLamborghini(input) {
         const r = rings[0];
         let cy = 0;
         for (const p of r) cy += p[1];
-        positions.push(0, cy / r.length, stations[0].z);
+        positions.push(0, glazing?.rear ? r[3][1] : cy / r.length, stations[0].z);
         uvs.push(0.5, 0.5);
         for (let i = 0; i < ringLen; i++) {
           positions.push(r[i][0], r[i][1], r[i][2]);
@@ -1466,6 +1471,7 @@ function createWeimarLamborghini(input) {
         }
         for (let i = 0; i < ringLen; i++) {
           const ni = (i + 1) % ringLen;
+          if (glazing?.rear && Math.min(i, ringLen - 1 - i) >= 3) addGlassRange();
           indices.push(rearBase, rearBase + 1 + ni, rearBase + 1 + i);
         }
       }
@@ -1490,6 +1496,17 @@ function createWeimarLamborghini(input) {
       geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
       geo.setIndex(indices);
+      if (glassRanges.length) {
+        let start = 0;
+        for (const pane of glassRanges) {
+          if (pane > start) geo.addGroup(start, pane - start, 0);
+          const isRear = pane >= (nS - 1) * ringLen * 6;
+          const count = isRear ? 3 : 6;
+          geo.addGroup(pane, count, 1);
+          start = pane + count;
+        }
+        if (start < indices.length) geo.addGroup(start, indices.length - start, 0);
+      }
       geo.computeVertexNormals();
       return geo;
     }
@@ -1618,7 +1635,7 @@ function createWeimarLamborghini(input) {
       roughness: 0.06,
       metalness: 0.12,
       transparent: true,
-      opacity: o.glassOpacity == null ? 0.56 : o.glassOpacity,
+      opacity: o.glassOpacity == null ? 0.27 : o.glassOpacity,
       clearcoat: 1.0,
       clearcoatRoughness: 0.05,
       depthWrite: false,
@@ -1629,7 +1646,8 @@ function createWeimarLamborghini(input) {
       roughness: 0.06,
       metalness: 0.18,
       transparent: true,
-      opacity: 0.84,
+      opacity: 0.33,
+      depthWrite: false,
       clearcoat: 1.0,
       clearcoatRoughness: 0.05
     });
@@ -2294,16 +2312,15 @@ function createWeimarLamborghini(input) {
       { z:  2.02,  pts: [[0, 0.28], [0.92, 0.29], [0.99, 0.62], [0.98, 1.18], [0.88, 1.38], [0.76, 1.42], [0, 1.44]] },
       { z:  2.54,  pts: [[0, 0.29], [0.86, 0.30], [0.95, 0.58], [0.93, 1.06], [0.80, 1.24], [0.64, 1.27], [0, 1.29]] },
       { z:  2.765, pts: [[0, 0.32], [0.64, 0.33], [0.76, 0.56], [0.75, 0.94], [0.60, 1.10], [0.42, 1.14], [0, 1.16]] }
-    ], true);
-    carMesh(visual, bodyGeo, mats.paint);
+    ], true, {
+      side: (segment, band) => (band === 3 && segment >= 3 && segment <= 5) || (band === 5 && (segment === 5 || segment === 6)),
+      rear: false
+    });
+    // The thin body shell must also be visible from inside the cabin.
+    mats.paint.side = THREE.DoubleSide;
+    carMesh(visual, bodyGeo, [mats.paint, mats.glass]);
 
-    // Large sloped windshield + black wiper cowl vents (matching reference photo!)
-    const wsLen = Math.hypot(2.04 - 1.24, 2.14 - 1.40);
-    const wsAng = Math.atan2(2.14 - 1.40, 2.04 - 1.24);
-    carMesh(visual, new THREE.BoxGeometry(1.66, 0.03, wsLen), mats.glass, 0, 1.77, 1.64, wsAng, 0, 0, false);
-    // Windshield outer black seal frame
     for (const s of [-1, 1]) {
-      carMesh(visual, new THREE.BoxGeometry(0.075, 0.055, wsLen + 0.04), mats.matteBlack, s * 0.84, 1.77, 1.64, wsAng, -s * 0.05, 0);
       // Hood cowl intake vents
       carMesh(visual, new THREE.BoxGeometry(0.38, 0.025, 0.14), mats.matteBlack, s * 0.42, 1.40, 2.06, 0.14, 0, 0, false);
       // Windshield wipers
@@ -2312,16 +2329,6 @@ function createWeimarLamborghini(input) {
 
     // Cab door windows (dipped mirror corner) + mid tinted crew window (from reference photo!)
     for (const s of [-1, 1]) {
-      const cabWin = buildExtrudedProfileSide([
-        [0.90, 1.32],
-        [1.92, 1.22],
-        [1.82, 1.56],
-        [1.30, 2.06],
-        [0.90, 2.08]
-      ], 0.03, 0.005);
-      carMesh(visual, cabWin, mats.darkGlass, s * 0.975, 0, 0, 0, 0, 0, false);
-      // Crew side window (dark tinted flush rectangle like image_931de56b.png)
-      carMesh(visual, buildRoundedRectGeo(0.035, 0.68, 1.24, 0.04, 0.005), mats.darkGlass, s * 1.018, 1.72, 0.12, 0, 0, 0, false);
       // Side stamping crease rib along cargo wall
       carMesh(visual, new THREE.BoxGeometry(0.025, 0.045, 3.62), mats.paint, s * 1.028, 1.26, -0.88, 0, 0, 0, false);
       // Heavy-duty matte-black lower side body cladding (wraparound)
@@ -2364,16 +2371,23 @@ function createWeimarLamborghini(input) {
     carMesh(visual, buildRoundedRectGeo(1.94, 0.34, 0.24, 0.06, 0.02), mats.cladding, 0, 0.48, 2.66);
     carMesh(visual, new THREE.BoxGeometry(0.96, 0.14, 0.14), mats.matteBlack, 0, 0.40, 2.74);
     for (const s of [-1, 1]) {
-      // Recessed corner fog lamps
-      carMesh(visual, new THREE.BoxGeometry(0.18, 0.095, 0.06), mats.matteBlack, s * 0.72, 0.49, 2.74, 0, s * 0.24, 0);
-      carMesh(visual, new THREE.BoxGeometry(0.12, 0.055, 0.04), mats.head, s * 0.72, 0.49, 2.76, 0, s * 0.24, 0, false);
-      // Swept wrap-around Transit headlights with crisp C-shaped LED DRLs
-      carMesh(visual, buildRoundedRectGeo(0.42, 0.24, 0.20, 0.05, 0.012), mats.satinAlu, s * 0.70, 0.98, 2.56, 0.10, s * 0.34, -s * 0.08);
-      carMesh(visual, new THREE.BoxGeometry(0.24, 0.11, 0.06), mats.head, s * 0.69, 0.98, 2.64, 0.10, s * 0.34, -s * 0.08, false);
-      // C-DRL upper & outer light guide
-      carMesh(visual, new THREE.BoxGeometry(0.36, 0.028, 0.04), mats.drl, s * 0.70, 1.07, 2.63, 0.10, s * 0.34, -s * 0.08, false);
-      carMesh(visual, new THREE.BoxGeometry(0.34, 0.028, 0.04), mats.drl, s * 0.68, 0.89, 2.64, 0.10, s * 0.34, -s * 0.08, false);
-      carMesh(visual, buildRoundedRectGeo(0.44, 0.25, 0.03, 0.05, 0.008), mats.lensGlass, s * 0.71, 0.98, 2.66, 0.10, s * 0.34, -s * 0.08, false);
+      // Fog lens sits in front of the bumper skin.
+      carMesh(visual, new THREE.BoxGeometry(0.18, 0.095, 0.06), mats.matteBlack, s * 0.72, 0.49, 2.765, 0, s * 0.24, 0);
+      carMesh(visual, new THREE.BoxGeometry(0.12, 0.055, 0.022), mats.head, s * 0.72, 0.49, 2.803, 0, s * 0.24, 0, false);
+
+      // Mount each assembly on the curved front corner. The reflectors and
+      // light guides sit ahead of the opaque housing in lamp-local space.
+      const lamp = new THREE.Group();
+      lamp.position.set(s * 0.70, 0.98, 2.69);
+      lamp.rotation.set(0.10, s * 0.48, -s * 0.08);
+      visual.add(lamp);
+      carMesh(lamp, buildRoundedRectGeo(0.44, 0.24, 0.17, 0.05, 0.012), mats.satinAlu, 0, 0, 0);
+      carMesh(lamp, new THREE.BoxGeometry(0.24, 0.105, 0.025), mats.head, -s * 0.026, 0, 0.104, 0, 0, 0, false);
+      for (const y of [-0.079, 0.079]) {
+        carMesh(lamp, new THREE.BoxGeometry(0.33, 0.020, 0.018), mats.drl, 0, y, 0.108, 0, 0, 0, false);
+      }
+      carMesh(lamp, new THREE.BoxGeometry(0.020, 0.145, 0.018), mats.drl, s * 0.157, 0, 0.108, 0, 0, 0, false);
+      carMesh(lamp, buildRoundedRectGeo(0.44, 0.24, 0.017, 0.05, 0.004), mats.lensGlass, 0, 0, 0.136, 0, 0, 0, false);
     }
 
     // Rear split barn doors, vertical tall taillight stacks, rear bumper step
@@ -2396,6 +2410,13 @@ function createWeimarLamborghini(input) {
     addPlate(visual, 'WE FT 2025', 0.58, 2.79, true);
     addPlate(visual, 'WE FT 2025', 0.78, -2.77, false);
     addInteriorCabin(visual, { w: 1.72, l: 1.25, floorY: 0.72, dashY: 1.38, dashZ: 1.66, seatX: 0.45, frontSeatZ: 1.02 }, mats);
+    // Solid partition behind the crew area on the panel van.
+    carMesh(visual, new THREE.BoxGeometry(1.86, 1.92, 0.045), mats.interior, 0, 1.34, -1.11);
+    for (const side of [-1, 1]) {
+      carMesh(visual, new THREE.BoxGeometry(0.055, 0.75, 0.105), mats.paint,
+        side * 0.997, 1.74, 0.65, 0, 0, side * 0.06);
+    }
+
     // 12" SYNC 4 infotainment tablet screen on dashboard
     carMesh(visual, new THREE.BoxGeometry(0.32, 0.20, 0.03), mats.glossBlack, 0, 1.50, 1.62, -0.18, 0, 0, false);
 
@@ -2455,8 +2476,13 @@ function createWeimarLamborghini(input) {
       { z:  1.72,  pts: [[0, 0.30], [0.84, 0.31], [0.92, 0.56], [0.92, 1.18], [0.84, 1.70], [0.76, 1.88], [0, 1.92]] },
       { z:  2.08,  pts: [[0, 0.32], [0.84, 0.33], [0.91, 0.56], [0.91, 1.16], [0.84, 1.32], [0.76, 1.35], [0, 1.36]] },
       { z:  2.22,  pts: [[0, 0.34], [0.76, 0.35], [0.86, 0.56], [0.86, 1.08], [0.80, 1.18], [0.70, 1.20], [0, 1.21]] }
-    ], true);
-    carMesh(visual, bodyGeo, mats.paint);
+    ], true, {
+      side: (segment, band) => (band === 3 && segment >= 1 && segment <= 6) || (band === 5 && segment === 6),
+      rear: true
+    });
+    // The thin body shell must also be visible from inside the cabin.
+    mats.paint.side = THREE.DoubleSide;
+    carMesh(visual, bodyGeo, [mats.paint, mats.glass]);
 
     // SIGNATURE WESTFALIA POP-UP CAMPER ROOF (front luggage pod + main hinged camper roof shell!)
     const popRoofGeo = buildSculptedLoft([
@@ -2476,11 +2502,6 @@ function createWeimarLamborghini(input) {
     // Black rubber gasket seal line under pop-up roof
     carMesh(visual, new THREE.BoxGeometry(1.62, 0.024, 3.82), mats.matteBlack, 0, 1.915, -0.16, 0, 0, 0, false);
 
-    // Upright big panoramic T3 front windshield + rubber seal + dual wipers
-    const wsLen = Math.hypot(2.14 - 1.72, 1.86 - 1.24);
-    const wsAng = Math.atan2(1.86 - 1.24, 2.14 - 1.72);
-    carMesh(visual, buildRoundedRectGeo(1.56, 0.035, wsLen, 0.06, 0.005), mats.matteBlack, 0, 1.55, 1.93, wsAng, 0, 0, false);
-    carMesh(visual, new THREE.BoxGeometry(1.48, 0.04, wsLen - 0.08), mats.glass, 0, 1.55, 1.935, wsAng, 0, 0, false);
     // Dual black wipers
     carMesh(visual, new THREE.BoxGeometry(0.52, 0.022, 0.024), mats.matteBlack, 0.34, 1.28, 2.12, 0, 0.08, 0, false);
     carMesh(visual, new THREE.BoxGeometry(0.52, 0.022, 0.024), mats.matteBlack, -0.34, 1.28, 2.12, 0, 0.08, 0, false);
@@ -2515,16 +2536,11 @@ function createWeimarLamborghini(input) {
       carMesh(visual, new THREE.BoxGeometry(0.04, 0.24, 3.92), mats.cladding, s * 0.915, 0.44, 0.0);
       // Warm orange/gold California side pinstripe along waist crease
       carMesh(visual, new THREE.BoxGeometry(0.016, 0.022, 3.85), stripeMat, s * 0.928, 1.07, -0.08, 0, 0, 0, false);
-      // Cab front door window (with vertical quarter-glass divider)
-      carMesh(visual, new THREE.BoxGeometry(0.03, 0.52, 0.80), mats.matteBlack, s * 0.905, 1.52, 1.30, 0, 0, 0, false);
-      carMesh(visual, new THREE.BoxGeometry(0.036, 0.46, 0.72), mats.glass, s * 0.906, 1.52, 1.30, 0, 0, 0, false);
-      // Middle sliding camper window
-      carMesh(visual, new THREE.BoxGeometry(0.03, 0.52, 1.12), mats.matteBlack, s * 0.905, 1.52, 0.18, 0, 0, 0, false);
-      carMesh(visual, new THREE.BoxGeometry(0.036, 0.46, 1.04), mats.glass, s * 0.906, 1.52, 0.18, 0, 0, 0, false);
-      carMesh(visual, new THREE.BoxGeometry(0.04, 0.48, 0.035), mats.matteBlack, s * 0.91, 1.52, 0.18, 0, 0, 0, false);
-      // Rear camper quarter window
-      carMesh(visual, new THREE.BoxGeometry(0.03, 0.52, 1.08), mats.matteBlack, s * 0.905, 1.52, -1.06, 0, 0, 0, false);
-      carMesh(visual, new THREE.BoxGeometry(0.036, 0.46, 1.00), mats.glass, s * 0.906, 1.52, -1.06, 0, 0, 0, false);
+      // Narrow upright frames between the glazed sections.
+      for (const z of [-1.76, -0.51, 0.77, 1.50]) {
+        carMesh(visual, new THREE.BoxGeometry(0.038, 0.53, 0.045), mats.matteBlack,
+          s * 0.898, 1.45, z, 0, 0, s * 0.10, false);
+      }
       // Iconic T3 D-pillar black slatted rear-engine air intake vents!
       carMesh(visual, new THREE.BoxGeometry(0.036, 0.46, 0.22), mats.grille, s * 0.895, 1.52, -1.86, 0, 0, 0, false);
       // Classic rectangular black wing mirrors on angled stalks
@@ -2535,8 +2551,6 @@ function createWeimarLamborghini(input) {
     }
 
     // Rear tailgate window, VW badge, horizontal rectangular segmented taillights, exhaust
-    carMesh(visual, buildRoundedRectGeo(1.42, 0.48, 0.04, 0.04, 0.006), mats.matteBlack, 0, 1.52, -2.205, -0.06, 0, 0, false);
-    carMesh(visual, new THREE.BoxGeometry(1.34, 0.42, 0.046), mats.glass, 0, 1.52, -2.21, -0.06, 0, 0, false);
     carMesh(visual, new THREE.CircleGeometry(0.068, 20), badgeMat, 0, 1.12, -2.24, 0, Math.PI, 0, false);
     for (const s of [-1, 1]) {
       carMesh(visual, new THREE.BoxGeometry(0.36, 0.14, 0.05), mats.matteBlack, s * 0.68, 0.78, -2.235);
@@ -4402,6 +4416,14 @@ function createWeimarLamborghini(input) {
       : [...DEFAULT_VEHICLES, ...carriageDefs];
     const cars = [];
     let active = null;
+    let cameraYawOffset = 0;
+    let cameraPitchOffset = 0;
+    function moveCamera(dx, dy) {
+      if (!active) return;
+      const sensitivity = active.isCarriage ? 0.00095 : 0.0022;
+      cameraYawOffset -= dx * sensitivity;
+      cameraPitchOffset = clamp(cameraPitchOffset - dy * sensitivity, -0.65, 0.56);
+    }
     let lastPromptId = '';
     let lastLlToXZ = typeof options.llToXZ === 'function' ? options.llToXZ : null;
     const carriageRoutes = loadStoredCarriageRoutes();
@@ -5030,6 +5052,8 @@ function createWeimarLamborghini(input) {
       }
       closeCarriageModal();
       active = car;
+      cameraYawOffset = 0;
+      cameraPitchOffset = 0;
       car.speed = 0;
       car.dwellTimer = 0;
       car.occupancy = role === 'passenger' ? 'passenger' : 'driver';
@@ -5146,6 +5170,8 @@ function createWeimarLamborghini(input) {
         return true;
       }
       active = car;
+      cameraYawOffset = 0;
+      cameraPitchOffset = 0;
       car.speed = 0;
       car.occupancy = 'driver';
       if (typeof options.setPlayerVisible === 'function') options.setPlayerVisible(false);
@@ -5512,10 +5538,12 @@ function createWeimarLamborghini(input) {
       if (third) {
         const horseExtra = (car.isCarriage && car.carriageMode === 'horse') ? 1.8 : 0;
         const dist = Math.max(6.2, car.dimensions.length * 1.28) + horseExtra + speedRatio * 1.0;
-        const h = dist * Math.cos(-0.09);
-        const x = car.x - Math.sin(car.yaw) * h;
-        const z = car.z - Math.cos(car.yaw) * h;
-        const y = Math.max(car.y + (car.isCarriage ? 2.15 : 1.55) - Math.sin(-0.09) * dist, groundAt(x, z, car.y) + 0.35);
+        const pitch = cameraPitchOffset - 0.09;
+        const yaw = car.yaw + cameraYawOffset;
+        const h = dist * Math.cos(pitch);
+        const x = car.x - Math.sin(yaw) * h;
+        const z = car.z - Math.cos(yaw) * h;
+        const y = Math.max(car.y + (car.isCarriage ? 2.15 : 1.55) - Math.sin(pitch) * dist, groundAt(x, z, car.y) + 0.35);
         camera.position.set(x, y, z);
         const lookZ = (car.isCarriage && car.carriageMode === 'horse') ? 0.9 : 0;
         const lookPt = car.getWorldPoint(0, car.dimensions.height * 0.56, lookZ);
@@ -5526,8 +5554,8 @@ function createWeimarLamborghini(input) {
           : (car.def.camera || { x: 0.35, y: 1.2, z: 0.25 });
         const eye = car.getWorldPoint(seat.x, seat.y, seat.z);
         camera.position.set(eye.x, eye.y, eye.z);
-        camera.rotation.y = car.yaw + Math.PI;
-        camera.rotation.x = car.isCarriage ? -0.045 : -0.025;
+        camera.rotation.y = car.yaw + Math.PI + cameraYawOffset;
+        camera.rotation.x = cameraPitchOffset + (car.isCarriage ? -0.045 : -0.025);
       }
       if (typeof options.updateCelestialTargets === 'function') {
         options.updateCelestialTargets(car.x, car.y, car.z);
@@ -5552,6 +5580,7 @@ function createWeimarLamborghini(input) {
       exit,
       update,
       syncCamera,
+      moveCamera,
       setPose,
       nearest,
       soundHorn,
